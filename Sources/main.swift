@@ -56,7 +56,13 @@ final class App: NSObject, NSApplicationDelegate {
         statusItem.menu = makeMenu()
         if FileManager.default.fileExists(atPath: avatarFile.path) { pet.avatar = NSImage(contentsOf: avatarFile) }
         refresh()
+        let firstLaunch = !prefs.bool(forKey: "welcomed") && prefs.object(forKey: "NSWindow Frame WorkPetPositionV3") == nil
+        if firstLaunch, let area = NSScreen.main?.visibleFrame {
+            window.setFrameOrigin(NSPoint(x: area.maxX - window.frame.width - 24, y: area.maxY - window.frame.height - 24))
+        }
         window.orderFrontRegardless()
+        if firstLaunch { DispatchQueue.main.async { [weak self] in self?.welcome() } }
+        prefs.set(true, forKey: "welcomed")
         let clock = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(clock, forMode: .common)
         timer = clock
@@ -146,6 +152,19 @@ final class App: NSObject, NSApplicationDelegate {
         pet.earnings = currency.string(from: NSNumber(value: s.earnings)) ?? "—"
         pet.countdown = String(format: "Shift ends in %02d:%02d:%02d", s.seconds / 3600, s.seconds / 60 % 60, s.seconds % 60)
         pet.status = s.status
+    }
+
+    func welcome() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert(); a.messageText = "Meet your work pet"
+        a.informativeText = "How are you paid? The pet uses this to show what you have earned today. It stays on this Mac.\n\nClick the cat to minimize it. Right-click it, or click the paw in the menu bar, for everything else."
+        a.addButton(withTitle: "Monthly (SGD)…"); a.addButton(withTitle: "Hourly…"); a.addButton(withTitle: "Later")
+        a.window.level = .modalPanel
+        switch a.runModal() {
+        case .alertFirstButtonReturn: moyu.show()
+        case .alertSecondButtonReturn: settings()
+        default: break
+        }
     }
 
     func alert(_ message: String) {
