@@ -2,16 +2,71 @@
 
 A floating macOS companion for shift earnings and daily habits. Moyu’s salary tools are built into the pet with Swift and AppKit. The entire app works offline: no Electron, embedded website, account, server, or external packages.
 
-## Build and launch
+## Install
 
-On macOS 12 or later with Xcode Command Line Tools installed, run from the project directory:
+| Your computer | Works? | What to do |
+| --- | --- | --- |
+| Mac, macOS 12 or later | Yes | Follow [Mac](#mac) below |
+| Windows | Not yet | See [Windows](#windows) below |
+
+### Mac
+
+#### Option 1: Install from GitHub
+
+Works on Apple silicon and Intel Macs.
+
+1. Open **Terminal** and install Apple's developer tools. Skip this if you already have them.
+
+   ```sh
+   xcode-select --install
+   ```
+
+2. When that finishes, download, build and open the app:
+
+   ```sh
+   cd ~ && git clone https://github.com/zhengtongxin/avatar-work-pet.git
+   cd avatar-work-pet && ./build.sh
+   mv 'build/Avatar Work Pet.app' /Applications/
+   open '/Applications/Avatar Work Pet.app'
+   ```
+
+#### Option 2: Get a copy from a friend
+
+The app only runs on the same type of chip it was built on: Apple silicon (M1 or later) or Intel. If yours is different, use Option 1.
+
+1. Your friend right-clicks **Avatar Work Pet** in Applications, chooses **Compress**, and sends you the zip.
+2. Unzip it and drag the app into **Applications**.
+3. Open it. macOS blocks it the first time because the app is not notarized by Apple. If you trust the person who sent it, go to **System Settings → Privacy & Security** and click **Open Anyway**. On macOS 12, this is under **System Preferences → Security & Privacy → General**.
+
+#### Open, quit and start at login
+
+- **Open:** press `⌘ Space` and type "Avatar Work Pet". There is no Dock icon while it runs; look for the floating card or the **paw in the menu bar**.
+- **Settings or quit:** right-click the pet, or click the paw.
+- **Start at login (macOS 13 or later):** add the app in **System Settings → General → Login Items**. On macOS 12, use **System Preferences → Users & Groups → Login Items**.
+
+#### Update
+
+Quit the pet from the paw first. Your counts, settings and avatar are kept.
 
 ```sh
-./build.sh
-open 'build/Avatar Work Pet.app'
+cd ~/avatar-work-pet && git pull && ./build.sh
+rm -rf '/Applications/Avatar Work Pet.app'
+mv 'build/Avatar Work Pet.app' /Applications/
+open '/Applications/Avatar Work Pet.app'
 ```
 
-The build creates a standalone, locally signed app for your Mac's architecture. You can move it to Applications. It has no Dock icon: **right-click the pet** or click the **paw in the macOS menu bar** for settings or to quit.
+#### Uninstall
+
+Quit the pet, then move **Avatar Work Pet** from Applications to the Trash. To also erase its saved counts, salary settings and avatar:
+
+```sh
+defaults delete com.zhengtongxin.avatar-work-pet
+rm -rf ~/Library/Application\ Support/AvatarWorkPet
+```
+
+### Windows
+
+There is no Windows version yet. The app is built with AppKit, which only exists on macOS, so neither the app nor `build.sh` runs on Windows. Supporting Windows needs a separate version of the app.
 
 ## Daily activities and window controls
 
