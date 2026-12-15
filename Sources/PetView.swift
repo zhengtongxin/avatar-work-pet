@@ -286,7 +286,7 @@ final class PetView: NSView {
         }
         let radius = cardRadius
         let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: radius, yRadius: radius)
-        color(0xFFFBF3).withAlphaComponent(glass ? 0.42 : 1).setFill(); card.fill()
+        color(0xFFFBF3).withAlphaComponent(glass ? 0.28 : 1).setFill(); card.fill()
         (glass ? NSColor.white.withAlphaComponent(0.7) : color(0xDCCFB9)).setStroke(); card.lineWidth = 1; card.stroke()
         let gripLines = NSBezierPath()
         for length: CGFloat in [5, 9] {

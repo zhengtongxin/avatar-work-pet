@@ -11,11 +11,12 @@ jobs:
       - run: ./build.sh
       - run: ./test.sh --desktop
 
+  # Built with the macOS 26 SDK so the card gets Liquid Glass there; it still runs on macOS 12.
   # Publishes a release when main has a version in Info.plist that is not out yet.
   release:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     concurrency: release
     permissions:
