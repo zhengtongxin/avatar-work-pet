@@ -35,7 +35,7 @@ enum Payroll {
     }
 
     private static let calendar: Calendar = {
-        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Singapore")!; return c
+        var c = Calendar(identifier: .gregorian); c.locale = Locale(identifier: "en_US_POSIX"); c.timeZone = TimeZone(identifier: "Asia/Singapore")!; return c
     }()
 
     static func snapshot(_ c: PayrollConfig, now: Date = Date()) -> PayrollSnapshot {

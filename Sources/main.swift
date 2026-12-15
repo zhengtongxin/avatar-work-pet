@@ -17,7 +17,6 @@ final class App: NSObject, NSApplicationDelegate {
     var timer: Timer?
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
-    let currency = NumberFormatter()
     let avatarFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("AvatarWorkPet/avatar.png")
 
@@ -26,9 +25,7 @@ final class App: NSObject, NSApplicationDelegate {
         if let id = Bundle.main.bundleIdentifier {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
-        prefs.register(defaults: ["rate": 25.0, "start": 9 * 60, "end": 17 * 60,
-                                  "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
-        currency.numberStyle = .currency
+        prefs.register(defaults: ["cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
         applySizeLimits()
@@ -88,7 +85,7 @@ final class App: NSObject, NSApplicationDelegate {
             let item = undo.addItem(withTitle: label, action: #selector(undoActivity(_:)), keyEquivalent: ""); item.target = self; item.tag = index
         }
         menu.addItem(withTitle: "Undo One Today", action: nil, keyEquivalent: "").submenu = undo
-        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Hourly Pay & Shift…", #selector(settings))] {
+        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         if #available(macOS 13.0, *) {
@@ -169,21 +166,15 @@ final class App: NSObject, NSApplicationDelegate {
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
         moyu.refresh()
         let hidden = prefs.bool(forKey: "hideEarnings")
-        if let s = moyu.snapshot {
-            pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
-            pet.status = s.status; pet.progress = s.progress
-            pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
+        guard let s = moyu.snapshot else {
+            pet.earnings = "S$ —"; pet.status = "Not set up"; pet.progress = 0
+            pet.countdown = "Right-click to set salary"
             return
         }
-        let s = Shift.snapshot(now: Date(), start: prefs.integer(forKey: "start"), end: prefs.integer(forKey: "end"), rate: prefs.double(forKey: "rate"))
-        pet.earnings = hidden ? "••••••" : currency.string(from: NSNumber(value: s.earnings)) ?? "—"
-        pet.countdown = countdown(s.status, toEnd: s.seconds, shift: hourlyShiftSeconds)
-        pet.status = s.status
-        pet.progress = s.status == "Before shift" ? 0 : min(1, max(0, 1 - Double(s.seconds) / Double(max(1, hourlyShiftSeconds))))
+        pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
+        pet.status = s.status; pet.progress = s.progress
+        pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
     }
-
-    /// Scheduled length of the hourly shift; an earlier end means it runs overnight.
-    var hourlyShiftSeconds: Int { (prefs.integer(forKey: "end") - prefs.integer(forKey: "start") + 1440) % 1440 * 60 }
 
     func countdown(_ status: String, toEnd: Int, shift: Int) -> String {
         if status == "Weekend" || status == "Public holiday" { return "Enjoy your day off" }
@@ -203,14 +194,10 @@ final class App: NSObject, NSApplicationDelegate {
     func welcome() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert(); a.messageText = "Meet your work pet"
-        a.informativeText = "How are you paid? The pet uses this to show what you have earned today. It stays on this Mac.\n\nClick the cat to minimize it. Right-click it, or click the paw in the menu bar, for everything else."
-        a.addButton(withTitle: "Monthly (SGD)…"); a.addButton(withTitle: "Hourly…"); a.addButton(withTitle: "Later")
+        a.informativeText = "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the cat to minimize it. Right-click it, or click the paw in the menu bar, for everything else."
+        a.addButton(withTitle: "Set Salary…"); a.addButton(withTitle: "Later")
         a.window.level = .modalPanel
-        switch a.runModal() {
-        case .alertFirstButtonReturn: moyu.show()
-        case .alertSecondButtonReturn: settings()
-        default: break
-        }
+        if a.runModal() == .alertFirstButtonReturn { moyu.show() }
     }
 
     func alert(_ message: String) {
@@ -238,31 +225,6 @@ final class App: NSObject, NSApplicationDelegate {
             pet.avatar = nil
         } catch { alert(error.localizedDescription) }
     }
-
-    @objc func settings() {
-        NSApp.activate(ignoringOtherApps: true)
-        let cal = Calendar.current
-        func picker(_ key: String) -> NSDatePicker {
-            let p = NSDatePicker(); p.datePickerStyle = .textFieldAndStepper; p.datePickerElements = .hourMinute
-            let m = prefs.integer(forKey: key)
-            p.dateValue = cal.date(from: DateComponents(year: 2001, month: 1, day: 15, hour: m / 60, minute: m % 60)) ?? Date()
-            return p
-        }
-        let fmt = NumberFormatter(); fmt.numberStyle = .decimal; fmt.usesGroupingSeparator = false; fmt.maximumFractionDigits = 2
-        let pay = NSTextField(string: fmt.string(from: NSNumber(value: prefs.double(forKey: "rate"))) ?? "25")
-        let start = picker("start"), end = picker("end")
-        let grid = NSGridView(views: [[NSTextField(labelWithString: "Hourly pay (\(currency.currencyCode ?? "local"))"), pay], [NSTextField(labelWithString: "Shift starts"), start], [NSTextField(labelWithString: "Shift ends"), end]])
-        grid.rowSpacing = 8; grid.columnSpacing = 16; grid.frame.size = grid.fittingSize
-        let a = NSAlert(); a.messageText = "Pay & Shift"; a.informativeText = "Your shift repeats daily in local time. An earlier end time means the shift runs overnight."; a.accessoryView = grid
-        a.addButton(withTitle: "Save"); a.addButton(withTitle: "Cancel"); a.window.initialFirstResponder = pay; a.window.level = .modalPanel
-        func minute(_ p: NSDatePicker) -> Int { cal.component(.hour, from: p.dateValue) * 60 + cal.component(.minute, from: p.dateValue) }
-        while a.runModal() == .alertFirstButtonReturn {
-            let raw = pay.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: fmt.decimalSeparator ?? ".", with: ".")
-            guard raw.range(of: #"^[0-9]+(?:\.[0-9]{1,2})?$"#, options: .regularExpression) != nil, let rate = Double(raw), rate <= 1_000_000 else { a.informativeText = "Enter an hourly pay from 0 to 1,000,000, with up to two decimal places."; continue }
-            guard minute(start) != minute(end) else { a.informativeText = "Choose different start and end times."; continue }
-            prefs.set(rate, forKey: "rate"); prefs.set(minute(start), forKey: "start"); prefs.set(minute(end), forKey: "end"); refresh(); return
-        }
-    }
 }
 
 extension App: NSMenuDelegate, NSMenuItemValidation {
@@ -275,8 +237,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
         menu.items.first(where: { $0.action == #selector(toggleEarnings) })?.title = prefs.bool(forKey: "hideEarnings") ? "Show Earnings" : "Hide Earnings"
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(settings) { return !moyu.active }
-        return item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
+        item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
     }
 }
 

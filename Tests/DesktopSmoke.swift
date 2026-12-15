@@ -33,8 +33,7 @@ enum DesktopSmoke {
         func children(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(children) }
         let views = children(window.contentView!)
         let controls = views.compactMap { $0 as? NSButton }
-        let save = controls.first { $0.title == "Save & Use Monthly Pay" }!
-        let hourly = controls.first { $0.title == "Use Hourly Pay" }!
+        let save = controls.first { $0.title == "Save" }!
         let salary = views.compactMap { $0 as? NSTextField }.first { $0.accessibilityLabel() == "Monthly salary in Singapore dollars" }!
         let content = window.contentView!; content.layoutSubtreeIfNeeded()
         for v in views where v is NSTextField || v is NSButton || v is NSProgressIndicator {
@@ -45,8 +44,6 @@ enum DesktopSmoke {
         salary.stringValue = "S$4,800"; save.performClick(nil)
         precondition(dashboard.active && dashboard.snapshot != nil)
         precondition(MoyuWindow(defaults: prefs).active)
-        hourly.performClick(nil); precondition(!dashboard.active && dashboard.snapshot == nil)
-        precondition(!MoyuWindow(defaults: prefs).active)
         window.orderOut(nil)
         print("Native salary dashboard, pet layout and activity buttons passed.")
     }

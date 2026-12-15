@@ -1,21 +1,19 @@
 import AppKit
 
-/// Private, on-device monthly settings. The pet's original hourly preferences are never changed here.
+/// Private, on-device salary settings and live estimates.
 final class MoyuWindow: NSObject, NSTextFieldDelegate {
     var onChange: (() -> Void)?
     private let prefs: UserDefaults
     private let profileKey = "payroll.monthly.profile.v1"
-    private let modeKey = "payroll.monthly.enabled.v1"
     private var saved: PayrollConfig?
-    private(set) var active = false
+    var active: Bool { saved != nil }
     var shiftSeconds: Int { saved.map { ($0.end - $0.start) * 60 } ?? 0 }
-    var snapshot: PayrollSnapshot? { active ? saved.map { Payroll.snapshot($0) } : nil }
+    var snapshot: PayrollSnapshot? { saved.map { Payroll.snapshot($0) } }
 
     private var window: NSWindow?
     private let salary = NSTextField(), start = NSTextField(), end = NSTextField()
     private let lunchStart = NSTextField(), lunchEnd = NSTextField(), price = NSTextField()
     private let lunch = NSButton(checkboxWithTitle: "Exclude lunch break", target: nil, action: nil)
-    private let hourlyButton = NSButton()
     private let progress = NSProgressIndicator()
     private let earned = NSTextField(labelWithString: "—"), state = NSTextField(labelWithString: "")
     private let clock = NSTextField(labelWithString: "—"), rates = NSTextField(labelWithString: "—")
@@ -30,7 +28,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
            let s = d["start"] as? Int, let e = d["end"] as? Int, let l = d["lunch"] as? Bool,
            let ls = d["breakStart"] as? Int, let le = d["breakEnd"] as? Int {
             let config = PayrollConfig(monthlySalary: pay, start: s, end: e, lunchEnabled: l, lunchStart: ls, lunchEnd: le)
-            if config.isValid { saved = config; active = prefs.bool(forKey: modeKey) }
+            if config.isValid { saved = config }
         }
     }
 
@@ -93,12 +91,11 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
         lunch.state = (c?.lunchEnabled ?? true) ? .on : .off
         lunch.target = self; lunch.action = #selector(toggleLunch); toggleLunch()
         price.delegate = self
-        let save = NSButton(title: "Save & Use Monthly Pay", target: self, action: #selector(saveMonthly)); save.bezelStyle = .rounded
-        hourlyButton.title = "Use Hourly Pay"; hourlyButton.target = self; hourlyButton.action = #selector(useHourly); hourlyButton.bezelStyle = .rounded
+        let save = NSButton(title: "Save", target: self, action: #selector(saveMonthly)); save.bezelStyle = .rounded; save.keyEquivalent = "\r"
         feedback.font = .systemFont(ofSize: 12); feedback.preferredMaxLayoutWidth = 245
         let settings = section("PAY SETTINGS", stack([label("Monthly salary · SGD"), salary,
             label("Shift · 24-hour time"), stack([start,label("to", muted: true),end], vertical: false),
-            lunch, stack([lunchStart,label("to", muted: true),lunchEnd], vertical: false), save, hourlyButton, feedback], gap: 10), width: 283)
+            lunch, stack([lunchStart,label("to", muted: true),lunchEnd], vertical: false), save, feedback], gap: 10), width: 283)
         earned.font = .monospacedDigitSystemFont(ofSize: 34, weight: .semibold); earned.textColor = .systemTeal
         state.font = .systemFont(ofSize: 12, weight: .medium); state.textColor = .secondaryLabelColor
         progress.isIndeterminate = false; progress.style = .bar; progress.maxValue = 1
@@ -139,16 +136,11 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
         let c = PayrollConfig(monthlySalary: value, start: s, end: e, lunchEnabled: enabled, lunchStart: ls ?? 720, lunchEnd: le ?? 780)
         guard c.isValid else { note("Check salary and times. Lunch must fit inside the shift and leave paid time.", error: true); return }
         prefs.set(["pay": value, "start": s, "end": e, "lunch": enabled, "breakStart": c.lunchStart, "breakEnd": c.lunchEnd] as [String: Any], forKey: profileKey)
-        saved = c; active = true; prefs.set(true, forKey: modeKey); note("Saved. Your pet uses monthly pay."); refresh(); onChange?()
-    }
-
-    @objc private func useHourly() {
-        active = false; prefs.set(false, forKey: modeKey); note("Your pet uses hourly pay. Monthly settings are kept."); refresh(); onChange?()
+        saved = c; note("Saved. Your pet is up to date."); refresh(); onChange?()
     }
 
     func refresh() {
         guard window?.isVisible == true else { return }
-        hourlyButton.isEnabled = active
         let s = snapshot
         if let s = s {
             earned.stringValue = String(format: "S$%.2f", s.earned)
@@ -160,8 +152,8 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
             attendance.stringValue = "Scheduled attendance: \(s.workdays) workdays"
             holiday.stringValue = "Next holiday: \(s.nextHoliday)"
         } else {
-            earned.stringValue = "—"; state.stringValue = "Hourly pay is active on your pet"; progress.doubleValue = 0
-            clock.stringValue = "Save monthly pay to see today’s estimate."
+            earned.stringValue = "—"; state.stringValue = "Enter your salary to get started"; progress.doubleValue = 0
+            clock.stringValue = "Your pet shows the same estimate."
             daily.stringValue = "Full working day: —"; rates.stringValue = "Hourly rate: —   ·   Per second: —"; attendance.stringValue = "Scheduled attendance: —"; holiday.stringValue = "Next holiday: —"
         }
         updatePrice(s)
@@ -170,7 +162,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) { updatePrice(snapshot) }
 
     private func updatePrice(_ s: PayrollSnapshot?) {
-        guard let s = s else { result.stringValue = "Available in monthly mode."; return }
+        guard let s = s else { result.stringValue = "Save your salary first."; return }
         let text = price.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { result.stringValue = "Enter a price to see its equivalent in paid time."; return }
         guard let p = Payroll.amount(text), let seconds = s.secondsToEarn(p), seconds >= 0, seconds.isFinite, seconds < Double(Int.max) else { result.stringValue = "Enter a valid, nonnegative price."; return }

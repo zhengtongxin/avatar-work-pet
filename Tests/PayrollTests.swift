@@ -10,7 +10,7 @@ import Foundation
         precondition(lunch.earned == 75 && lunch.progress == 3.0/8 && lunch.remaining == 19800)
         precondition(end.earned == 200 && end.remaining == 0 && end.progress == 1)
         precondition(end.secondsToEarn(50) == 7200 && end.secondsToEarn(-1) == nil && end.secondsToEarn(.nan) == nil)
-        precondition(at("2026-12-25T06:00:00Z").status == "Public holiday" && lunch.nextHoliday.contains("Christmas"))
+        precondition(at("2026-12-25T06:00:00Z").status == "Public holiday" && lunch.nextHoliday == "Christmas Day · 25 Dec 2026")
         precondition(at("2026-12-19T15:00:00+08:00").earned == 0)
         precondition(at("2026-08-10T15:00:00+08:00").status == "Public holiday")
         precondition(at("2026-12-14T16:01:00Z").workdays == 22)
