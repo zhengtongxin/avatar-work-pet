@@ -21,8 +21,25 @@ enum Avatar: String, CaseIterable {
         }
     }
 
+    /// Painted picture from the app bundle. The vector drawing below is the fallback.
+    private static var art: [String: NSImage] = [:]
+    private var picture: NSImage? {
+        if let image = Self.art[rawValue] { return image }
+        guard let url = Bundle.main.url(forResource: rawValue, withExtension: "png", subdirectory: "Avatars"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        Self.art[rawValue] = image
+        return image
+    }
+
     /// Draws into the current flipped context.
     func draw() {
+        if let image = picture {
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(ovalIn: Self.box).addClip()
+            image.draw(in: Self.box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            NSGraphicsContext.restoreGraphicsState()
+            return
+        }
         NSGraphicsContext.saveGraphicsState()
         let circle = NSBezierPath(ovalIn: Self.box)
         color(background).setFill(); circle.fill(); circle.addClip()
