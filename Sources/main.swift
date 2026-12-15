@@ -39,9 +39,10 @@ final class App: NSObject, NSApplicationDelegate {
             self.activity.record(index); self.refresh()
         }
         pet.menu = makeMenu()
+        moyu.onChange = { [weak self] in self?.refresh() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Avatar Work Pet")
-        statusItem.button?.toolTip = "Avatar Work Pet — show, hide, or open Moyu"
+        statusItem.button?.toolTip = "Avatar Work Pet — salary, activities and window controls"
         statusItem.menu = makeMenu()
         if FileManager.default.fileExists(atPath: avatarFile.path) { pet.avatar = NSImage(contentsOf: avatarFile) }
         refresh()
@@ -55,14 +56,14 @@ final class App: NSObject, NSApplicationDelegate {
         let menu = NSMenu(); menu.delegate = self
         menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Restore Default Size", action: #selector(defaultSize), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Open Moyu…", action: #selector(openMoyu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let undo = NSMenu()
         for (index, label) in ["Toilet visit", "Walk", "Bottle of water"].enumerated() {
             let item = undo.addItem(withTitle: label, action: #selector(undoActivity(_:)), keyEquivalent: ""); item.target = self; item.tag = index
         }
         menu.addItem(withTitle: "Undo One Today", action: nil, keyEquivalent: "").submenu = undo
-        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Pay & Shift…", #selector(settings))] {
+        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Hourly Pay & Shift…", #selector(settings))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
@@ -78,6 +79,13 @@ final class App: NSObject, NSApplicationDelegate {
 
     func refresh() {
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
+        moyu.refresh()
+        if let s = moyu.snapshot {
+            pet.earnings = String(format: "S$%.2f", s.earned)
+            pet.status = s.status
+            pet.countdown = s.remaining > 0 ? String(format: "Shift ends in %02d:%02d:%02d", s.remaining / 3600, s.remaining / 60 % 60, s.remaining % 60) : "No shift remaining"
+            return
+        }
         let s = Shift.snapshot(now: Date(), start: prefs.integer(forKey: "start"), end: prefs.integer(forKey: "end"), rate: prefs.double(forKey: "rate"))
         pet.earnings = currency.string(from: NSNumber(value: s.earnings)) ?? "—"
         pet.countdown = String(format: "Shift ends in %02d:%02d:%02d", s.seconds / 3600, s.seconds / 60 % 60, s.seconds % 60)
@@ -141,7 +149,8 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
+        if item.action == #selector(settings) { return !moyu.active }
+        return item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
     }
 }
 
