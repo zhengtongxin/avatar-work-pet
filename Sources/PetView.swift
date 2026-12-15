@@ -22,6 +22,28 @@ final class PetView: NSView {
     private var minus: [EmojiButton] = []
     private let eye = EmojiButton(title: "", target: nil, action: nil)
     var onToggleEarnings: (() -> Void)?
+    enum Motion { case pop, wiggle }
+    /// Activity to remind about (1 walk, 2 water), or nil.
+    var nudge: Int? { didSet { if nudge != oldValue { needsDisplay = true; if nudge != nil { play(.pop) } } } }
+    private var motion = Motion.pop
+    /// 0...1 through the current motion; 1 means at rest.
+    private var phase: CGFloat = 1
+    private var frames: Timer?
+    private var idle: Timer?
+
+    /// Short avatar animation. Redraws only while it plays, so the pet costs nothing at rest.
+    func play(_ kind: Motion) {
+        guard frames == nil, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        motion = kind; phase = 0
+        let length: CGFloat = kind == .pop ? 0.45 : 0.9
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            self.phase += 1 / (30 * length)
+            if self.phase >= 1 { self.phase = 1; timer.invalidate(); self.frames = nil }
+            self.needsDisplay = true
+        }
+        RunLoop.main.add(timer, forMode: .common); frames = timer
+    }
     /// True when a glass backdrop sits behind the card, so the card itself is drawn see-through.
     var glass = false { didSet { needsDisplay = true } }
     var cardRadius: CGFloat { min(23 * scale, 30) }
@@ -58,6 +80,8 @@ final class PetView: NSView {
     private func configure() {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        let timer = Timer(timeInterval: 8, repeats: true) { [weak self] _ in self?.play(.wiggle) }
+        RunLoop.main.add(timer, forMode: .common); idle = timer
         for index in 0..<3 {
             let chip = EmojiButton(title: "", target: self, action: #selector(record(_:)))
             chip.isBordered = false
@@ -122,7 +146,7 @@ final class PetView: NSView {
     }
 
     @objc private func record(_ sender: NSButton) {
-        onRecord?(sender.tag)
+        play(.pop); onRecord?(sender.tag)
     }
 
     // Scale uniformly, then give surplus horizontal room to the text and chips.
@@ -241,6 +265,15 @@ final class PetView: NSView {
     }
 
     private func drawAvatar() {
+        NSGraphicsContext.saveGraphicsState()
+        if phase < 1 {
+            let centre = NSPoint(x: Self.avatarBox.midX, y: Self.avatarBox.midY)
+            var move = AffineTransform(translationByX: centre.x, byY: centre.y)
+            if motion == .pop { move.scale(1 + 0.07 * sin(.pi * phase)) }
+            else { move.rotate(byDegrees: 8 * sin(2 * .pi * phase) * (1 - phase)) }
+            move.translate(x: -centre.x, y: -centre.y)
+            (move as NSAffineTransform).concat()
+        }
         if let image = avatar, image.size.width > 0, image.size.height > 0 {
             NSGraphicsContext.saveGraphicsState()
             let box = Self.avatarBox
@@ -250,6 +283,7 @@ final class PetView: NSView {
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
         } else { character.draw() }
+        NSGraphicsContext.restoreGraphicsState()
         let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
         let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
         color(0xE6DECF).setStroke(); track.stroke()
@@ -272,6 +306,12 @@ final class PetView: NSView {
             ctx.translateBy(x: -box.minX, y: -box.minY)
             oval(box.minX, box.minY, box.width, box.height, 0xFFFBF3)
             drawAvatar()
+            if let n = nudge, glyphs.indices.contains(n) {
+                let badge = NSRect(x: box.maxX - 40, y: box.maxY - 40, width: 40, height: 40)
+                NSColor.white.setFill(); NSBezierPath(ovalIn: badge).fill()
+                let centred = NSMutableParagraphStyle(); centred.alignment = .center
+                NSAttributedString(string: glyphs[n], attributes: [.font: NSFont.systemFont(ofSize: 24), .paragraphStyle: centred]).draw(in: badge.insetBy(dx: 0, dy: 5))
+            }
             return
         }
         let radius = cardRadius
@@ -289,10 +329,16 @@ final class PetView: NSView {
         text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, 0x466250)
         text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
         color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
+        if let n = nudge {
+            text(n == 2 ? "💧 Time for some water" : "🚶 Time for a short walk", NSRect(x: 109, y: 88, width: artWidth-123, height: 19), 12, .semibold, 0x466250)
+            let ring = NSBezierPath(roundedRect: chipRect(n).insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
+            ring.lineWidth = 1.5; color(0x5D826D).setStroke(); ring.stroke()
+        } else {
         let clock = NSBezierPath(ovalIn: NSRect(x: 110, y: 91.5, width: 10, height: 10)); clock.lineWidth = 1.2
         color(0x817160).setStroke(); clock.stroke()
         let hands = NSBezierPath(); hands.move(to: .init(x: 115, y: 94)); hands.line(to: .init(x: 115, y: 97)); hands.line(to: .init(x: 117.5, y: 98)); hands.lineWidth = 1.1; hands.stroke()
         text(countdown, NSRect(x: 126, y: 88, width: artWidth-140, height: 19), 12, .medium, 0x635949, digits: true)
+        }
         for row in 0..<3 {
             color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).withAlphaComponent(glass ? 0.72 : 1).setFill()
             NSBezierPath(roundedRect: chipRect(row), xRadius: 10, yRadius: 10).fill()

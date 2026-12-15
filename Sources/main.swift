@@ -17,6 +17,7 @@ final class App: NSObject, NSApplicationDelegate {
     var timer: Timer?
     /// A newer published version, once one is known.
     var update: String?
+    var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
     let avatarFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -27,7 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
         if let id = Bundle.main.bundleIdentifier {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
-        prefs.register(defaults: ["cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
+        prefs.register(defaults: ["reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
         applySizeLimits()
@@ -50,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
-            self.activity.record(index); self.refresh()
+            self.activity.record(index); self.pet.nudge = nil; self.refresh()
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
@@ -92,6 +93,12 @@ final class App: NSObject, NSApplicationDelegate {
         avatars.addItem(withTitle: "Choose Photo…", action: #selector(choose), keyEquivalent: "").target = self
         avatars.addItem(withTitle: "Delete My Photo", action: #selector(deletePhoto), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Avatar", action: nil, keyEquivalent: "").submenu = avatars
+        let reminders = NSMenu(); reminders.delegate = self
+        for (title, minutes) in [("Off", 0), ("Every 30 minutes", 30), ("Every hour", 60), ("Every 90 minutes", 90)] {
+            let item = reminders.addItem(withTitle: title, action: #selector(setReminder(_:)), keyEquivalent: "")
+            item.target = self; item.tag = minutes
+        }
+        menu.addItem(withTitle: "Water & Walk Reminders", action: nil, keyEquivalent: "").submenu = reminders
         if #available(macOS 13.0, *) {
             menu.addItem(withTitle: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
@@ -177,11 +184,30 @@ final class App: NSObject, NSApplicationDelegate {
         guard let s = moyu.snapshot else {
             pet.earnings = "S$ —"; pet.status = "Not set up"; pet.progress = 0
             pet.countdown = "Right-click to set salary"
+            remind(atWork: true)
             return
         }
         pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
         pet.status = s.status; pet.progress = s.progress
         pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
+        remind(atWork: s.status == "At work")
+    }
+
+    /// Alternates a water and a walk reminder on the pet itself; nothing pops up over other apps.
+    func remind(atWork: Bool) {
+        let minutes = prefs.integer(forKey: "reminderMinutes"), now = Date()
+        guard minutes > 0 else { pet.nudge = nil; nextReminder = nil; return }
+        if let shown = nudgeShown, now.timeIntervalSince(shown) > 300 { pet.nudge = nil; nudgeShown = nil }
+        guard let due = nextReminder else { nextReminder = now.addingTimeInterval(Double(minutes) * 60); return }
+        guard now >= due else { return }
+        nextReminder = now.addingTimeInterval(Double(minutes) * 60)
+        guard atWork else { return }
+        reminderTurn += 1
+        pet.nudge = reminderTurn % 2 == 1 ? 2 : 1; nudgeShown = now
+    }
+
+    @objc func setReminder(_ sender: NSMenuItem) {
+        prefs.set(sender.tag, forKey: "reminderMinutes"); nextReminder = nil; pet.nudge = nil
     }
 
     func countdown(_ status: String, toEnd: Int, shift: Int) -> String {
@@ -333,6 +359,9 @@ final class App: NSObject, NSApplicationDelegate {
 
 extension App: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items where item.action == #selector(setReminder(_:)) {
+            item.state = item.tag == prefs.integer(forKey: "reminderMinutes") ? .on : .off
+        }
         for item in menu.items where item.action == #selector(pickAvatar(_:)) {
             item.state = item.representedObject as? String == avatarChoice ? .on : .off
             if item.representedObject as? String == "photo" { item.isHidden = !hasPhoto }

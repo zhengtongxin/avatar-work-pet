@@ -17,6 +17,7 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 - **Minimize:** click the avatar. Click it again to expand.
 - **Move:** drag the card or the avatar.
 - **Count:** click 🚽, 🚶 or 💧 to add one. Click **−** to take one off. Counts reset each day.
+- **Reminders:** while you are at work, the pet reminds you to drink water or take a walk every hour. Change this under **Water & Walk Reminders** in the menu.
 - **Hide earnings:** click the eye beside the amount.
 - **Menu:** right-click the pet or click the paw to change the avatar, start at login or quit.
 
