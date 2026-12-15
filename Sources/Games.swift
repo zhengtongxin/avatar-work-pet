@@ -95,7 +95,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private enum Cast { case idle, waiting, bite }
     private var cast = Cast.idle
     private var fishTimer: Timer?
-    private let pond = text("🎣", 56), fishNote = text("Cast your line and wait for a bite.", 13), collection = text("", 20, wrap: 340)
+    private let pond = text("🎣", 56), fishNote = text("Cast your line and wait for a bite.", 13), collection = text("", 17, wrap: 360)
     private var fishButton: NSButton?
 
     private let fortuneIcon = text("🥠", 56), fortuneTitle = text("", 18, .bold), fortuneLine = text("", 13, wrap: 320)
@@ -116,7 +116,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 400, height: 500)
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 450)
         let w = NSWindow(contentRect: frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Play"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .aqua)
         board = store.board ?? Board2048.fresh(roll)
