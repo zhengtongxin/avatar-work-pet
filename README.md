@@ -82,7 +82,7 @@ There is no Windows version yet. The app is built with AppKit, which only exists
 
 - **Click the avatar** to minimize the pet to just the avatar; click it again to expand. Drag the avatar to move it in either mode. The ring around the avatar shows how much of today's paid time is done. The pet remembers the mode, position and card size.
 - Click 🚽, 🚶 or 💧 each time you take a toilet break, go for a walk or finish a bottle of water. Each click adds one. Clicked by mistake? Click the **−** to the left of the number. Counts are saved on this Mac and start at zero each day.
-- Drag the card background to move it. Drag the bottom-right grip to change width and height independently.
+- Drag the card background to move it.
 - Choose **Hide Pet** to clear the desktop without quitting. Choose **Show Pet** from the menu-bar paw to bring it back.
 - The card is translucent: Liquid Glass on macOS 26, frosted glass on older versions.
 - Click the **eye** beside the amount to cover it when others can see your screen. Click it again to show it. The Salary Dashboard still shows it.

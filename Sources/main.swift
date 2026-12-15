@@ -28,7 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
         prefs.register(defaults: ["cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
-        window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
+        window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
         applySizeLimits()
         window.title = "Avatar Work Pet"
@@ -45,7 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
             window.setFrame(resized(window.frame, to: PetView.preferredSize), display: false)
         }
         _ = window.setFrameAutosaveName("WorkPetPositionV3")
-        if pet.collapsed { window.setFrame(resized(window.frame, to: PetView.miniSize), display: false) }
+        window.setFrame(resized(window.frame, to: pet.collapsed ? PetView.miniSize : PetView.preferredSize), display: false)
         keepOnScreen()
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
@@ -126,10 +126,8 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
 
     /// Size of the expanded card, remembered while only the avatar is showing.
-    var cardSize: NSSize {
-        NSSize(width: max(PetView.minimumSize.width, CGFloat(prefs.double(forKey: "cardWidth"))),
-               height: max(PetView.minimumSize.height, CGFloat(prefs.double(forKey: "cardHeight"))))
-    }
+    /// The card has one fixed size.
+    var cardSize: NSSize { PetView.preferredSize }
 
     /// Same top-left corner, different size.
     func resized(_ frame: NSRect, to size: NSSize) -> NSRect {
@@ -138,9 +136,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     func applySizeLimits() {
         let fixed = PetView.miniSize
-        let unlimited = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        window.contentMinSize = pet.collapsed ? fixed : PetView.minimumSize
-        window.contentMaxSize = pet.collapsed ? fixed : unlimited
+        window.contentMinSize = pet.collapsed ? fixed : PetView.preferredSize
+        window.contentMaxSize = pet.collapsed ? fixed : PetView.preferredSize
     }
 
     func setCollapsed(_ collapse: Bool) {

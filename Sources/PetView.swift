@@ -102,7 +102,7 @@ final class PetView: NSView {
         setAccessibilityChildren(collapsed ? [] : chips + minus + [eye])
         setAccessibilityRole(collapsed ? .button : .group)
         toolTip = collapsed ? "Click to expand. Drag to move. Right-click for options."
-            : "Click the avatar to minimize. Drag to move. Drag the lower-right grip to resize. Right-click for more."
+            : "Click the avatar to minimize. Drag to move. Right-click for more."
         needsLayout = true
         needsDisplay = true
     }
@@ -203,14 +203,6 @@ final class PetView: NSView {
                 if dragging { win.setFrameOrigin(NSPoint(x: corner.x + p.x - start.x, y: corner.y + p.y - start.y)) }
             }
             if !dragging { onToggle?() }
-        } else if grip.contains(convert(event.locationInWindow, from: nil)), let win = window {
-            let initial = win.frame, start = win.convertPoint(toScreen: event.locationInWindow)
-            while let e = win.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), e.type != .leftMouseUp {
-                let p = win.convertPoint(toScreen: e.locationInWindow)
-                let w = min(win.maxSize.width, max(Self.minimumSize.width, win.minSize.width, initial.width + p.x - start.x))
-                let h = min(win.maxSize.height, max(Self.minimumSize.height, win.minSize.height, initial.height - p.y + start.y))
-                win.setFrame(NSRect(x: initial.minX, y: initial.maxY - h, width: w, height: h), display: true)
-            }
         } else {
             window?.performDrag(with: event)
         }
@@ -228,8 +220,6 @@ final class PetView: NSView {
     private func avatarHit(_ point: NSPoint) -> Bool {
         NSBezierPath(ovalIn: Self.avatarFrame(in: bounds.size)).contains(point)
     }
-
-    private var grip: NSRect { NSRect(x: bounds.maxX - 22, y: bounds.maxY - 22, width: 22, height: 22) }
 
     private func color(_ rgb: Int) -> NSColor {
         NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
@@ -288,12 +278,6 @@ final class PetView: NSView {
         let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: radius, yRadius: radius)
         color(0xFFFBF3).withAlphaComponent(glass ? 0.28 : 1).setFill(); card.fill()
         (glass ? NSColor.white.withAlphaComponent(0.7) : color(0xDCCFB9)).setStroke(); card.lineWidth = 1; card.stroke()
-        let gripLines = NSBezierPath()
-        for length: CGFloat in [5, 9] {
-            gripLines.move(to: NSPoint(x: bounds.maxX - 11 - length, y: bounds.maxY - 11))
-            gripLines.line(to: NSPoint(x: bounds.maxX - 11, y: bounds.maxY - 11 - length))
-        }
-        gripLines.lineWidth = 1.5; gripLines.lineCapStyle = .round; color(0x978B79).setStroke(); gripLines.stroke()
         ctx.translateBy(x: origin.x, y: origin.y)
         ctx.scaleBy(x: scale, y: scale)
         drawAvatar()
