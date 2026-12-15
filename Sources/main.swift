@@ -38,7 +38,7 @@ final class App: NSObject, NSApplicationDelegate {
         window.level = .floating
         window.hidesOnDeactivate = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        window.contentView = pet
+        window.contentView = GlassBackdrop(pet: pet)
         window.center()
         // V3 is the compact card. Keep the old position, but not the old, taller size.
         if prefs.string(forKey: "NSWindow Frame WorkPetPositionV3") == nil, window.setFrameUsingName("WorkPetPositionV2") {
@@ -164,6 +164,7 @@ final class App: NSObject, NSApplicationDelegate {
             }
         }
         pet.collapsed = collapse
+        window.contentView?.needsLayout = true
         prefs.set(collapse, forKey: "collapsed")
         applySizeLimits()
         window.setFrame(target, display: true)
@@ -189,8 +190,8 @@ final class App: NSObject, NSApplicationDelegate {
     func countdown(_ status: String, toEnd: Int, shift: Int) -> String {
         if status == "Weekend" || status == "Public holiday" { return "Enjoy your day off" }
         if toEnd <= 0 { return "Done for today" }
-        let early = status == "Before shift", t = early ? max(0, toEnd - shift) : toEnd
-        return String(format: early ? "Shift starts in %02d:%02d:%02d" : "Shift ends in %02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
+        let early = status == "Before work", t = early ? max(0, toEnd - shift) : toEnd
+        return String(format: early ? "Work starts in %02d:%02d:%02d" : "Work ends in %02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
     }
 
     /// Brings the pet back when the display it was on is unplugged.

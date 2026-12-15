@@ -56,7 +56,7 @@ enum Payroll {
         let elapsed = min(duration, max(0, min(seconds, shiftEnd) - shiftStart - (c.lunchEnabled ? min(lunch, max(0, seconds - Double(c.lunchStart * 60))) : 0)))
         let worked = off ? 0 : elapsed
         let status: String
-        if holiday { status = "Public holiday" } else if off { status = "Weekend" } else if seconds < shiftStart { status = "Before shift" } else if seconds >= shiftEnd { status = "Shift ended" } else if c.lunchEnabled && seconds >= Double(c.lunchStart * 60) && seconds < Double(c.lunchEnd * 60) { status = "Unpaid lunch" } else { status = "On shift" }
+        if holiday { status = "Public holiday" } else if off { status = "Weekend" } else if seconds < shiftStart { status = "Before work" } else if seconds >= shiftEnd { status = "Work ended" } else if c.lunchEnabled && seconds >= Double(c.lunchStart * 60) && seconds < Double(c.lunchEnd * 60) { status = "Lunch break" } else { status = "At work" }
         let upcoming = SGHolidays.nextHoliday(onOrAfter: now).map { h in
             let md = cal.dateComponents([.day, .month, .year], from: h.date)
             return "\(h.name) · \(md.day!) \(cal.shortMonthSymbols[md.month! - 1]) \(md.year!)"

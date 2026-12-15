@@ -22,6 +22,9 @@ final class PetView: NSView {
     private var minus: [EmojiButton] = []
     private let eye = EmojiButton(title: "", target: nil, action: nil)
     var onToggleEarnings: (() -> Void)?
+    /// True when a glass backdrop sits behind the card, so the card itself is drawn see-through.
+    var glass = false { didSet { needsDisplay = true } }
+    var cardRadius: CGFloat { min(23 * scale, 30) }
     var earningsHidden = false { didSet { if earningsHidden != oldValue { updateEye() } } }
     var onUndo: ((Int) -> Void)?
     var onToggle: (() -> Void)?
@@ -34,10 +37,10 @@ final class PetView: NSView {
     var character = Avatar.cat { didSet { needsDisplay = true } }
     var avatar: NSImage? { didSet { needsDisplay = true } }
     var earnings = "$0.00" { didSet { if earnings != oldValue { refresh() } } }
-    var countdown = "Shift ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
-    /// Share of today's shift completed, shown as a ring around the avatar.
+    var countdown = "Work ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
+    /// Share of today's work completed, shown as a ring around the avatar.
     var progress = 0.0 { didSet { if abs(progress - oldValue) > 0.0005 { needsDisplay = true } } }
-    var status = "On shift" { didSet { if status != oldValue { refresh() } } }
+    var status = "At work" { didSet { if status != oldValue { refresh() } } }
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
@@ -150,7 +153,7 @@ final class PetView: NSView {
     }
     private func minusRect(_ i: Int) -> NSRect {
         let r = chipRect(i)
-        return NSRect(x: r.maxX - 26, y: r.minY + 7, width: 20, height: 20)
+        return NSRect(x: r.minX + 6, y: r.minY + 7, width: 20, height: 20)
     }
     private var eyeRect: NSRect { NSRect(x: artWidth - 37, y: 48, width: 21, height: 18) }
     override func setFrameSize(_ newSize: NSSize) {
@@ -166,9 +169,10 @@ final class PetView: NSView {
         let style = NSMutableParagraphStyle(); style.alignment = .center
         for (i, chip) in chips.enumerated() {
             let r = chipRect(i), m = minusRect(i)
-            // The number moves left to make room once there is something to take off.
-            chip.frame = NSRect(x: origin.x + r.minX * scale, y: origin.y + r.minY * scale,
-                                width: (count(i) > 0 ? m.minX - 2 - r.minX : r.width) * scale, height: r.height * scale)
+            // The number moves right to make room once there is something to take off.
+            let left = count(i) > 0 ? m.maxX + 2 : r.minX
+            chip.frame = NSRect(x: origin.x + left * scale, y: origin.y + r.minY * scale,
+                                width: (r.maxX - left) * scale, height: r.height * scale)
             minus[i].frame = NSRect(x: origin.x + m.minX * scale, y: origin.y + m.minY * scale,
                                     width: m.width * scale, height: m.height * scale)
             minus[i].attributedTitle = NSAttributedString(string: "−", attributes: [
@@ -280,9 +284,10 @@ final class PetView: NSView {
             drawAvatar()
             return
         }
-        let radius = min(23 * scale, 30)
+        let radius = cardRadius
         let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: radius, yRadius: radius)
-        color(0xFFFBF3).setFill(); card.fill(); color(0xDCCFB9).setStroke(); card.lineWidth = 1; card.stroke()
+        color(0xFFFBF3).withAlphaComponent(glass ? 0.42 : 1).setFill(); card.fill()
+        (glass ? NSColor.white.withAlphaComponent(0.7) : color(0xDCCFB9)).setStroke(); card.lineWidth = 1; card.stroke()
         let gripLines = NSBezierPath()
         for length: CGFloat in [5, 9] {
             gripLines.move(to: NSPoint(x: bounds.maxX - 11 - length, y: bounds.maxY - 11))
@@ -296,7 +301,7 @@ final class PetView: NSView {
         let badgeWidth = min(102, max(44, (status as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium)]).width + 25))
         let badgeX = artWidth - 16 - badgeWidth
         let tag = NSBezierPath(roundedRect: NSRect(x: badgeX, y: 18, width: badgeWidth, height: 19), xRadius: 9.5, yRadius: 9.5)
-        color(0xE6EEE3).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, 0x5D826D)
+        color(0xE6EEE3).withAlphaComponent(glass ? 0.8 : 1).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, 0x5D826D)
         text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, 0x466250)
         text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
         color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
@@ -305,7 +310,7 @@ final class PetView: NSView {
         let hands = NSBezierPath(); hands.move(to: .init(x: 115, y: 94)); hands.line(to: .init(x: 115, y: 97)); hands.line(to: .init(x: 117.5, y: 98)); hands.lineWidth = 1.1; hands.stroke()
         text(countdown, NSRect(x: 126, y: 88, width: artWidth-140, height: 19), 12, .medium, 0x635949, digits: true)
         for row in 0..<3 {
-            color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).setFill()
+            color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).withAlphaComponent(glass ? 0.72 : 1).setFill()
             NSBezierPath(roundedRect: chipRect(row), xRadius: 10, yRadius: 10).fill()
             if count(row) > 0 { color(0xFFFBF3).setFill(); NSBezierPath(ovalIn: minusRect(row)).fill() }
         }
