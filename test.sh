@@ -8,6 +8,7 @@ run_suite() {
     "build/$name"
 }
 run_suite activity-tests Sources/ActivityLog.swift Tests/ActivityTests.swift
+run_suite update-tests Sources/Updates.swift Tests/UpdateTests.swift
 run_suite payroll-tests Sources/{SGHolidays,Payroll}.swift Tests/PayrollTests.swift
 if [[ ${1:-} == --desktop ]]; then
     run_suite desktop-smoke Sources/{SGHolidays,Payroll,MoyuWindow,Avatars,PetView}.swift Tests/DesktopSmoke.swift

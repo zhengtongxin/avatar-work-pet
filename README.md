@@ -1,6 +1,10 @@
 # Avatar Work Pet
 
-A floating macOS companion for salary earnings and daily habits. Moyu’s salary tools are built into the pet with Swift and AppKit. The entire app works offline: no Electron, embedded website, account, server, or external packages.
+A floating macOS companion for salary earnings and daily habits. Moyu’s salary tools are built into the pet with Swift and AppKit. Everything works offline, with no account or server. The only connection it makes is a daily check for a new version.
+
+### [⬇️ Download for Mac](https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip)
+
+macOS 12 or later, Apple silicon or Intel. Then follow the [three install steps](#option-1-download-the-app).
 
 ## Install
 
@@ -11,32 +15,22 @@ A floating macOS companion for salary earnings and daily habits. Moyu’s salary
 
 ### Mac
 
-#### Option 1: Install from GitHub
+#### Option 1: Download the app
 
-Works on Apple silicon and Intel Macs.
+1. [Download Avatar-Work-Pet.zip](https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip) and unzip it.
+2. Drag **Avatar Work Pet** into **Applications** and open it.
+3. macOS blocks it the first time because the app is not notarized by Apple. If you trust this project, go to **System Settings → Privacy & Security** and click **Open Anyway**. On macOS 12, this is under **System Preferences → Security & Privacy → General**.
 
-1. Open **Terminal** and install Apple's developer tools. Skip this if you already have them.
+#### Option 2: Build it yourself
 
-   ```sh
-   xcode-select --install
-   ```
+Run `xcode-select --install` in Terminal if you don't have Apple's developer tools yet. When that finishes:
 
-2. When that finishes, download, build and open the app:
-
-   ```sh
-   cd ~ && git clone https://github.com/zhengtongxin/avatar-work-pet.git
-   cd avatar-work-pet && ./build.sh
-   mv 'build/Avatar Work Pet.app' /Applications/
-   open '/Applications/Avatar Work Pet.app'
-   ```
-
-#### Option 2: Get a copy from a friend
-
-Works on Apple silicon and Intel Macs, if your friend has version 1.2 or later (right-click the pet → **About Avatar Work Pet**). No developer tools needed.
-
-1. Your friend right-clicks **Avatar Work Pet** in Applications, chooses **Compress**, and sends you the zip. (From the project folder, `./build.sh --zip` makes the same file at `build/Avatar-Work-Pet.zip`.)
-2. Unzip it and drag the app into **Applications**.
-3. Open it. macOS blocks it the first time because the app is not notarized by Apple. If you trust the person who sent it, go to **System Settings → Privacy & Security** and click **Open Anyway**. On macOS 12, this is under **System Preferences → Security & Privacy → General**.
+```sh
+cd ~ && git clone https://github.com/zhengtongxin/avatar-work-pet.git
+cd avatar-work-pet && ./build.sh
+mv 'build/Avatar Work Pet.app' /Applications/
+open '/Applications/Avatar Work Pet.app'
+```
 
 #### Open, quit and start at login
 
@@ -46,7 +40,13 @@ Works on Apple silicon and Intel Macs, if your friend has version 1.2 or later (
 
 #### Update
 
-Quit the pet from the paw first. Your counts, settings and avatar are kept.
+From version 1.4, the pet checks GitHub once a day and tells you when a new version is out. You can also choose **Check for Updates…** in the menu. The check only reads the latest version number; your salary, counts and avatar are never sent.
+
+1. Click **Download** in the reminder.
+2. Quit the pet, unzip the file, drag the app into **Applications** and choose **Replace**.
+3. Open it. You may need **Open Anyway** again. Your counts, settings and avatar are kept.
+
+If you built it yourself, quit the pet and run:
 
 ```sh
 cd ~/avatar-work-pet && git pull && ./build.sh
@@ -95,3 +95,7 @@ The offline calendar covers **2025–2027**, using [Singapore MOM’s public hol
 ## Run the offline tests
 
 Run `./test.sh` for the activity and salary tests. In a logged-in macOS desktop session, run `./test.sh --desktop` to also exercise the native dashboard window and activity buttons. GitHub Actions runs all of them on a Mac for every push.
+
+## Publish a new version
+
+Raise `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist` and push to `main`. After the tests pass, GitHub Actions builds the app and publishes it as a release, and everyone's pet reminds them within a day.

@@ -15,6 +15,8 @@ final class App: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     var window: PetWindow!
     var timer: Timer?
+    /// A newer published version, once one is known.
+    var update: String?
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
     let avatarFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -67,7 +69,8 @@ final class App: NSObject, NSApplicationDelegate {
         window.orderFrontRegardless()
         if firstLaunch { DispatchQueue.main.async { [weak self] in self?.welcome() } }
         prefs.set(true, forKey: "welcomed")
-        let clock = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+        checkDaily()
+        let clock = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh(); self?.checkDaily() }
         RunLoop.main.add(clock, forMode: .common)
         timer = clock
     }
@@ -100,6 +103,7 @@ final class App: NSObject, NSApplicationDelegate {
             menu.addItem(withTitle: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(updateClicked), keyEquivalent: "").target = self
         menu.addItem(withTitle: "About Avatar Work Pet", action: #selector(about), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Avatar Work Pet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
         return menu
@@ -208,6 +212,51 @@ final class App: NSObject, NSApplicationDelegate {
         if a.runModal() == .alertFirstButtonReturn { moyu.show() }
     }
 
+    /// Once a day; an hour later if the Mac was offline.
+    func checkDaily() {
+        let now = Date().timeIntervalSince1970, next = prefs.double(forKey: "nextUpdateCheck")
+        guard now >= next || next > now + 2 * 86_400 else { return }
+        prefs.set(now + 3600, forKey: "nextUpdateCheck")
+        Updates.check { [weak self] latest in
+            guard let self = self, let latest = latest else { return }
+            self.prefs.set(now + 86_400, forKey: "nextUpdateCheck")
+            self.found(latest)
+            // Interrupt once per version. After that the menu keeps offering it.
+            if let new = self.update, new != self.prefs.string(forKey: "remindedVersion") {
+                self.prefs.set(new, forKey: "remindedVersion"); self.offerUpdate(new)
+            }
+        }
+    }
+
+    func found(_ latest: String) {
+        update = Updates.isNewer(latest, than: Updates.current) ? latest : nil
+        statusItem.length = update == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+        statusItem.button?.imagePosition = .imageLeading
+        statusItem.button?.title = update == nil ? "" : " Update"
+    }
+
+    @objc func updateClicked() {
+        if let new = update { offerUpdate(new); return }
+        Updates.check { [weak self] latest in
+            guard let self = self else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            guard let latest = latest else { self.alert("Couldn’t check for updates. Check your internet connection and try again."); return }
+            self.found(latest)
+            if let new = self.update { self.offerUpdate(new) } else { self.alert("You have the latest version (\(Updates.current)).") }
+        }
+    }
+
+    func offerUpdate(_ new: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert(); a.messageText = "Version \(new) is ready"
+        a.informativeText = "You have \(Updates.current). After it downloads:\n\n1. Quit the pet.\n2. Unzip the file and drag the app into Applications.\n3. Choose Replace, then open it.\n\nYour salary, counts and avatar are kept."
+        // No Return shortcut: this can appear while someone is typing.
+        a.addButton(withTitle: "Download").keyEquivalent = ""
+        a.addButton(withTitle: "Later")
+        a.window.level = .modalPanel
+        if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(Updates.download) }
+    }
+
     var hasPhoto: Bool { FileManager.default.fileExists(atPath: avatarFile.path) }
     /// "photo" or a built-in name. Photos chosen before built-in avatars existed stay selected.
     var avatarChoice: String { prefs.string(forKey: "avatar") ?? (hasPhoto ? "photo" : Avatar.cat.rawValue) }
@@ -256,6 +305,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
             item.state = item.representedObject as? String == avatarChoice ? .on : .off
             if item.representedObject as? String == "photo" { item.isHidden = !hasPhoto }
         }
+        menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { "Download Version \($0)…" } ?? "Check for Updates…"
         menu.items.first(where: { $0.action == #selector(deletePhoto) })?.isHidden = !hasPhoto
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
         menu.items.first(where: { $0.action == #selector(toggleCollapsed) })?.title = pet.collapsed ? "Expand Card" : "Minimize to Avatar"

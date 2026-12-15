@@ -10,3 +10,25 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./build.sh
       - run: ./test.sh --desktop
+
+  # Publishes a release when main has a version in Info.plist that is not out yet.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 15
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish new version
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already published"; exit 0
+          fi
+          ./build.sh --zip
+          gh release create "v$version" build/Avatar-Work-Pet.zip --target "$GITHUB_SHA" --title "Avatar Work Pet $version" --generate-notes
