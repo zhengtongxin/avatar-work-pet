@@ -1,6 +1,6 @@
 # Avatar Work Pet
 
-A small, draggable macOS companion that floats above regular windows and shows today's estimated gross earnings and the time until your shift ends. Built with Swift and AppKit; no Electron, network service or external packages.
+A floating macOS companion for shift earnings and daily habits. Built with Swift and AppKit; no Electron or external packages. The pet works offline. The optional Moyu window uses Apple's WebKit to open the hosted Moyu app.
 
 ## Build and launch
 
@@ -11,7 +11,14 @@ On macOS 12 or later with Xcode Command Line Tools installed, run from the proje
 open 'build/Avatar Work Pet.app'
 ```
 
-The build creates a standalone, locally signed app for your Mac's architecture. You can move it to Applications. It has no Dock icon: **right-click the pet** for settings or to quit. Drag the card to reposition it.
+The build creates a standalone, locally signed app for your Mac's architecture. You can move it to Applications. It has no Dock icon: **right-click the pet** or click the **paw in the macOS menu bar** for settings or to quit.
+
+## Daily activities and window controls
+
+- Click an emoji in 🚽 Toilet, 🚶 Walk, or 💧 Water to add one visit, walk, or bottle. Each row holds five for the current local day. Use **Undo One Today** if you clicked by mistake. Counts are saved on this Mac and a new day's rows start empty.
+- Drag the card background to move it. Drag the bottom-right grip to change width and height independently. **Restore Default Size** returns to the original proportions.
+- Choose **Hide Pet** to clear the desktop without quitting. Choose **Show Pet** from the menu-bar paw to bring it back.
+- **Open Moyu…** opens the hosted Moyu app in a separate window. It needs an internet connection; sign in there if you use a Moyu account. Desktop counters, avatar and pay settings are not sent to Moyu, and Moyu salary data is not imported.
 
 ## Your pet and shift
 
@@ -26,4 +33,6 @@ The build creates a standalone, locally signed app for your Mac's architecture. 
 mkdir -p build/module-cache
 xcrun swiftc -module-cache-path build/module-cache Sources/Shift.swift Tests/main.swift -o build/shift-tests
 build/shift-tests
+xcrun swiftc -module-cache-path build/module-cache Sources/ActivityLog.swift Tests/ActivityTests.swift -o build/activity-tests
+build/activity-tests
 ```

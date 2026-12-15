@@ -1,7 +1,23 @@
 import AppKit
 
-/// A single, draggable desktop companion. All coordinates are in a 300 × 122 artboard.
+private final class EmojiButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { superview?.rightMouseDown(with: event) }
+        else { super.mouseDown(with: event) }
+    }
+    override func rightMouseDown(with event: NSEvent) { superview?.rightMouseDown(with: event) }
+}
+
 final class PetView: NSView {
+    static let preferredSize = NSSize(width: 350, height: 240)
+    static let minimumSize = NSSize(width: 290, height: 206)
+    private let labels = ["Toilet", "Walk", "Water"]
+    private let glyphs = ["🚽", "🚶", "💧"]
+    private var slots: [EmojiButton] = []
+    var onRecord: ((Int) -> Void)?
+    var counts = [0, 0, 0] { didSet { if counts != oldValue { updateSlots() } } }
+    private func count(_ row: Int) -> Int { counts.indices.contains(row) ? min(5, max(0, counts[row])) : 0 }
     var avatar: NSImage? { didSet { needsDisplay = true } }
     var earnings = "$0.00" { didSet { refresh() } }
     var countdown = "Shift ends in --:--:--" { didSet { refresh() } }
@@ -21,10 +37,61 @@ final class PetView: NSView {
     }
 
     private func configure() {
-        toolTip = "Drag to move. Right-click for options."
+        toolTip = "Drag to move. Drag the lower-right grip to resize. Right-click for options."
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        for index in 0..<15 {
+            let slot = EmojiButton(title: glyphs[index / 5], target: self, action: #selector(record(_:)))
+            slot.isBordered = false
+            slot.tag = index
+            slot.setButtonType(.momentaryPushIn)
+            addSubview(slot)
+            slots.append(slot)
+        }
+        setAccessibilityChildren(slots)
+        updateSlots()
         refresh()
+    }
+
+    private func updateSlots() {
+        for (i, slot) in slots.enumerated() {
+            let row = i / 5, col = i % 5, n = count(row)
+            let label = "\(labels[row]), slot \(col + 1), \(n) of 5 recorded"
+            slot.alphaValue = col < n ? 1 : 0.43
+            slot.toolTip = n < 5 ? "Record one: \(labels[row]) (\(n)/5)" : "\(labels[row]): 5/5 today"
+            slot.setAccessibilityLabel(label)
+            slot.setAccessibilityHelp(n < 5 ? "Record one more for today." : "Daily goal complete.")
+            slot.isEnabled = n < 5
+        }
+        needsDisplay = true
+    }
+
+    @objc private func record(_ sender: NSButton) {
+        let row = sender.tag / 5
+        if count(row) < 5 { onRecord?(row) }
+    }
+
+    // Scale uniformly, then give surplus horizontal room to the text and slots.
+    private var scale: CGFloat { max(0.1, min(bounds.width / 350, bounds.height / 240)) }
+    private var artWidth: CGFloat { min(460, bounds.width / scale) }
+    private var origin: NSPoint { NSPoint(x: (bounds.width - artWidth * scale) / 2, y: (bounds.height - 240 * scale) / 2) }
+    private func slotRect(_ i: Int) -> NSRect {
+        let pitch = (artWidth - 134) / 5
+        return NSRect(x: 78 + CGFloat(i % 5) * pitch, y: 120 + CGFloat(i / 5) * 34, width: pitch, height: 32)
+    }
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+        needsDisplay = true
+    }
+    override func layout() {
+        super.layout()
+        for (i, slot) in slots.enumerated() {
+            let r = slotRect(i)
+            slot.frame = NSRect(x: origin.x + r.minX * scale, y: origin.y + r.minY * scale,
+                                width: r.width * scale, height: r.height * scale)
+            slot.font = .systemFont(ofSize: 20 * scale)
+        }
     }
 
     private func refresh() {
@@ -36,6 +103,14 @@ final class PetView: NSView {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control), let menu = menu {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else if grip.contains(convert(event.locationInWindow, from: nil)), let win = window {
+            let initial = win.frame, start = win.convertPoint(toScreen: event.locationInWindow)
+            while let e = win.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), e.type != .leftMouseUp {
+                let p = win.convertPoint(toScreen: e.locationInWindow)
+                let w = min(win.maxSize.width, max(Self.minimumSize.width, win.minSize.width, initial.width + p.x - start.x))
+                let h = min(win.maxSize.height, max(Self.minimumSize.height, win.minSize.height, initial.height - p.y + start.y))
+                win.setFrame(NSRect(x: initial.minX, y: initial.maxY - h, width: w, height: h), display: true)
+            }
         } else {
             window?.performDrag(with: event)
         }
@@ -44,6 +119,8 @@ final class PetView: NSView {
     override func rightMouseDown(with event: NSEvent) {
         if let menu = menu { NSMenu.popUpContextMenu(menu, with: event, for: self) }
     }
+
+    private var grip: NSRect { NSRect(x: bounds.maxX - 22, y: bounds.maxY - 22, width: 22, height: 22) }
 
     private func color(_ rgb: Int) -> NSColor {
         NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
@@ -105,9 +182,17 @@ final class PetView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState(); defer { ctx.restoreGState() }
-        ctx.scaleBy(x: bounds.width / 300, y: bounds.height / 122)
-        let card = NSBezierPath(roundedRect: NSRect(x: 2.5, y: 2.5, width: 295, height: 117), xRadius: 23, yRadius: 23)
+        let radius = min(23 * scale, 30)
+        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: radius, yRadius: radius)
         color(0xFFFBF3).setFill(); card.fill(); color(0xDCCFB9).setStroke(); card.lineWidth = 1; card.stroke()
+        let gripLines = NSBezierPath()
+        for length: CGFloat in [5, 9] {
+            gripLines.move(to: NSPoint(x: bounds.maxX - 11 - length, y: bounds.maxY - 11))
+            gripLines.line(to: NSPoint(x: bounds.maxX - 11, y: bounds.maxY - 11 - length))
+        }
+        gripLines.lineWidth = 1.5; gripLines.lineCapStyle = .round; color(0x978B79).setStroke(); gripLines.stroke()
+        ctx.translateBy(x: origin.x, y: origin.y)
+        ctx.scaleBy(x: scale, y: scale)
         if let image = avatar, image.size.width > 0, image.size.height > 0 {
             NSGraphicsContext.saveGraphicsState()
             let box = NSRect(x: 12, y: 18, width: 86, height: 86)
@@ -119,15 +204,22 @@ final class PetView: NSView {
         } else { pet() }
         text("Earned today", NSRect(x: 109, y: 22, width: 72, height: 17), 11, .semibold, 0x726958)
         let badgeWidth = min(102, max(44, (status as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium)]).width + 25))
-        let badgeX = 284 - badgeWidth
+        let badgeX = artWidth - 16 - badgeWidth
         let tag = NSBezierPath(roundedRect: NSRect(x: badgeX, y: 18, width: badgeWidth, height: 19), xRadius: 9.5, yRadius: 9.5)
         color(0xE6EEE3).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, 0x5D826D)
         text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, 0x466250)
-        text(earnings, NSRect(x: 108, y: 39, width: 175, height: 37), 27, .semibold, 0x343E35, digits: true)
-        color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: 174, height: 1)).fill()
+        text(earnings, NSRect(x: 108, y: 39, width: artWidth-124, height: 37), 27, .semibold, 0x343E35, digits: true)
+        color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
         let clock = NSBezierPath(ovalIn: NSRect(x: 110, y: 91.5, width: 10, height: 10)); clock.lineWidth = 1.2
         color(0x817160).setStroke(); clock.stroke()
         let hands = NSBezierPath(); hands.move(to: .init(x: 115, y: 94)); hands.line(to: .init(x: 115, y: 97)); hands.line(to: .init(x: 117.5, y: 98)); hands.lineWidth = 1.1; hands.stroke()
-        text(countdown, NSRect(x: 126, y: 88, width: 159, height: 19), 12, .medium, 0x635949, digits: true)
+        text(countdown, NSRect(x: 126, y: 88, width: artWidth-140, height: 19), 12, .medium, 0x635949, digits: true)
+        for row in 0..<3 {
+            let r = slotRect(row * 5), n = count(row)
+            let stripe = NSBezierPath(roundedRect: NSRect(x: 12, y: r.minY, width: artWidth-24, height: r.height), xRadius: 10, yRadius: 10)
+            color(row == 1 ? 0xF9F5EA : 0xF2EFE3).setFill(); stripe.fill()
+            text(labels[row], NSRect(x: 23, y: r.minY+8, width: 52, height: 18), 13, .semibold, 0x494E41)
+            text("\(n)/5", NSRect(x: artWidth-47, y: r.minY+9, width: 34, height: 18), 12, .medium, 0x51664E, digits: true)
+        }
     }
 }

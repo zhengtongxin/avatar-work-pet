@@ -8,7 +8,10 @@ final class PetWindow: NSPanel {
 
 final class App: NSObject, NSApplicationDelegate {
     let prefs = UserDefaults.standard
-    let pet = PetView(frame: NSRect(x: 0, y: 0, width: 300, height: 122))
+    let pet = PetView(frame: NSRect(origin: .zero, size: PetView.preferredSize))
+    let activity = ActivityLog()
+    let moyu = MoyuWindow()
+    var statusItem: NSStatusItem!
     var window: PetWindow!
     var timer: Timer?
     let currency = NumberFormatter()
@@ -18,7 +21,8 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         prefs.register(defaults: ["rate": 25.0, "start": 9 * 60, "end": 17 * 60])
         currency.numberStyle = .currency
-        window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
+        window.contentMinSize = PetView.minimumSize
         window.title = "Avatar Work Pet"
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -28,15 +32,17 @@ final class App: NSObject, NSApplicationDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = pet
         window.center()
-        _ = window.setFrameAutosaveName("WorkPetPosition")
+        _ = window.setFrameAutosaveName("WorkPetPositionV2")
         if !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(window.frame).width >= 60 && $0.visibleFrame.intersection(window.frame).height >= 30 }) { window.center() }
-        let menu = NSMenu()
-        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Pay & Shift…", #selector(settings))] {
-            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        pet.onRecord = { [weak self] index in
+            guard let self = self else { return }
+            self.activity.record(index); self.refresh()
         }
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Avatar Work Pet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
-        pet.menu = menu
+        pet.menu = makeMenu()
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Avatar Work Pet")
+        statusItem.button?.toolTip = "Avatar Work Pet — show, hide, or open Moyu"
+        statusItem.menu = makeMenu()
         if FileManager.default.fileExists(atPath: avatarFile.path) { pet.avatar = NSImage(contentsOf: avatarFile) }
         refresh()
         window.orderFrontRegardless()
@@ -45,7 +51,33 @@ final class App: NSObject, NSApplicationDelegate {
         timer = clock
     }
 
+    func makeMenu() -> NSMenu {
+        let menu = NSMenu(); menu.delegate = self
+        menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Restore Default Size", action: #selector(defaultSize), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Moyu…", action: #selector(openMoyu), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        let undo = NSMenu()
+        for (index, label) in ["Toilet visit", "Walk", "Bottle of water"].enumerated() {
+            let item = undo.addItem(withTitle: label, action: #selector(undoActivity(_:)), keyEquivalent: ""); item.target = self; item.tag = index
+        }
+        menu.addItem(withTitle: "Undo One Today", action: nil, keyEquivalent: "").submenu = undo
+        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Pay & Shift…", #selector(settings))] {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Avatar Work Pet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
+        return menu
+    }
+
+    @objc func undoActivity(_ sender: NSMenuItem) { activity.undo(sender.tag); refresh() }
+    @objc func togglePet() { if window.isVisible { window.orderOut(nil) } else { refresh(); window.orderFrontRegardless() } }
+    @objc func defaultSize() { window.setContentSize(PetView.preferredSize); window.orderFrontRegardless() }
+    @objc func openMoyu() { moyu.show() }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
+
     func refresh() {
+        let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
         let s = Shift.snapshot(now: Date(), start: prefs.integer(forKey: "start"), end: prefs.integer(forKey: "end"), rate: prefs.double(forKey: "rate"))
         pet.earnings = currency.string(from: NSNumber(value: s.earnings)) ?? "—"
         pet.countdown = String(format: "Shift ends in %02d:%02d:%02d", s.seconds / 3600, s.seconds / 60 % 60, s.seconds % 60)
@@ -101,6 +133,15 @@ final class App: NSObject, NSApplicationDelegate {
             guard minute(start) != minute(end) else { a.informativeText = "Choose different start and end times."; continue }
             prefs.set(rate, forKey: "rate"); prefs.set(minute(start), forKey: "start"); prefs.set(minute(end), forKey: "end"); refresh(); return
         }
+    }
+}
+
+extension App: NSMenuDelegate, NSMenuItemValidation {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
+    }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
     }
 }
 
