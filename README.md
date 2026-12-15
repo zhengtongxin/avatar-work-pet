@@ -2,6 +2,8 @@
 
 A small floating pet for your Mac that shows what you have earned today and counts your toilet breaks, walks and water.
 
+![The pet card](docs/card.jpg)
+
 ## Install
 
 Needs macOS 12 or later. Open **Terminal**, paste this line and press Return:
@@ -24,6 +26,8 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 ## Play
 
 Right-click the pet and choose **Play…**.
+
+![The Play window](docs/play.jpg)
 
 - **Pet:** logging water, walks and toilet breaks earns coins. Spend them on snacks to level up your pet, or on a bow, hat or crown.
 - **Fishing:** cast, wait for the bite, then reel in. Collect all nine catches.
