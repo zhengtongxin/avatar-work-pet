@@ -1,0 +1,111 @@
+import AppKit
+import ImageIO
+import UniformTypeIdentifiers
+
+final class PetWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+final class App: NSObject, NSApplicationDelegate {
+    let prefs = UserDefaults.standard
+    let pet = PetView(frame: NSRect(x: 0, y: 0, width: 300, height: 122))
+    var window: PetWindow!
+    var timer: Timer?
+    let currency = NumberFormatter()
+    let avatarFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("AvatarWorkPet/avatar.png")
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        prefs.register(defaults: ["rate": 25.0, "start": 9 * 60, "end": 17 * 60])
+        currency.numberStyle = .currency
+        window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.title = "Avatar Work Pet"
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        window.level = .floating
+        window.hidesOnDeactivate = false
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.contentView = pet
+        window.center()
+        _ = window.setFrameAutosaveName("WorkPetPosition")
+        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(window.frame).width >= 60 && $0.visibleFrame.intersection(window.frame).height >= 30 }) { window.center() }
+        let menu = NSMenu()
+        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Pay & Shift…", #selector(settings))] {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Avatar Work Pet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
+        pet.menu = menu
+        if FileManager.default.fileExists(atPath: avatarFile.path) { pet.avatar = NSImage(contentsOf: avatarFile) }
+        refresh()
+        window.orderFrontRegardless()
+        let clock = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+        RunLoop.main.add(clock, forMode: .common)
+        timer = clock
+    }
+
+    func refresh() {
+        let s = Shift.snapshot(now: Date(), start: prefs.integer(forKey: "start"), end: prefs.integer(forKey: "end"), rate: prefs.double(forKey: "rate"))
+        pet.earnings = currency.string(from: NSNumber(value: s.earnings)) ?? "—"
+        pet.countdown = String(format: "Shift ends in %02d:%02d:%02d", s.seconds / 3600, s.seconds / 60 % 60, s.seconds % 60)
+        pet.status = s.status
+    }
+
+    func alert(_ message: String) {
+        let a = NSAlert(); a.messageText = message; a.window.level = .modalPanel; a.runModal()
+    }
+
+    @objc func choose() {
+        NSApp.activate(ignoringOtherApps: true)
+        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg]; p.level = .modalPanel
+        guard p.runModal() == .OK, let url = p.url else { return }
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let type = CGImageSourceGetType(src),
+              [UTType.png.identifier, UTType.jpeg.identifier].contains(type as String),
+              let image = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { alert("Choose a readable PNG or JPEG image."); return }
+        do {
+            try FileManager.default.createDirectory(at: avatarFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try png.write(to: avatarFile, options: .atomic)
+            pet.avatar = NSImage(cgImage: image, size: .zero)
+        } catch { alert(error.localizedDescription) }
+    }
+
+    @objc func reset() {
+        do {
+            if FileManager.default.fileExists(atPath: avatarFile.path) { try FileManager.default.removeItem(at: avatarFile) }
+            pet.avatar = nil
+        } catch { alert(error.localizedDescription) }
+    }
+
+    @objc func settings() {
+        NSApp.activate(ignoringOtherApps: true)
+        let cal = Calendar.current
+        func picker(_ key: String) -> NSDatePicker {
+            let p = NSDatePicker(); p.datePickerStyle = .textFieldAndStepper; p.datePickerElements = .hourMinute
+            let m = prefs.integer(forKey: key)
+            p.dateValue = cal.date(from: DateComponents(year: 2001, month: 1, day: 15, hour: m / 60, minute: m % 60)) ?? Date()
+            return p
+        }
+        let fmt = NumberFormatter(); fmt.numberStyle = .decimal; fmt.usesGroupingSeparator = false; fmt.maximumFractionDigits = 2
+        let pay = NSTextField(string: fmt.string(from: NSNumber(value: prefs.double(forKey: "rate"))) ?? "25")
+        let start = picker("start"), end = picker("end")
+        let grid = NSGridView(views: [[NSTextField(labelWithString: "Hourly pay (\(currency.currencyCode ?? "local"))"), pay], [NSTextField(labelWithString: "Shift starts"), start], [NSTextField(labelWithString: "Shift ends"), end]])
+        grid.rowSpacing = 8; grid.columnSpacing = 16; grid.frame.size = grid.fittingSize
+        let a = NSAlert(); a.messageText = "Pay & Shift"; a.informativeText = "Your shift repeats daily in local time. An earlier end time means the shift runs overnight."; a.accessoryView = grid
+        a.addButton(withTitle: "Save"); a.addButton(withTitle: "Cancel"); a.window.initialFirstResponder = pay; a.window.level = .modalPanel
+        func minute(_ p: NSDatePicker) -> Int { cal.component(.hour, from: p.dateValue) * 60 + cal.component(.minute, from: p.dateValue) }
+        while a.runModal() == .alertFirstButtonReturn {
+            let raw = pay.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: fmt.decimalSeparator ?? ".", with: ".")
+            guard raw.range(of: #"^[0-9]+(?:\.[0-9]{1,2})?$"#, options: .regularExpression) != nil, let rate = Double(raw), rate <= 1_000_000 else { a.informativeText = "Enter an hourly pay from 0 to 1,000,000, with up to two decimal places."; continue }
+            guard minute(start) != minute(end) else { a.informativeText = "Choose different start and end times."; continue }
+            prefs.set(rate, forKey: "rate"); prefs.set(minute(start), forKey: "start"); prefs.set(minute(end), forKey: "end"); refresh(); return
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = App()
+app.setActivationPolicy(.accessory)
+app.delegate = delegate
+app.run()
