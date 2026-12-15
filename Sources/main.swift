@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import ServiceManagement
 import UniformTypeIdentifiers
 
 final class PetWindow: NSPanel {
@@ -85,7 +86,11 @@ final class App: NSObject, NSApplicationDelegate {
         for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset)), ("Hourly Pay & Shift…", #selector(settings))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        if #available(macOS 13.0, *) {
+            menu.addItem(withTitle: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "").target = self
+        }
         menu.addItem(.separator())
+        menu.addItem(withTitle: "About Avatar Work Pet", action: #selector(about), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Avatar Work Pet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
         return menu
     }
@@ -95,6 +100,19 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func toggleCollapsed() { setCollapsed(!pet.collapsed); window.orderFrontRegardless() }
     @objc func defaultSize() { setCollapsed(false); window.setContentSize(PetView.preferredSize); window.orderFrontRegardless() }
     @objc func toggleEarnings() { prefs.set(!prefs.bool(forKey: "hideEarnings"), forKey: "hideEarnings"); refresh() }
+    @objc func about() { NSApp.activate(ignoringOtherApps: true); NSApp.orderFrontStandardAboutPanel(nil) }
+    @objc func toggleLogin() {
+        guard #available(macOS 13.0, *) else { return }
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled { try service.unregister(); return }
+            guard Bundle.main.bundlePath.contains("/Applications/") else {
+                alert("Move Avatar Work Pet to your Applications folder first, then open it from there."); return
+            }
+            try service.register()
+            if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        } catch { alert(error.localizedDescription) }
+    }
     @objc func openMoyu() { moyu.show() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
 
@@ -238,6 +256,9 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
         menu.items.first(where: { $0.action == #selector(toggleCollapsed) })?.title = pet.collapsed ? "Expand Card" : "Minimize to Avatar"
+        if #available(macOS 13.0, *) {
+            menu.items.first(where: { $0.action == #selector(toggleLogin) })?.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        }
         menu.items.first(where: { $0.action == #selector(toggleEarnings) })?.title = prefs.bool(forKey: "hideEarnings") ? "Show Earnings" : "Hide Earnings"
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
