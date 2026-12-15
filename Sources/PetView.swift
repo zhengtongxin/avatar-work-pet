@@ -58,6 +58,8 @@ final class PetView: NSView {
     /// Built-in avatar, used when there is no photo.
     var character = Avatar.cat { didSet { needsDisplay = true } }
     var avatar: NSImage? { didSet { needsDisplay = true } }
+    /// Emoji worn on the head, bought in the Play window.
+    var accessory: String? { didSet { if accessory != oldValue { needsDisplay = true } } }
     var earnings = "$0.00" { didSet { if earnings != oldValue { refresh() } } }
     var countdown = "Work ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
     /// Share of today's work completed, shown as a ring around the avatar.
@@ -283,6 +285,11 @@ final class PetView: NSView {
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
         } else { character.draw() }
+        if let worn = accessory {
+            let centred = NSMutableParagraphStyle(); centred.alignment = .center
+            NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 25), .paragraphStyle: centred])
+                .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY - 3, width: Self.avatarBox.width, height: 32))
+        }
         NSGraphicsContext.restoreGraphicsState()
         let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
         let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3

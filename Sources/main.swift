@@ -17,6 +17,8 @@ final class App: NSObject, NSApplicationDelegate {
     var timer: Timer?
     /// A newer published version, once one is known.
     var update: String?
+    let gameStore = GameStore()
+    lazy var playWindow = GameWindow(store: gameStore)
     var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
@@ -51,10 +53,12 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
-            self.activity.record(index); self.pet.nudge = nil; self.refresh()
+            self.activity.record(index); self.gameStore.recordActivity(); self.pet.nudge = nil; self.refresh()
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
+        pet.accessory = gameStore.wearing
+        gameStore.onChange = { [weak self] in self?.pet.accessory = self?.gameStore.wearing }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
         moyu.onChange = { [weak self] in self?.refresh() }
@@ -81,6 +85,7 @@ final class App: NSObject, NSApplicationDelegate {
         let menu = NSMenu(); menu.delegate = self
         menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Play…", action: #selector(openPlay), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let avatars = NSMenu(); avatars.delegate = self
         for avatar in Avatar.allCases {
@@ -128,6 +133,10 @@ final class App: NSObject, NSApplicationDelegate {
             try service.register()
             if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         } catch { alert(error.localizedDescription) }
+    }
+    @objc func openPlay() {
+        playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
+        playWindow.show()
     }
     @objc func openMoyu() { moyu.show() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }

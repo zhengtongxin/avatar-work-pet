@@ -21,6 +21,15 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 - **Hide earnings:** click the eye beside the amount.
 - **Menu:** right-click the pet or click the paw to change the avatar, start at login or quit.
 
+## Play
+
+Right-click the pet and choose **Play…**.
+
+- **Pet:** logging water, walks and toilet breaks earns coins. Spend them on snacks to level up your pet, or on a bow, hat or crown.
+- **Fishing:** cast, wait for the bite, then reel in. Collect all nine catches.
+- **Fortune:** draw one fortune a day.
+- **2048:** the classic number puzzle.
+
 ## Salary Dashboard
 
 Right-click the pet and choose **Salary Dashboard…**. Enter your monthly salary in SGD (for example `2000`), your work hours and lunch break, then click **Save**.
