@@ -14,15 +14,19 @@ final class App: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     var window: PetWindow!
     var timer: Timer?
+    /// Last expanded position and the avatar spot it came from, so minimizing returns there.
+    var parked: (card: NSRect, avatar: NSRect)?
     let currency = NumberFormatter()
     let avatarFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("AvatarWorkPet/avatar.png")
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        prefs.register(defaults: ["rate": 25.0, "start": 9 * 60, "end": 17 * 60])
+        prefs.register(defaults: ["rate": 25.0, "start": 9 * 60, "end": 17 * 60,
+                                  "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         currency.numberStyle = .currency
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
-        window.contentMinSize = PetView.minimumSize
+        pet.collapsed = prefs.bool(forKey: "collapsed")
+        applySizeLimits()
         window.title = "Avatar Work Pet"
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -32,12 +36,18 @@ final class App: NSObject, NSApplicationDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = pet
         window.center()
-        _ = window.setFrameAutosaveName("WorkPetPositionV2")
+        // V3 is the compact card. Keep the old position, but not the old, taller size.
+        if prefs.string(forKey: "NSWindow Frame WorkPetPositionV3") == nil, window.setFrameUsingName("WorkPetPositionV2") {
+            window.setFrame(resized(window.frame, to: PetView.preferredSize), display: false)
+        }
+        _ = window.setFrameAutosaveName("WorkPetPositionV3")
+        if pet.collapsed { window.setFrame(resized(window.frame, to: PetView.avatarFrame(in: cardSize).size), display: false) }
         if !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(window.frame).width >= 60 && $0.visibleFrame.intersection(window.frame).height >= 30 }) { window.center() }
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
             self.activity.record(index); self.refresh()
         }
+        pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
         moyu.onChange = { [weak self] in self?.refresh() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -55,6 +65,7 @@ final class App: NSObject, NSApplicationDelegate {
     func makeMenu() -> NSMenu {
         let menu = NSMenu(); menu.delegate = self
         menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Minimize to Avatar", action: #selector(toggleCollapsed), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Restore Default Size", action: #selector(defaultSize), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -73,9 +84,54 @@ final class App: NSObject, NSApplicationDelegate {
 
     @objc func undoActivity(_ sender: NSMenuItem) { activity.undo(sender.tag); refresh() }
     @objc func togglePet() { if window.isVisible { window.orderOut(nil) } else { refresh(); window.orderFrontRegardless() } }
-    @objc func defaultSize() { window.setContentSize(PetView.preferredSize); window.orderFrontRegardless() }
+    @objc func toggleCollapsed() { setCollapsed(!pet.collapsed); window.orderFrontRegardless() }
+    @objc func defaultSize() { setCollapsed(false); window.setContentSize(PetView.preferredSize); window.orderFrontRegardless() }
     @objc func openMoyu() { moyu.show() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
+
+    /// Size of the expanded card, remembered while only the avatar is showing.
+    var cardSize: NSSize {
+        NSSize(width: max(PetView.minimumSize.width, CGFloat(prefs.double(forKey: "cardWidth"))),
+               height: max(PetView.minimumSize.height, CGFloat(prefs.double(forKey: "cardHeight"))))
+    }
+
+    /// Same top-left corner, different size.
+    func resized(_ frame: NSRect, to size: NSSize) -> NSRect {
+        NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
+    }
+
+    func applySizeLimits() {
+        let fixed = PetView.avatarFrame(in: cardSize).size
+        let unlimited = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        window.contentMinSize = pet.collapsed ? fixed : PetView.minimumSize
+        window.contentMaxSize = pet.collapsed ? fixed : unlimited
+    }
+
+    func setCollapsed(_ collapse: Bool) {
+        guard collapse != pet.collapsed else { return }
+        let old = window.frame
+        var target: NSRect
+        if collapse {
+            prefs.set(Double(old.width), forKey: "cardWidth"); prefs.set(Double(old.height), forKey: "cardHeight")
+            let box = PetView.avatarFrame(in: old.size)
+            target = NSRect(x: old.minX + box.minX, y: old.maxY - box.maxY, width: box.width, height: box.height)
+            if let parked = parked, parked.card == old { target = parked.avatar }
+        } else {
+            let size = cardSize, box = PetView.avatarFrame(in: size)
+            target = NSRect(x: old.minX - box.minX, y: old.maxY + box.minY - size.height, width: size.width, height: size.height)
+            // An avatar parked at a screen edge must still open into a fully visible card.
+            if let screen = (window.screen ?? NSScreen.main)?.visibleFrame {
+                target.origin.x = max(screen.minX, min(target.minX, screen.maxX - size.width))
+                target.origin.y = min(screen.maxY - size.height, max(target.minY, screen.minY))
+            }
+        }
+        pet.collapsed = collapse
+        prefs.set(collapse, forKey: "collapsed")
+        applySizeLimits()
+        window.setFrame(target, display: true)
+        window.invalidateShadow()
+        parked = collapse ? nil : (card: window.frame, avatar: old)
+    }
 
     func refresh() {
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
@@ -147,6 +203,7 @@ final class App: NSObject, NSApplicationDelegate {
 extension App: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
+        menu.items.first(where: { $0.action == #selector(toggleCollapsed) })?.title = pet.collapsed ? "Expand Card" : "Minimize to Avatar"
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(settings) { return !moyu.active }

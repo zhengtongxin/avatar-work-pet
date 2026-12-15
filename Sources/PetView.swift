@@ -10,13 +10,16 @@ private final class EmojiButton: NSButton {
 }
 
 final class PetView: NSView {
-    static let preferredSize = NSSize(width: 350, height: 240)
-    static let minimumSize = NSSize(width: 290, height: 206)
+    static let preferredSize = NSSize(width: 300, height: 172)
+    static let minimumSize = NSSize(width: 260, height: 150)
     private let labels = ["Toilet", "Walk", "Water"]
     private let glyphs = ["🚽", "🚶", "💧"]
-    private var slots: [EmojiButton] = []
+    private var chips: [EmojiButton] = []
+    var onToggle: (() -> Void)?
+    /// When true, only the round avatar is shown and it fills the whole view.
+    var collapsed = false { didSet { if collapsed != oldValue { updateMode() } } }
     var onRecord: ((Int) -> Void)?
-    var counts = [0, 0, 0] { didSet { if counts != oldValue { updateSlots() } } }
+    var counts = [0, 0, 0] { didSet { if counts != oldValue { updateChips() } } }
     private func count(_ row: Int) -> Int { counts.indices.contains(row) ? min(5, max(0, counts[row])) : 0 }
     var avatar: NSImage? { didSet { needsDisplay = true } }
     var earnings = "$0.00" { didSet { refresh() } }
@@ -37,47 +40,70 @@ final class PetView: NSView {
     }
 
     private func configure() {
-        toolTip = "Drag to move. Drag the lower-right grip to resize. Right-click for options."
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        for index in 0..<15 {
-            let slot = EmojiButton(title: glyphs[index / 5], target: self, action: #selector(record(_:)))
-            slot.isBordered = false
-            slot.tag = index
-            slot.setButtonType(.momentaryPushIn)
-            addSubview(slot)
-            slots.append(slot)
+        for index in 0..<3 {
+            let chip = EmojiButton(title: "", target: self, action: #selector(record(_:)))
+            chip.isBordered = false
+            chip.tag = index
+            chip.setButtonType(.momentaryPushIn)
+            addSubview(chip)
+            chips.append(chip)
         }
-        setAccessibilityChildren(slots)
-        updateSlots()
+        updateMode()
+        updateChips()
         refresh()
     }
 
-    private func updateSlots() {
-        for (i, slot) in slots.enumerated() {
-            let row = i / 5, col = i % 5, n = count(row)
-            let label = "\(labels[row]), slot \(col + 1), \(n) of 5 recorded"
-            slot.alphaValue = col < n ? 1 : 0.43
-            slot.toolTip = n < 5 ? "Record one: \(labels[row]) (\(n)/5)" : "\(labels[row]): 5/5 today"
-            slot.setAccessibilityLabel(label)
-            slot.setAccessibilityHelp(n < 5 ? "Record one more for today." : "Daily goal complete.")
-            slot.isEnabled = n < 5
+    private func updateMode() {
+        for chip in chips { chip.isHidden = collapsed }
+        setAccessibilityChildren(collapsed ? [] : chips)
+        toolTip = collapsed ? "Click to expand. Drag to move. Right-click for options."
+            : "Click the avatar to minimize. Drag to move. Drag the lower-right grip to resize. Right-click for options."
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    private func updateChips() {
+        for (row, chip) in chips.enumerated() {
+            let n = count(row)
+            chip.toolTip = n < 5 ? "Record one: \(labels[row]) (\(n)/5)" : "\(labels[row]): 5/5 today"
+            chip.setAccessibilityLabel("\(labels[row]), \(n) of 5 recorded")
+            chip.setAccessibilityHelp(n < 5 ? "Record one more for today." : "Daily goal complete.")
         }
+        needsLayout = true
         needsDisplay = true
     }
 
     @objc private func record(_ sender: NSButton) {
-        let row = sender.tag / 5
-        if count(row) < 5 { onRecord?(row) }
+        if count(sender.tag) < 5 { onRecord?(sender.tag) }
     }
 
-    // Scale uniformly, then give surplus horizontal room to the text and slots.
-    private var scale: CGFloat { max(0.1, min(bounds.width / 350, bounds.height / 240)) }
+    // Scale uniformly, then give surplus horizontal room to the text and chips.
+    private static func scale(for size: NSSize) -> CGFloat {
+        max(0.1, min(size.width / preferredSize.width, size.height / preferredSize.height))
+    }
+    private static func origin(for size: NSSize) -> NSPoint {
+        let s = scale(for: size), art = min(460, size.width / s)
+        return NSPoint(x: (size.width - art * s) / 2, y: (size.height - preferredSize.height * s) / 2)
+    }
+    private var scale: CGFloat { Self.scale(for: bounds.size) }
     private var artWidth: CGFloat { min(460, bounds.width / scale) }
-    private var origin: NSPoint { NSPoint(x: (bounds.width - artWidth * scale) / 2, y: (bounds.height - 240 * scale) / 2) }
-    private func slotRect(_ i: Int) -> NSRect {
-        let pitch = (artWidth - 134) / 5
-        return NSRect(x: 78 + CGFloat(i % 5) * pitch, y: 120 + CGFloat(i / 5) * 34, width: pitch, height: 32)
+    private var origin: NSPoint { Self.origin(for: bounds.size) }
+
+    private static let avatarBox = NSRect(x: 12, y: 18, width: 86, height: 86)
+    private static let avatarPad: CGFloat = 2
+    /// Top-left-based square around the avatar on an expanded card of this size.
+    /// The minimized window uses exactly this square, so the avatar does not move.
+    static func avatarFrame(in size: NSSize) -> NSRect {
+        let s = scale(for: size), o = origin(for: size), box = avatarBox.insetBy(dx: -avatarPad, dy: -avatarPad)
+        return NSRect(x: (o.x + box.minX * s).rounded(), y: (o.y + box.minY * s).rounded(),
+                      width: (box.width * s).rounded(), height: (box.height * s).rounded())
+    }
+
+    private func chipRect(_ i: Int) -> NSRect {
+        let gap: CGFloat = 6, width = (artWidth - 24 - 2 * gap) / 3
+        return NSRect(x: 12 + CGFloat(i) * (width + gap), y: 114, width: width, height: 34)
     }
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -86,11 +112,15 @@ final class PetView: NSView {
     }
     override func layout() {
         super.layout()
-        for (i, slot) in slots.enumerated() {
-            let r = slotRect(i)
-            slot.frame = NSRect(x: origin.x + r.minX * scale, y: origin.y + r.minY * scale,
+        guard !collapsed else { return }
+        let style = NSMutableParagraphStyle(); style.alignment = .center
+        for (i, chip) in chips.enumerated() {
+            let r = chipRect(i)
+            chip.frame = NSRect(x: origin.x + r.minX * scale, y: origin.y + r.minY * scale,
                                 width: r.width * scale, height: r.height * scale)
-            slot.font = .systemFont(ofSize: 20 * scale)
+            chip.attributedTitle = NSAttributedString(string: "\(glyphs[i]) \(count(i))/5", attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 15 * scale, weight: .semibold),
+                .foregroundColor: color(0x494E41), .paragraphStyle: style])
         }
     }
 
@@ -103,6 +133,16 @@ final class PetView: NSView {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control), let menu = menu {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else if collapsed || avatarHit(convert(event.locationInWindow, from: nil)), let win = window {
+            // A press on the avatar is a click unless the pointer travels; then it moves the window.
+            let start = NSEvent.mouseLocation, corner = win.frame.origin
+            var dragging = false
+            while let e = win.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), e.type != .leftMouseUp {
+                let p = NSEvent.mouseLocation
+                if !dragging && hypot(p.x - start.x, p.y - start.y) > 4 { dragging = true }
+                if dragging { win.setFrameOrigin(NSPoint(x: corner.x + p.x - start.x, y: corner.y + p.y - start.y)) }
+            }
+            if !dragging { onToggle?() }
         } else if grip.contains(convert(event.locationInWindow, from: nil)), let win = window {
             let initial = win.frame, start = win.convertPoint(toScreen: event.locationInWindow)
             while let e = win.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), e.type != .leftMouseUp {
@@ -118,6 +158,10 @@ final class PetView: NSView {
 
     override func rightMouseDown(with event: NSEvent) {
         if let menu = menu { NSMenu.popUpContextMenu(menu, with: event, for: self) }
+    }
+
+    private func avatarHit(_ point: NSPoint) -> Bool {
+        NSBezierPath(ovalIn: Self.avatarFrame(in: bounds.size)).contains(point)
     }
 
     private var grip: NSRect { NSRect(x: bounds.maxX - 22, y: bounds.maxY - 22, width: 22, height: 22) }
@@ -179,9 +223,30 @@ final class PetView: NSView {
         (string as NSString).draw(in: rect, withAttributes: [.font: font(), .foregroundColor: color(rgb), .paragraphStyle: style])
     }
 
+    private func drawAvatar() {
+        if let image = avatar, image.size.width > 0, image.size.height > 0 {
+            NSGraphicsContext.saveGraphicsState()
+            let box = Self.avatarBox
+            let clip = NSBezierPath(ovalIn: box); clip.addClip(); color(0xF4E5CC).setFill(); clip.fill()
+            let side = min(image.size.width, image.size.height)
+            let crop = NSRect(x: (image.size.width-side)/2, y: (image.size.height-side)/2, width: side, height: side)
+            image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            NSGraphicsContext.restoreGraphicsState()
+        } else { pet() }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState(); defer { ctx.restoreGState() }
+        if collapsed {
+            let box = Self.avatarBox.insetBy(dx: -Self.avatarPad, dy: -Self.avatarPad)
+            let s = min(bounds.width, bounds.height) / box.width
+            ctx.scaleBy(x: s, y: s)
+            ctx.translateBy(x: -box.minX, y: -box.minY)
+            oval(box.minX, box.minY, box.width, box.height, 0xFFFBF3)
+            drawAvatar()
+            return
+        }
         let radius = min(23 * scale, 30)
         let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: radius, yRadius: radius)
         color(0xFFFBF3).setFill(); card.fill(); color(0xDCCFB9).setStroke(); card.lineWidth = 1; card.stroke()
@@ -193,15 +258,7 @@ final class PetView: NSView {
         gripLines.lineWidth = 1.5; gripLines.lineCapStyle = .round; color(0x978B79).setStroke(); gripLines.stroke()
         ctx.translateBy(x: origin.x, y: origin.y)
         ctx.scaleBy(x: scale, y: scale)
-        if let image = avatar, image.size.width > 0, image.size.height > 0 {
-            NSGraphicsContext.saveGraphicsState()
-            let box = NSRect(x: 12, y: 18, width: 86, height: 86)
-            let clip = NSBezierPath(ovalIn: box); clip.addClip(); color(0xF4E5CC).setFill(); clip.fill()
-            let side = min(image.size.width, image.size.height)
-            let crop = NSRect(x: (image.size.width-side)/2, y: (image.size.height-side)/2, width: side, height: side)
-            image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            NSGraphicsContext.restoreGraphicsState()
-        } else { pet() }
+        drawAvatar()
         text("Earned today", NSRect(x: 109, y: 22, width: 72, height: 17), 11, .semibold, 0x726958)
         let badgeWidth = min(102, max(44, (status as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium)]).width + 25))
         let badgeX = artWidth - 16 - badgeWidth
@@ -215,11 +272,13 @@ final class PetView: NSView {
         let hands = NSBezierPath(); hands.move(to: .init(x: 115, y: 94)); hands.line(to: .init(x: 115, y: 97)); hands.line(to: .init(x: 117.5, y: 98)); hands.lineWidth = 1.1; hands.stroke()
         text(countdown, NSRect(x: 126, y: 88, width: artWidth-140, height: 19), 12, .medium, 0x635949, digits: true)
         for row in 0..<3 {
-            let r = slotRect(row * 5), n = count(row)
-            let stripe = NSBezierPath(roundedRect: NSRect(x: 12, y: r.minY, width: artWidth-24, height: r.height), xRadius: 10, yRadius: 10)
-            color(row == 1 ? 0xF9F5EA : 0xF2EFE3).setFill(); stripe.fill()
-            text(labels[row], NSRect(x: 23, y: r.minY+8, width: 52, height: 18), 13, .semibold, 0x494E41)
-            text("\(n)/5", NSRect(x: artWidth-47, y: r.minY+9, width: 34, height: 18), 12, .medium, 0x51664E, digits: true)
+            let r = chipRect(row), n = count(row)
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10).addClip()
+            color(0xF2EFE3).setFill(); NSBezierPath(rect: r).fill()
+            color(0xD5E3CF).setFill()
+            NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: r.width * CGFloat(n) / 5, height: r.height)).fill()
+            NSGraphicsContext.restoreGraphicsState()
         }
     }
 }

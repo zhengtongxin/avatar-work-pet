@@ -10,13 +10,19 @@ enum DesktopSmoke {
         let pet = PetView(frame: NSRect(origin: .zero, size: PetView.preferredSize))
         pet.onRecord = { [weak pet] row in pet?.counts[row] += 1 }
         let buttons = pet.subviews.compactMap { $0 as? NSButton }
-        precondition(buttons.count == 15)
+        precondition(buttons.count == 3)
         for size in [PetView.minimumSize, PetView.preferredSize, NSSize(width: 620, height: 390)] {
             pet.setFrameSize(size); pet.layoutSubtreeIfNeeded()
             precondition(buttons.allSatisfy { !$0.frame.isEmpty && pet.bounds.contains($0.frame) })
         }
-        for row in 0..<3 { buttons[row * 5].performClick(nil) }
+        for row in 0..<3 { buttons[row].performClick(nil) }
         precondition(pet.counts == [1, 1, 1])
+        for size in [PetView.minimumSize, PetView.preferredSize, NSSize(width: 620, height: 390)] {
+            let avatar = PetView.avatarFrame(in: size)
+            precondition(NSRect(origin: .zero, size: size).contains(avatar) && avatar.width == avatar.height)
+        }
+        pet.collapsed = true; precondition(buttons.allSatisfy { $0.isHidden })
+        pet.collapsed = false; precondition(buttons.allSatisfy { !$0.isHidden })
         let name = "DashboardSmoke.\(UUID().uuidString)"
         let prefs = UserDefaults(suiteName: name)!
         defer { prefs.removePersistentDomain(forName: name) }
