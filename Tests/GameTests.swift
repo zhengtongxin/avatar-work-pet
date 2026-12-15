@@ -34,6 +34,9 @@ import Foundation
         precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 12)
         store.catchFish(Fishing.all[4]); precondition(store.fish["🦀"] == 1 && store.coins == 15)
         store.board = fresh; precondition(GameStore(defaults: defaults).board == fresh)
+        precondition(store.tileReached(64) == 0 && store.tileReached(128) == 3 && store.tileReached(128) == 0 && store.tileReached(2048) == 20 && store.coins == 38)
+        precondition(WeekStats.streak([]) == 0 && WeekStats.streak([1, 0, 2, 3]) == 2 && WeekStats.streak([1, 2, 0]) == 2 && WeekStats.streak([1, 0, 0]) == 0)
+        store.coins = 15
         day = "2026-12-16"
         precondition(store.bait == 10 && store.fortune == nil && store.earnedToday == 0 && store.coins == 15)
         print("Game rules, 2048 moves and daily limits passed.")

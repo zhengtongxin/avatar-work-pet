@@ -30,6 +30,16 @@ final class PetView: NSView {
     private var phase: CGFloat = 1
     private var frames: Timer?
     private var idle: Timer?
+    private var toast: String?
+    private var toastTimer: Timer?
+
+    /// Shows a short message in place of the countdown for two seconds.
+    func flash(_ message: String) {
+        toast = message; needsDisplay = true
+        toastTimer?.invalidate()
+        let timer = Timer(timeInterval: 2, repeats: false) { [weak self] _ in self?.toast = nil; self?.needsDisplay = true }
+        RunLoop.main.add(timer, forMode: .common); toastTimer = timer
+    }
 
     /// Short avatar animation. Redraws only while it plays, so the pet costs nothing at rest.
     func play(_ kind: Motion) {
@@ -337,9 +347,11 @@ final class PetView: NSView {
         text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
         color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
         if let n = nudge {
-            text(n == 2 ? "💧 Time for some water" : "🚶 Time for a short walk", NSRect(x: 109, y: 88, width: artWidth-123, height: 19), 12, .semibold, 0x466250)
             let ring = NSBezierPath(roundedRect: chipRect(n).insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
             ring.lineWidth = 1.5; color(0x5D826D).setStroke(); ring.stroke()
+        }
+        if let message = toast ?? nudge.map({ $0 == 2 ? "💧 Time for some water" : "🚶 Time for a short walk" }) {
+            text(message, NSRect(x: 109, y: 88, width: artWidth-123, height: 19), 12, .semibold, 0x466250)
         } else {
         let clock = NSBezierPath(ovalIn: NSRect(x: 110, y: 91.5, width: 10, height: 10)); clock.lineWidth = 1.2
         color(0x817160).setStroke(); clock.stroke()

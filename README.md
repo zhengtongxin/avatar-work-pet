@@ -28,7 +28,8 @@ Right-click the pet and choose **Play…**.
 - **Pet:** logging water, walks and toilet breaks earns coins. Spend them on snacks to level up your pet, or on a bow, hat or crown.
 - **Fishing:** cast, wait for the bite, then reel in. Collect all nine catches.
 - **Fortune:** draw one fortune a day.
-- **2048:** the classic number puzzle.
+- **2048:** the classic number puzzle. New best tiles pay coins.
+- **Week:** your last 7 days of toilet breaks, walks and water, and your water streak.
 
 ## Salary Dashboard
 

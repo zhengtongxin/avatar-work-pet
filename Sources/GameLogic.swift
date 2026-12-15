@@ -62,6 +62,15 @@ enum Fortune {
         (3, "A quiet day is good for small tidy-ups.")]
 }
 
+enum WeekStats {
+    /// Days in a row with at least one entry, ending today. A day that has not started yet does not break it.
+    static func streak(_ values: [Int]) -> Int {
+        var days = values
+        if days.last == 0 { days.removeLast() }
+        return days.reversed().prefix { $0 > 0 }.count
+    }
+}
+
 struct Board2048: Equatable {
     enum Move { case left, right, up, down }
     var cells = [Int](repeating: 0, count: 16)
@@ -161,6 +170,19 @@ final class GameStore {
     var best: Int {
         get { d.integer(forKey: "game.best2048") }
         set { d.set(newValue, forKey: "game.best2048") }
+    }
+    var bestTile: Int {
+        get { d.integer(forKey: "game.bestTile") }
+        set { d.set(newValue, forKey: "game.bestTile") }
+    }
+    static func reward(forTile tile: Int) -> Int { [128: 3, 256: 5, 512: 8, 1024: 12][tile] ?? (tile >= 2048 ? 20 : 0) }
+    /// Pays once each time 2048 reaches a new highest tile. Returns the coins paid.
+    func tileReached(_ tile: Int) -> Int {
+        guard tile > bestTile else { return 0 }
+        bestTile = tile
+        let paid = Self.reward(forTile: tile)
+        if paid > 0 { coins += paid }
+        return paid
     }
     var tab: String? {
         get { d.string(forKey: "game.tab") }

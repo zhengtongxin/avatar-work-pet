@@ -53,12 +53,14 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
+            let before = self.gameStore.coins
             self.activity.record(index); self.gameStore.recordActivity(); self.pet.nudge = nil; self.refresh()
+            if self.gameStore.coins > before { self.pet.flash("🪙 +1  ·  \(self.gameStore.coins) coins") }
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
         pet.accessory = gameStore.wearing
-        gameStore.onChange = { [weak self] in self?.pet.accessory = self?.gameStore.wearing }
+        gameStore.onChange = { [weak self] in self?.pet.accessory = self?.gameStore.wearing; self?.playWindow.refresh() }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
         moyu.onChange = { [weak self] in self?.refresh() }
@@ -136,6 +138,14 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc func openPlay() {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
+        playWindow.history = { [weak self] count in
+            guard let self = self else { return [] }
+            let names = DateFormatter(); names.locale = Locale(identifier: "en_US_POSIX"); names.dateFormat = "EEE"
+            return (0..<count).reversed().map { back -> (label: String, counts: [Int]) in
+                let date = Calendar.current.date(byAdding: .day, value: -back, to: Date()) ?? Date()
+                return (label: names.string(from: date), counts: self.activity.counts(on: date))
+            }
+        }
         playWindow.show()
     }
     @objc func openMoyu() { moyu.show() }
@@ -210,6 +220,8 @@ final class App: NSObject, NSApplicationDelegate {
         guard let due = nextReminder else { nextReminder = now.addingTimeInterval(Double(minutes) * 60); return }
         guard now >= due else { return }
         nextReminder = now.addingTimeInterval(Double(minutes) * 60)
+        // Long overdue means the Mac was asleep; start the interval again instead of nagging on wake.
+        guard now.timeIntervalSince(due) < 120 else { return }
         guard atWork else { return }
         reminderTurn += 1
         pet.nudge = reminderTurn % 2 == 1 ? 2 : 1; nudgeShown = now
@@ -237,7 +249,7 @@ final class App: NSObject, NSApplicationDelegate {
     func welcome() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert(); a.messageText = "Meet your work pet"
-        a.informativeText = "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the cat to minimize it. Right-click it, or click the paw in the menu bar, for everything else."
+        a.informativeText = "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the cat to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to earn coins for the games under Play."
         a.addButton(withTitle: "Set Salary…"); a.addButton(withTitle: "Later")
         a.window.level = .modalPanel
         if a.runModal() == .alertFirstButtonReturn { moyu.show() }

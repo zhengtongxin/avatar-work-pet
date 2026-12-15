@@ -28,11 +28,49 @@ private func row(_ views: [NSView], gap: CGFloat = 8) -> NSStackView {
     return stack
 }
 
+/// A translucent card that fills the page, like the cards in the Salary Dashboard.
 private func page(_ content: NSView) -> NSView {
-    let view = NSView(); view.addSubview(content); content.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([content.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                                 content.topAnchor.constraint(equalTo: view.topAnchor, constant: 16)])
+    let view = NSView()
+    let card = NSBox(); card.boxType = .custom; card.titlePosition = .noTitle; card.cornerRadius = 18
+    card.fillColor = NSColor.white.withAlphaComponent(0.55)
+    card.borderColor = NSColor.white.withAlphaComponent(0.8); card.borderWidth = 1
+    let inner = NSView(); card.contentView = inner
+    inner.addSubview(content); content.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(card); card.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+        card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16), card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+        card.topAnchor.constraint(equalTo: view.topAnchor, constant: 2), card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+        content.centerXAnchor.constraint(equalTo: inner.centerXAnchor), content.topAnchor.constraint(equalTo: inner.topAnchor, constant: 16)])
     return view
+}
+
+/// Seven days of toilet, walk and water counts as grouped bars.
+private final class WeekView: NSView {
+    var days: [(label: String, counts: [Int])] = [] { didSet { needsDisplay = true } }
+    static let colors = [NSColor(srgbRed: 0.80, green: 0.66, blue: 0.47, alpha: 1), NSColor(srgbRed: 0.36, green: 0.56, blue: 0.45, alpha: 1),
+                         NSColor(srgbRed: 0.33, green: 0.60, blue: 0.84, alpha: 1)]
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard !days.isEmpty else { return }
+        let top = CGFloat(max(4, days.flatMap { $0.counts }.max() ?? 0))
+        let slot = bounds.width / CGFloat(days.count), base = bounds.height - 22, bar: CGFloat = 9
+        let centred = NSMutableParagraphStyle(); centred.alignment = .center
+        NSColor.black.withAlphaComponent(0.1).setFill(); NSBezierPath(rect: NSRect(x: 0, y: base, width: bounds.width, height: 1)).fill()
+        for (i, day) in days.enumerated() {
+            let left = CGFloat(i) * slot + (slot - bar * 3 - 4) / 2
+            for (k, value) in day.counts.prefix(3).enumerated() {
+                let height = max(2, (base - 6) * CGFloat(value) / top)
+                Self.colors[k].withAlphaComponent(value > 0 ? 1 : 0.25).setFill()
+                NSBezierPath(roundedRect: NSRect(x: left + CGFloat(k) * (bar + 2), y: base - height, width: bar, height: height), xRadius: 3, yRadius: 3).fill()
+            }
+            let today = i == days.count - 1
+            NSAttributedString(string: today ? "Today" : day.label, attributes: [
+                .font: NSFont.systemFont(ofSize: 10, weight: today ? .bold : .regular),
+                .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centred])
+                .draw(in: NSRect(x: CGFloat(i) * slot, y: base + 5, width: slot, height: 14))
+        }
+    }
 }
 
 private final class GridView: NSView {
@@ -85,8 +123,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let store: GameStore
     /// Supplies the avatar currently shown on the card.
     var avatarImage: (() -> NSImage?)?
+    /// Supplies the last `n` days of counts, oldest first.
+    var history: ((Int) -> [(label: String, counts: [Int])])?
     private var window: NSWindow?
     private let tabs = NSTabView()
+    private var picker: NSSegmentedControl?
+    private static let names = ["Pet", "Fishing", "Fortune", "2048", "Week"]
+    private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
     private let xpBar = ProgressBar(), petNote = text(" ", 12)
@@ -116,21 +159,33 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 400, height: 450)
-        let w = NSWindow(contentRect: frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let frame = NSRect(x: 0, y: 0, width: 420, height: 530)
+        let w = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Play"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .aqua)
+        w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isMovableByWindowBackground = true
         board = store.board ?? Board2048.fresh(roll)
-        for (title, view) in [("Pet", petPage()), ("Fishing", fishingPage()), ("Fortune", fortunePage()), ("2048", puzzlePage())] {
+        let pages = [petPage(), fishingPage(), fortunePage(), puzzlePage(), weekPage()]
+        for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
         }
-        if let saved = store.tab, let index = ["Pet", "Fishing", "Fortune", "2048"].firstIndex(of: saved) { tabs.selectTabViewItem(at: index) }
-        tabs.delegate = self; tabs.frame = frame; tabs.autoresizingMask = [.width, .height]
-        let content = NSView(frame: frame); content.addSubview(tabs)
-        w.contentView = content
-        w.center(); _ = w.setFrameAutosaveName("PlayWindowPositionV1")
+        tabs.tabViewType = .noTabsNoBorder
+        let control = NSSegmentedControl(labels: Self.names, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
+        let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
+        control.selectedSegment = start; tabs.selectTabViewItem(at: start)
+        picker = control; tabs.delegate = self
+        let glass = NSVisualEffectView(frame: frame); glass.material = .popover; glass.blendingMode = .behindWindow; glass.state = .active
+        for view in [control, tabs] as [NSView] { glass.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false }
+        NSLayoutConstraint.activate([
+            control.topAnchor.constraint(equalTo: glass.topAnchor, constant: 36), control.centerXAnchor.constraint(equalTo: glass.centerXAnchor),
+            tabs.topAnchor.constraint(equalTo: control.bottomAnchor, constant: 10), tabs.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: glass.trailingAnchor), tabs.bottomAnchor.constraint(equalTo: glass.bottomAnchor)])
+        w.contentView = glass
+        w.center(); _ = w.setFrameAutosaveName("PlayWindowPositionV2")
         window = w
     }
+
+    @objc private func pick(_ sender: NSSegmentedControl) { tabs.selectTabViewItem(at: sender.selectedSegment) }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         store.tab = tabViewItem?.identifier as? String
@@ -143,7 +198,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard window != nil else { return }
-        refreshPet(); refreshFishing(); refreshFortune(); refreshPuzzle()
+        refreshPet(); refreshFishing(); refreshFortune(); refreshPuzzle(); refreshWeek()
     }
 
     // MARK: Pet
@@ -295,11 +350,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let buttons: [NSView] = arrows.map { arrow in ActionButton(arrow.0) { [weak self] in self?.play(arrow.1) } }
         let restart = ActionButton("New Game") { [weak self] in
             guard let self = self else { return }
-            self.board = Board2048.fresh(self.roll); self.store.board = self.board; self.refreshPuzzle(); self.focusGrid()
+            self.board = Board2048.fresh(self.roll); self.store.board = self.board; self.puzzleNote.stringValue = " "; self.refreshPuzzle(); self.focusGrid()
         }
         let help = text("Arrow keys or W A S D. Join equal tiles to reach 2048.", 11, wrap: 340)
         help.textColor = .secondaryLabelColor
-        return page(column([scoreLabel, grid, row(buttons + [restart]), help]))
+        return page(column([scoreLabel, grid, row(buttons + [restart]), puzzleNote, help], gap: 8))
     }
 
     private func play(_ move: Board2048.Move) {
@@ -308,11 +363,37 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         next.spawn(roll)
         board = next; store.board = next
         if next.score > store.best { store.best = next.score }
+        let top = next.cells.max() ?? 0, paid = store.tileReached(top)
+        if paid > 0 { puzzleNote.stringValue = "New best tile: \(top)! +\(paid) coins" }
         refreshPuzzle()
     }
 
     private func refreshPuzzle() {
         grid.board = board
-        scoreLabel.stringValue = "Score \(board.score)  ·  Best \(max(store.best, board.score))" + (board.isOver ? "  ·  Game over" : "")
+        scoreLabel.stringValue = "Score \(board.score)  ·  Best \(max(store.best, board.score))" + ((board.cells.max() ?? 0) >= 2048 ? "  ·  You made 2048!" : board.isOver ? "  ·  Game over" : "")
+    }
+
+    // MARK: Week
+
+    private func weekPage() -> NSView {
+        week.widthAnchor.constraint(equalToConstant: 350).isActive = true
+        week.heightAnchor.constraint(equalToConstant: 190).isActive = true
+        let legend = NSMutableAttributedString()
+        for (k, name) in ["Toilet", "Walk", "Water"].enumerated() {
+            legend.append(NSAttributedString(string: "●", attributes: [.foregroundColor: WeekView.colors[k], .font: NSFont.systemFont(ofSize: 12)]))
+            legend.append(NSAttributedString(string: " \(name)     ", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 12)]))
+        }
+        let key = text("", 12); key.attributedStringValue = legend
+        return page(column([text("LAST 7 DAYS", 11, .semibold), week, key, weekTotals, weekStreak], gap: 12))
+    }
+
+    private func refreshWeek() {
+        let all = history?(60) ?? []
+        let days = Array(all.suffix(7))
+        week.days = days
+        let totals = (0..<3).map { k in days.reduce(0) { $0 + ($1.counts.indices.contains(k) ? $1.counts[k] : 0) } }
+        weekTotals.stringValue = "🚽 \(totals[0])   ·   🚶 \(totals[1])   ·   💧 \(totals[2])"
+        let streak = WeekStats.streak(all.map { $0.counts.indices.contains(2) ? $0.counts[2] : 0 })
+        weekStreak.stringValue = streak == 0 ? "Log some water today to start a streak." : "Water streak: \(streak) day\(streak == 1 ? "" : "s") in a row"
     }
 }
