@@ -15,7 +15,7 @@ final class PetView: NSView {
     static let preferredSize = NSSize(width: 300, height: 172)
     static let minimumSize = NSSize(width: 260, height: 150)
     /// Window size when minimized to the avatar.
-    static let miniSize = NSSize(width: 60, height: 60)
+    static let miniSize = NSSize(width: 44, height: 44)
     private let labels = ["Toilet", "Walk", "Water"]
     private let glyphs = ["🚽", "🚶", "💧"]
     private var chips: [EmojiButton] = []
