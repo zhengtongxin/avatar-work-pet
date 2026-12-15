@@ -73,6 +73,7 @@ final class App: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Minimize to Avatar", action: #selector(toggleCollapsed), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Restore Default Size", action: #selector(defaultSize), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Hide Earnings", action: #selector(toggleEarnings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let undo = NSMenu()
@@ -92,6 +93,7 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func togglePet() { if window.isVisible { window.orderOut(nil) } else { refresh(); window.orderFrontRegardless() } }
     @objc func toggleCollapsed() { setCollapsed(!pet.collapsed); window.orderFrontRegardless() }
     @objc func defaultSize() { setCollapsed(false); window.setContentSize(PetView.preferredSize); window.orderFrontRegardless() }
+    @objc func toggleEarnings() { prefs.set(!prefs.bool(forKey: "hideEarnings"), forKey: "hideEarnings"); refresh() }
     @objc func openMoyu() { moyu.show() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
 
@@ -142,14 +144,15 @@ final class App: NSObject, NSApplicationDelegate {
     func refresh() {
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
         moyu.refresh()
+        let hidden = prefs.bool(forKey: "hideEarnings")
         if let s = moyu.snapshot {
-            pet.earnings = String(format: "S$%.2f", s.earned)
+            pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
             pet.status = s.status
             pet.countdown = s.remaining > 0 ? String(format: "Shift ends in %02d:%02d:%02d", s.remaining / 3600, s.remaining / 60 % 60, s.remaining % 60) : "No shift remaining"
             return
         }
         let s = Shift.snapshot(now: Date(), start: prefs.integer(forKey: "start"), end: prefs.integer(forKey: "end"), rate: prefs.double(forKey: "rate"))
-        pet.earnings = currency.string(from: NSNumber(value: s.earnings)) ?? "—"
+        pet.earnings = hidden ? "••••••" : currency.string(from: NSNumber(value: s.earnings)) ?? "—"
         pet.countdown = String(format: "Shift ends in %02d:%02d:%02d", s.seconds / 3600, s.seconds / 60 % 60, s.seconds % 60)
         pet.status = s.status
     }
@@ -223,6 +226,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
         menu.items.first(where: { $0.action == #selector(toggleCollapsed) })?.title = pet.collapsed ? "Expand Card" : "Minimize to Avatar"
+        menu.items.first(where: { $0.action == #selector(toggleEarnings) })?.title = prefs.bool(forKey: "hideEarnings") ? "Show Earnings" : "Hide Earnings"
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(settings) { return !moyu.active }
