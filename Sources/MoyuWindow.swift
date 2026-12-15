@@ -84,7 +84,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
         field(start, name: "Shift start", placeholder: "09:00", width: 86); field(end, name: "Shift end", placeholder: "18:00", width: 86)
         field(lunchStart, name: "Lunch start", placeholder: "12:00", width: 86); field(lunchEnd, name: "Lunch end", placeholder: "13:00", width: 86)
         field(price, name: "Purchase price in Singapore dollars", placeholder: "Price in SGD", width: 130)
-        if let c = c { salary.stringValue = String(c.monthlySalary) }
+        if let c = c { salary.stringValue = c.monthlySalary.rounded() == c.monthlySalary ? String(Int(c.monthlySalary)) : String(c.monthlySalary) }
         func time(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
         start.stringValue = time(c?.start ?? 540); end.stringValue = time(c?.end ?? 1080)
         lunchStart.stringValue = time(c?.lunchStart ?? 720); lunchEnd.stringValue = time(c?.lunchEnd ?? 780)
@@ -110,7 +110,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
         let root = stack([label("Salary dashboard", size: 26, weight: .bold), label("Singapore dollar estimates  ·  Weekdays  ·  Stored on this Mac", size: 13, muted: true), columns], gap: 10)
         let view = NSView(); w.contentView = view; view.addSubview(root); root.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([root.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 26), root.topAnchor.constraint(equalTo: view.topAnchor, constant: 20)])
-        w.center(); _ = w.setFrameAutosaveName("PayrollDashboardPositionV1"); window = w
+        w.center(); _ = w.setFrameAutosaveName("PayrollDashboardPositionV1"); w.initialFirstResponder = salary; window = w
     }
 
     @objc private func toggleLunch() { lunchStart.isEnabled = lunch.state == .on; lunchEnd.isEnabled = lunch.state == .on }
