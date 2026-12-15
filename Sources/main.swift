@@ -47,6 +47,7 @@ final class App: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             self.activity.record(index); self.refresh()
         }
+        pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.refresh() }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
         moyu.onChange = { [weak self] in self?.refresh() }

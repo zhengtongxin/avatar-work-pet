@@ -1,9 +1,11 @@
 import AppKit
 
 private final class EmojiButton: NSButton {
+    var onUndo: (() -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) { superview?.rightMouseDown(with: event) }
+        else if event.modifierFlags.contains(.option) { onUndo?() }
         else { super.mouseDown(with: event) }
     }
     override func rightMouseDown(with event: NSEvent) { superview?.rightMouseDown(with: event) }
@@ -15,6 +17,7 @@ final class PetView: NSView {
     private let labels = ["Toilet", "Walk", "Water"]
     private let glyphs = ["🚽", "🚶", "💧"]
     private var chips: [EmojiButton] = []
+    var onUndo: ((Int) -> Void)?
     var onToggle: (() -> Void)?
     /// When true, only the round avatar is shown and it fills the whole view.
     var collapsed = false { didSet { if collapsed != oldValue { updateMode() } } }
@@ -49,6 +52,7 @@ final class PetView: NSView {
             chip.isBordered = false
             chip.tag = index
             chip.setButtonType(.momentaryPushIn)
+            chip.onUndo = { [weak self] in self?.onUndo?(index) }
             addSubview(chip)
             chips.append(chip)
         }
@@ -69,7 +73,7 @@ final class PetView: NSView {
     private func updateChips() {
         for (row, chip) in chips.enumerated() {
             let n = count(row)
-            chip.toolTip = n < 5 ? "Record one: \(labels[row]) (\(n)/5)" : "\(labels[row]): 5/5 today"
+            chip.toolTip = (n < 5 ? "\(labels[row]): \(n) of 5 today. Click to add one." : "\(labels[row]): 5 of 5 today.") + " Option-click to undo."
             chip.setAccessibilityLabel("\(labels[row]), \(n) of 5 recorded")
             chip.setAccessibilityHelp(n < 5 ? "Record one more for today." : "Daily goal complete.")
         }
@@ -288,7 +292,7 @@ final class PetView: NSView {
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10).addClip()
             color(0xF2EFE3).setFill(); NSBezierPath(rect: r).fill()
-            color(0xD5E3CF).setFill()
+            color(n == 5 ? 0xB5D2AC : 0xD5E3CF).setFill()
             NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: r.width * CGFloat(n) / 5, height: r.height)).fill()
             NSGraphicsContext.restoreGraphicsState()
         }
