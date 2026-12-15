@@ -14,9 +14,15 @@ private final class EmojiButton: NSButton {
 final class PetView: NSView {
     static let preferredSize = NSSize(width: 300, height: 172)
     static let minimumSize = NSSize(width: 260, height: 150)
+    /// Window size when minimized to the avatar.
+    static let miniSize = NSSize(width: 60, height: 60)
     private let labels = ["Toilet", "Walk", "Water"]
     private let glyphs = ["🚽", "🚶", "💧"]
     private var chips: [EmojiButton] = []
+    private var minus: [EmojiButton] = []
+    private let eye = EmojiButton(title: "", target: nil, action: nil)
+    var onToggleEarnings: (() -> Void)?
+    var earningsHidden = false { didSet { if earningsHidden != oldValue { updateEye() } } }
     var onUndo: ((Int) -> Void)?
     var onToggle: (() -> Void)?
     /// When true, only the round avatar is shown and it fills the whole view.
@@ -58,17 +64,42 @@ final class PetView: NSView {
             addSubview(chip)
             chips.append(chip)
         }
+        for index in 0..<3 {
+            let button = EmojiButton(title: "", target: self, action: #selector(takeOff(_:)))
+            button.isBordered = false
+            button.tag = 10 + index
+            button.setButtonType(.momentaryPushIn)
+            addSubview(button)
+            minus.append(button)
+        }
+        eye.target = self; eye.action = #selector(eyeClicked)
+        eye.isBordered = false; eye.tag = 20
+        eye.imageScaling = .scaleProportionallyUpOrDown
+        eye.contentTintColor = color(0x978B79)
+        addSubview(eye)
+        updateEye()
         updateMode()
         updateChips()
         refresh()
     }
 
+    private func updateEye() {
+        eye.image = NSImage(systemSymbolName: earningsHidden ? "eye.slash" : "eye", accessibilityDescription: nil)
+        eye.toolTip = earningsHidden ? "Show earnings" : "Hide earnings"
+        eye.setAccessibilityLabel(earningsHidden ? "Show earnings" : "Hide earnings")
+    }
+
+    @objc private func eyeClicked() { onToggleEarnings?() }
+    @objc private func takeOff(_ sender: NSButton) { onUndo?(sender.tag - 10) }
+
     private func updateMode() {
         for chip in chips { chip.isHidden = collapsed }
-        setAccessibilityChildren(collapsed ? [] : chips)
+        for (row, button) in minus.enumerated() { button.isHidden = collapsed || count(row) == 0 }
+        eye.isHidden = collapsed
+        setAccessibilityChildren(collapsed ? [] : chips + minus + [eye])
         setAccessibilityRole(collapsed ? .button : .group)
         toolTip = collapsed ? "Click to expand. Drag to move. Right-click for options."
-            : "Click the avatar to minimize. Drag to move. Drag the lower-right grip to resize. Right-click for options."
+            : "Click the avatar to minimize. Drag to move. Drag the lower-right grip to resize. Right-click for more."
         needsLayout = true
         needsDisplay = true
     }
@@ -76,7 +107,10 @@ final class PetView: NSView {
     private func updateChips() {
         for (row, chip) in chips.enumerated() {
             let n = count(row)
-            chip.toolTip = "\(labels[row]): \(n) today. Click to add one. Option-click to undo."
+            chip.toolTip = "\(labels[row]): \(n) today. Click to add one."
+            minus[row].isHidden = collapsed || n == 0
+            minus[row].toolTip = "Take one off \(labels[row])"
+            minus[row].setAccessibilityLabel("Take one off \(labels[row])")
             chip.setAccessibilityLabel("\(labels[row]), \(n) today")
             chip.setAccessibilityHelp("Record one more for today.")
         }
@@ -114,6 +148,11 @@ final class PetView: NSView {
         let gap: CGFloat = 6, width = (artWidth - 24 - 2 * gap) / 3
         return NSRect(x: 12 + CGFloat(i) * (width + gap), y: 114, width: width, height: 34)
     }
+    private func minusRect(_ i: Int) -> NSRect {
+        let r = chipRect(i)
+        return NSRect(x: r.maxX - 26, y: r.minY + 7, width: 20, height: 20)
+    }
+    private var eyeRect: NSRect { NSRect(x: artWidth - 37, y: 48, width: 21, height: 18) }
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         needsLayout = true
@@ -122,11 +161,19 @@ final class PetView: NSView {
     override func layout() {
         super.layout()
         guard !collapsed else { return }
+        eye.frame = NSRect(x: origin.x + eyeRect.minX * scale, y: origin.y + eyeRect.minY * scale,
+                           width: eyeRect.width * scale, height: eyeRect.height * scale)
         let style = NSMutableParagraphStyle(); style.alignment = .center
         for (i, chip) in chips.enumerated() {
-            let r = chipRect(i)
+            let r = chipRect(i), m = minusRect(i)
+            // The number moves left to make room once there is something to take off.
             chip.frame = NSRect(x: origin.x + r.minX * scale, y: origin.y + r.minY * scale,
-                                width: r.width * scale, height: r.height * scale)
+                                width: (count(i) > 0 ? m.minX - 2 - r.minX : r.width) * scale, height: r.height * scale)
+            minus[i].frame = NSRect(x: origin.x + m.minX * scale, y: origin.y + m.minY * scale,
+                                    width: m.width * scale, height: m.height * scale)
+            minus[i].attributedTitle = NSAttributedString(string: "−", attributes: [
+                .font: NSFont.systemFont(ofSize: 14 * scale, weight: .bold),
+                .foregroundColor: color(0x51664E), .paragraphStyle: style])
             chip.attributedTitle = NSAttributedString(string: "\(glyphs[i]) \(count(i))", attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 15 * scale, weight: .semibold),
                 .foregroundColor: color(0x494E41), .paragraphStyle: style])
@@ -251,7 +298,7 @@ final class PetView: NSView {
         let tag = NSBezierPath(roundedRect: NSRect(x: badgeX, y: 18, width: badgeWidth, height: 19), xRadius: 9.5, yRadius: 9.5)
         color(0xE6EEE3).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, 0x5D826D)
         text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, 0x466250)
-        text(earnings, NSRect(x: 108, y: 39, width: artWidth-124, height: 37), 27, .semibold, 0x343E35, digits: true)
+        text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
         color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
         let clock = NSBezierPath(ovalIn: NSRect(x: 110, y: 91.5, width: 10, height: 10)); clock.lineWidth = 1.2
         color(0x817160).setStroke(); clock.stroke()
@@ -260,6 +307,7 @@ final class PetView: NSView {
         for row in 0..<3 {
             color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).setFill()
             NSBezierPath(roundedRect: chipRect(row), xRadius: 10, yRadius: 10).fill()
+            if count(row) > 0 { color(0xFFFBF3).setFill(); NSBezierPath(ovalIn: minusRect(row)).fill() }
         }
     }
 }

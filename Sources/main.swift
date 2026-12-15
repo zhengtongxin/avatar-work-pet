@@ -45,7 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
             window.setFrame(resized(window.frame, to: PetView.preferredSize), display: false)
         }
         _ = window.setFrameAutosaveName("WorkPetPositionV3")
-        if pet.collapsed { window.setFrame(resized(window.frame, to: PetView.avatarFrame(in: cardSize).size), display: false) }
+        if pet.collapsed { window.setFrame(resized(window.frame, to: PetView.miniSize), display: false) }
         keepOnScreen()
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
@@ -53,6 +53,7 @@ final class App: NSObject, NSApplicationDelegate {
             self.activity.record(index); self.refresh()
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.refresh() }
+        pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
         moyu.onChange = { [weak self] in self?.refresh() }
@@ -78,9 +79,6 @@ final class App: NSObject, NSApplicationDelegate {
     func makeMenu() -> NSMenu {
         let menu = NSMenu(); menu.delegate = self
         menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Minimize to Avatar", action: #selector(toggleCollapsed), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Restore Default Size", action: #selector(defaultSize), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Hide Earnings", action: #selector(toggleEarnings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let undo = NSMenu()
@@ -112,9 +110,12 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func undoActivity(_ sender: NSMenuItem) { activity.undo(sender.tag); refresh() }
     @objc func togglePet() { if window.isVisible { window.orderOut(nil) } else { refresh(); window.orderFrontRegardless() } }
     @objc func toggleCollapsed() { setCollapsed(!pet.collapsed); window.orderFrontRegardless() }
-    @objc func defaultSize() { setCollapsed(false); window.setContentSize(PetView.preferredSize); window.orderFrontRegardless() }
     @objc func toggleEarnings() { prefs.set(!prefs.bool(forKey: "hideEarnings"), forKey: "hideEarnings"); refresh() }
-    @objc func about() { NSApp.activate(ignoringOtherApps: true); NSApp.orderFrontStandardAboutPanel(nil) }
+    @objc func about() { NSApp.activate(ignoringOtherApps: true); 
+        let centered = NSMutableParagraphStyle(); centered.alignment = .center
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: "Made by TX (zhengtongxin)", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: centered])])
+    }
     @objc func toggleLogin() {
         guard #available(macOS 13.0, *) else { return }
         let service = SMAppService.mainApp
@@ -142,7 +143,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func applySizeLimits() {
-        let fixed = PetView.avatarFrame(in: cardSize).size
+        let fixed = PetView.miniSize
         let unlimited = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         window.contentMinSize = pet.collapsed ? fixed : PetView.minimumSize
         window.contentMaxSize = pet.collapsed ? fixed : unlimited
@@ -155,11 +156,13 @@ final class App: NSObject, NSApplicationDelegate {
         if collapse {
             prefs.set(Double(old.width), forKey: "cardWidth"); prefs.set(Double(old.height), forKey: "cardHeight")
             let box = PetView.avatarFrame(in: old.size)
-            target = NSRect(x: old.minX + box.minX, y: old.maxY - box.maxY, width: box.width, height: box.height)
+            let mini = PetView.miniSize
+            // The small avatar sits on the centre of the card's avatar.
+            target = NSRect(x: (old.minX + box.midX - mini.width / 2).rounded(), y: (old.maxY - box.midY - mini.height / 2).rounded(), width: mini.width, height: mini.height)
             if let parked = parked, parked.card == old { target = parked.avatar }
         } else {
             let size = cardSize, box = PetView.avatarFrame(in: size)
-            target = NSRect(x: old.minX - box.minX, y: old.maxY + box.minY - size.height, width: size.width, height: size.height)
+            target = NSRect(x: (old.midX - box.midX).rounded(), y: (old.midY + box.midY - size.height).rounded(), width: size.width, height: size.height)
             // An avatar parked at a screen edge must still open into a fully visible card.
             if let screen = (window.screen ?? NSScreen.main)?.visibleFrame {
                 target.origin.x = max(screen.minX, min(target.minX, screen.maxX - size.width))
@@ -178,6 +181,7 @@ final class App: NSObject, NSApplicationDelegate {
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
         moyu.refresh()
         let hidden = prefs.bool(forKey: "hideEarnings")
+        pet.earningsHidden = hidden
         guard let s = moyu.snapshot else {
             pet.earnings = "S$ —"; pet.status = "Not set up"; pet.progress = 0
             pet.countdown = "Right-click to set salary"
@@ -316,11 +320,9 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
         menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { "Download Version \($0)…" } ?? "Check for Updates…"
         menu.items.first(where: { $0.action == #selector(deletePhoto) })?.isHidden = !hasPhoto
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
-        menu.items.first(where: { $0.action == #selector(toggleCollapsed) })?.title = pet.collapsed ? "Expand Card" : "Minimize to Avatar"
         if #available(macOS 13.0, *) {
             menu.items.first(where: { $0.action == #selector(toggleLogin) })?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         }
-        menu.items.first(where: { $0.action == #selector(toggleEarnings) })?.title = prefs.bool(forKey: "hideEarnings") ? "Show Earnings" : "Hide Earnings"
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
