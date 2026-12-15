@@ -15,7 +15,8 @@ The build creates a standalone, locally signed app for your Mac's architecture. 
 
 ## Daily activities and window controls
 
-- Click an emoji in 🚽 Toilet, 🚶 Walk, or 💧 Water to add one visit, walk, or bottle. Each row holds five for the current local day. Use **Undo One Today** if you clicked by mistake. Counts are saved on this Mac and a new day's rows start empty.
+- **Click the avatar** to minimize the pet to just the avatar; click it again to expand. Drag the avatar to move it in either mode. The pet remembers the mode, position and card size.
+- Click 🚽, 🚶 or 💧 to add one toilet visit, walk or bottle of water. The fill and number show progress to five for the current local day. Use **Undo One Today** if you clicked by mistake. Counts are saved on this Mac and start at zero each day.
 - Drag the card background to move it. Drag the bottom-right grip to change width and height independently. **Restore Default Size** returns to the original proportions.
 - Choose **Hide Pet** to clear the desktop without quitting. Choose **Show Pet** from the menu-bar paw to bring it back.
 - **Open Moyu…** opens the hosted Moyu app in a separate window. It needs an internet connection; sign in there if you use a Moyu account. Desktop counters, avatar and pay settings are not sent to Moyu, and Moyu salary data is not imported.
