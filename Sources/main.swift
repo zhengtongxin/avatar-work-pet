@@ -249,12 +249,20 @@ final class App: NSObject, NSApplicationDelegate {
     func offerUpdate(_ new: String) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert(); a.messageText = "Version \(new) is ready"
-        a.informativeText = "You have \(Updates.current). After it downloads:\n\n1. Quit the pet.\n2. Unzip the file and drag the app into Applications.\n3. Choose Replace, then open it.\n\nYour salary, counts and avatar are kept."
+        a.informativeText = "You have \(Updates.current). Your salary, counts and avatar are kept.\n\nFastest: copy the command, paste it in Terminal and press Return.\n\nOr download it, quit the pet, unzip the file and drag the app into Applications."
         // No Return shortcut: this can appear while someone is typing.
-        a.addButton(withTitle: "Download").keyEquivalent = ""
+        a.addButton(withTitle: "Copy Terminal Command").keyEquivalent = ""
+        a.addButton(withTitle: "Download")
         a.addButton(withTitle: "Later")
         a.window.level = .modalPanel
-        if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(Updates.download) }
+        switch a.runModal() {
+        case .alertFirstButtonReturn:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(Updates.command, forType: .string)
+            alert("Copied. Open Terminal, paste with ⌘V and press Return.")
+        case .alertSecondButtonReturn: NSWorkspace.shared.open(Updates.download)
+        default: break
+        }
     }
 
     var hasPhoto: Bool { FileManager.default.fileExists(atPath: avatarFile.path) }

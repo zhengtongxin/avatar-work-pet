@@ -2,9 +2,17 @@
 
 A floating macOS companion for salary earnings and daily habits. Moyu’s salary tools are built into the pet with Swift and AppKit. Everything works offline, with no account or server. The only connection it makes is a daily check for a new version.
 
-### [⬇️ Download for Mac](https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip)
+### Install or update on a Mac
 
-macOS 12 or later, Apple silicon or Intel. Then follow the [three install steps](#option-1-download-the-app).
+Open **Terminal** (press `⌘ Space` and type "Terminal"), paste this whole line and press Return:
+
+```sh
+curl -fL https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip -o /tmp/pet.zip && { pkill -x AvatarWorkPet; sleep 1; rm -rf '/Applications/Avatar Work Pet.app'; ditto -x -k /tmp/pet.zip /Applications && open '/Applications/Avatar Work Pet.app'; }
+```
+
+It downloads the latest version, puts it in Applications and opens it. If you already have the pet, it is replaced and your salary, counts and avatar are kept. Needs macOS 12 or later, on Apple silicon or Intel, and an administrator account.
+
+Prefer not to use Terminal? [⬇️ Download the zip](https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip) and follow [Option 2](#option-2-download-the-zip).
 
 ## Install
 
@@ -15,13 +23,17 @@ macOS 12 or later, Apple silicon or Intel. Then follow the [three install steps]
 
 ### Mac
 
-#### Option 1: Download the app
+#### Option 1: Use Terminal
+
+Use the [one-line command](#install-or-update-on-a-mac) at the top of this page. Files downloaded this way skip the macOS first-launch check, so only use the command from this page or from someone you trust.
+
+#### Option 2: Download the zip
 
 1. [Download Avatar-Work-Pet.zip](https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip) and unzip it.
 2. Drag **Avatar Work Pet** into **Applications** and open it.
 3. macOS blocks it the first time because the app is not notarized by Apple. If you trust this project, go to **System Settings → Privacy & Security** and click **Open Anyway**. On macOS 12, this is under **System Preferences → Security & Privacy → General**.
 
-#### Option 2: Build it yourself
+#### Option 3: Build it yourself
 
 Run `xcode-select --install` in Terminal if you don't have Apple's developer tools yet. When that finishes:
 
@@ -42,9 +54,8 @@ open '/Applications/Avatar Work Pet.app'
 
 From version 1.4, the pet checks GitHub once a day and tells you when a new version is out. You can also choose **Check for Updates…** in the menu. The check only reads the latest version number; your salary, counts and avatar are never sent.
 
-1. Click **Download** in the reminder.
-2. Quit the pet, unzip the file, drag the app into **Applications** and choose **Replace**.
-3. Open it. You may need **Open Anyway** again. Your counts, settings and avatar are kept.
+- **Fastest:** click **Copy Terminal Command** in the reminder, paste it in Terminal and press Return.
+- **Or** click **Download**, quit the pet, unzip the file, drag the app into **Applications** and choose **Replace**. You may need **Open Anyway** again.
 
 If you built it yourself, quit the pet and run:
 

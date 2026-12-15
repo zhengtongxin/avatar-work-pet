@@ -3,6 +3,8 @@ import Foundation
 /// Asks GitHub for the newest version number. Sends no salary, counts or other app data.
 enum Updates {
     static let download = URL(string: "https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip")!
+    /// Installs or updates from Terminal. The README shows the same line; UpdateTests keeps them identical.
+    static let command = "curl -fL \(download.absoluteString) -o /tmp/pet.zip && { pkill -x AvatarWorkPet; sleep 1; rm -rf '/Applications/Avatar Work Pet.app'; ditto -x -k /tmp/pet.zip /Applications && open '/Applications/Avatar Work Pet.app'; }"
     private static let latest = URL(string: "https://api.github.com/repos/zhengtongxin/avatar-work-pet/releases/latest")!
 
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
