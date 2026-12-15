@@ -54,8 +54,7 @@ open '/Applications/Avatar Work Pet.app'
 
 From version 1.4, the pet checks GitHub once a day and tells you when a new version is out. You can also choose **Check for Updates…** in the menu. The check only reads the latest version number; your salary, counts and avatar are never sent.
 
-- **Fastest:** click **Copy Terminal Command** in the reminder, paste it in Terminal and press Return.
-- **Or** click **Download**, quit the pet, unzip the file, drag the app into **Applications** and choose **Replace**. You may need **Open Anyway** again.
+Click **Update Now** in the reminder (version 1.9 or later). The pet downloads the new version, replaces itself and opens again. If that fails, or on an older version, run the [one-line command](#install-or-update-on-a-mac) in Terminal.
 
 If you built it yourself, quit the pet and run:
 

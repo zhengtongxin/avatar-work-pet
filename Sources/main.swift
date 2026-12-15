@@ -248,20 +248,48 @@ final class App: NSObject, NSApplicationDelegate {
     func offerUpdate(_ new: String) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert(); a.messageText = "Version \(new) is ready"
-        a.informativeText = "You have \(Updates.current). Your salary, counts and avatar are kept.\n\nFastest: copy the command, paste it in Terminal and press Return.\n\nOr download it, quit the pet, unzip the file and drag the app into Applications."
+        a.informativeText = "You have \(Updates.current). Update Now downloads it, replaces this app and opens it again. Your salary, counts and avatar are kept."
         // No Return shortcut: this can appear while someone is typing.
-        a.addButton(withTitle: "Copy Terminal Command").keyEquivalent = ""
-        a.addButton(withTitle: "Download")
+        a.addButton(withTitle: "Update Now").keyEquivalent = ""
         a.addButton(withTitle: "Later")
         a.window.level = .modalPanel
-        switch a.runModal() {
-        case .alertFirstButtonReturn:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Updates.command, forType: .string)
-            alert("Copied. Open Terminal, paste with ⌘V and press Return.")
-        case .alertSecondButtonReturn: NSWorkspace.shared.open(Updates.download)
-        default: break
+        if a.runModal() == .alertFirstButtonReturn { installUpdate() }
+    }
+
+    /// Downloads the latest release next to nothing else, then swaps it in for the running app.
+    func installUpdate() {
+        let zsh = URL(fileURLWithPath: "/bin/zsh"), app = Bundle.main.bundleURL
+        guard app.pathExtension == "app", FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path) else { manualUpdate(); return }
+        statusItem.button?.title = " Updating…"
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("AvatarWorkPetUpdate-\(UUID().uuidString)").path
+        let fetch = Process(); fetch.executableURL = zsh
+        fetch.arguments = ["-c", "mkdir -p \"$1\" && curl -fsL --max-time 180 \"$2\" -o \"$1/pet.zip\" && ditto -x -k \"$1/pet.zip\" \"$1\" && test -x \"$1/Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet\"",
+                           "zsh", work, Updates.download.absoluteString]
+        fetch.terminationHandler = { [weak self] done in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                // The old app is only removed once the new one is fully downloaded and unpacked.
+                let swap = Process(); swap.executableURL = zsh
+                swap.arguments = ["-c", "sleep 2; rm -rf \"$2\" && mv \"$1/Avatar Work Pet.app\" \"$2\"; open \"$2\"; rm -rf \"$1\"", "zsh", work, app.path]
+                guard done.terminationStatus == 0, (try? swap.run()) != nil else {
+                    self.statusItem.button?.title = " Update"; self.manualUpdate(); return
+                }
+                NSApp.terminate(nil)
+            }
         }
+        do { try fetch.run() } catch { statusItem.button?.title = " Update"; manualUpdate() }
+    }
+
+    func manualUpdate() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert(); a.messageText = "Couldn’t update automatically"
+        a.informativeText = "Check your internet connection and try again. Or copy the command, paste it in Terminal and press Return."
+        a.addButton(withTitle: "Copy Terminal Command").keyEquivalent = ""
+        a.addButton(withTitle: "Later")
+        a.window.level = .modalPanel
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Updates.command, forType: .string)
     }
 
     var hasPhoto: Bool { FileManager.default.fileExists(atPath: avatarFile.path) }
@@ -312,7 +340,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
             item.state = item.representedObject as? String == avatarChoice ? .on : .off
             if item.representedObject as? String == "photo" { item.isHidden = !hasPhoto }
         }
-        menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { "Download Version \($0)…" } ?? "Check for Updates…"
+        menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { "Update to Version \($0)…" } ?? "Check for Updates…"
         menu.items.first(where: { $0.action == #selector(deletePhoto) })?.isHidden = !hasPhoto
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
         if #available(macOS 13.0, *) {
