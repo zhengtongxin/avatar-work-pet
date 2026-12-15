@@ -25,11 +25,11 @@ final class PetView: NSView {
     var counts = [0, 0, 0] { didSet { if counts != oldValue { updateChips() } } }
     private func count(_ row: Int) -> Int { counts.indices.contains(row) ? min(5, max(0, counts[row])) : 0 }
     var avatar: NSImage? { didSet { needsDisplay = true } }
-    var earnings = "$0.00" { didSet { refresh() } }
-    var countdown = "Shift ends in --:--:--" { didSet { refresh() } }
+    var earnings = "$0.00" { didSet { if earnings != oldValue { refresh() } } }
+    var countdown = "Shift ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
     /// Share of today's shift completed, shown as a ring around the avatar.
     var progress = 0.0 { didSet { if abs(progress - oldValue) > 0.0005 { needsDisplay = true } } }
-    var status = "On shift" { didSet { refresh() } }
+    var status = "On shift" { didSet { if status != oldValue { refresh() } } }
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
@@ -64,6 +64,7 @@ final class PetView: NSView {
     private func updateMode() {
         for chip in chips { chip.isHidden = collapsed }
         setAccessibilityChildren(collapsed ? [] : chips)
+        setAccessibilityRole(collapsed ? .button : .group)
         toolTip = collapsed ? "Click to expand. Drag to move. Right-click for options."
             : "Click the avatar to minimize. Drag to move. Drag the lower-right grip to resize. Right-click for options."
         needsLayout = true
@@ -160,6 +161,11 @@ final class PetView: NSView {
         } else {
             window?.performDrag(with: event)
         }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let onToggle = onToggle else { return false }
+        onToggle(); return true
     }
 
     override func rightMouseDown(with event: NSEvent) {

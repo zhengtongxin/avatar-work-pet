@@ -22,6 +22,10 @@ final class App: NSObject, NSApplicationDelegate {
         .appendingPathComponent("AvatarWorkPet/avatar.png")
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        // A newly opened copy replaces an older one, so an update never leaves two pets.
+        if let id = Bundle.main.bundleIdentifier {
+            for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
+        }
         prefs.register(defaults: ["rate": 25.0, "start": 9 * 60, "end": 17 * 60,
                                   "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         currency.numberStyle = .currency
@@ -43,7 +47,8 @@ final class App: NSObject, NSApplicationDelegate {
         }
         _ = window.setFrameAutosaveName("WorkPetPositionV3")
         if pet.collapsed { window.setFrame(resized(window.frame, to: PetView.avatarFrame(in: cardSize).size), display: false) }
-        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersection(window.frame).width >= 60 && $0.visibleFrame.intersection(window.frame).height >= 30 }) { window.center() }
+        keepOnScreen()
+        NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
             self.activity.record(index); self.refresh()
@@ -185,6 +190,14 @@ final class App: NSObject, NSApplicationDelegate {
         if toEnd <= 0 { return "Done for today" }
         let early = status == "Before shift", t = early ? max(0, toEnd - shift) : toEnd
         return String(format: early ? "Shift starts in %02d:%02d:%02d" : "Shift ends in %02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
+    }
+
+    /// Brings the pet back when the display it was on is unplugged.
+    @objc func keepOnScreen() {
+        let visible = NSScreen.screens.contains {
+            let part = $0.visibleFrame.intersection(window.frame); return part.width >= 60 && part.height >= 30
+        }
+        if !visible { window.center() }
     }
 
     func welcome() {

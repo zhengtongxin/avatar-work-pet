@@ -15,6 +15,8 @@ import Foundation
         precondition(at("2026-08-10T15:00:00+08:00").status == "Public holiday")
         precondition(at("2026-12-14T16:01:00Z").workdays == 22)
         precondition(!PayrollConfig(monthlySalary: 1, start: 600, end: 700, lunchEnabled: true, lunchStart: 600, lunchEnd: 700).isValid)
+        for (text, value) in [("4800", 4800.0), (" 4,800.50 ", 4800.5), ("S$4,800", 4800), ("SGD 1,234,567", 1234567)] { precondition(Payroll.amount(text) == value, text) }
+        for text in ["", "abc", "-5", "4,80", "1e9", "nan", "4.800,50"] { precondition(Payroll.amount(text) == nil, text) }
         print("Monthly payroll, holidays, unpaid lunch and price conversion passed.")
     }
 }

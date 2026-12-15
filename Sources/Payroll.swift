@@ -25,6 +25,15 @@ struct PayrollSnapshot {
 }
 
 enum Payroll {
+    /// Accepts amounts as people type them: 4800, 4,800.50, S$4,800.
+    static func amount(_ text: String) -> Double? {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        for prefix in ["S$", "SGD", "$"] where t.hasPrefix(prefix) { t = String(t.dropFirst(prefix.count)); break }
+        t = t.trimmingCharacters(in: .whitespaces)
+        guard t.range(of: #"^([0-9]+|[0-9]{1,3}(,[0-9]{3})+)(\.[0-9]*)?$"#, options: .regularExpression) != nil else { return nil }
+        return Double(t.replacingOccurrences(of: ",", with: ""))
+    }
+
     private static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Singapore")!; return c
     }()

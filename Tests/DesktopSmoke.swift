@@ -42,7 +42,7 @@ enum DesktopSmoke {
             precondition(content.bounds.insetBy(dx: -1, dy: -1).contains(frame), "Dashboard control outside window: \(frame)")
         }
         save.performClick(nil); precondition(!dashboard.active)
-        salary.stringValue = "4800"; save.performClick(nil)
+        salary.stringValue = "S$4,800"; save.performClick(nil)
         precondition(dashboard.active && dashboard.snapshot != nil)
         precondition(MoyuWindow(defaults: prefs).active)
         hourly.performClick(nil); precondition(!dashboard.active && dashboard.snapshot == nil)

@@ -131,7 +131,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
     }
 
     @objc private func saveMonthly() {
-        guard let value = Double(salary.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)), value.isFinite, value > 0 else { note("Enter a monthly salary greater than zero.", error: true); return }
+        guard let value = Payroll.amount(salary.stringValue), value.isFinite, value > 0 else { note("Enter a monthly salary greater than zero.", error: true); return }
         guard let s = minute(start), let e = minute(end), e > s else { note("Use HH:mm. The shift must end later the same day.", error: true); return }
         let enabled = lunch.state == .on
         let ls = minute(lunchStart), le = minute(lunchEnd)
@@ -173,7 +173,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
         guard let s = s else { result.stringValue = "Available in monthly mode."; return }
         let text = price.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { result.stringValue = "Enter a price to see its equivalent in paid time."; return }
-        guard let p = Double(text), let seconds = s.secondsToEarn(p), seconds >= 0, seconds.isFinite, seconds < Double(Int.max) else { result.stringValue = "Enter a valid, nonnegative price."; return }
+        guard let p = Payroll.amount(text), let seconds = s.secondsToEarn(p), seconds >= 0, seconds.isFinite, seconds < Double(Int.max) else { result.stringValue = "Enter a valid, nonnegative price."; return }
         let t = Int(ceil(seconds)); result.stringValue = "\(t / 3600) hr  \(t / 60 % 60) min  \(t % 60) sec of paid work"
     }
 }
