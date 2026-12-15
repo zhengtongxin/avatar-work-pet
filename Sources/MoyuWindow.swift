@@ -94,7 +94,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
         w.appearance = NSAppearance(named: .aqua); w.isMovableByWindowBackground = true
         let c = saved
-        field(salary, name: "Monthly salary in Singapore dollars", placeholder: "e.g. 4800", width: 226)
+        field(salary, name: "Monthly salary in Singapore dollars", placeholder: "e.g. 2000", width: 226)
         field(start, name: "Work start", placeholder: "09:00", width: 92); field(end, name: "Work end", placeholder: "18:00", width: 92)
         field(lunchStart, name: "Lunch start", placeholder: "12:00", width: 92); field(lunchEnd, name: "Lunch end", placeholder: "13:00", width: 92)
         field(price, name: "Purchase price in Singapore dollars", placeholder: "Price in SGD", width: 140)
