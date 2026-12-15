@@ -81,11 +81,6 @@ final class App: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        let undo = NSMenu()
-        for (index, label) in ["Toilet visit", "Walk", "Bottle of water"].enumerated() {
-            let item = undo.addItem(withTitle: label, action: #selector(undoActivity(_:)), keyEquivalent: ""); item.target = self; item.tag = index
-        }
-        menu.addItem(withTitle: "Undo One Today", action: nil, keyEquivalent: "").submenu = undo
         let avatars = NSMenu(); avatars.delegate = self
         for avatar in Avatar.allCases {
             let item = avatars.addItem(withTitle: avatar.title, action: #selector(pickAvatar(_:)), keyEquivalent: "")
@@ -107,7 +102,6 @@ final class App: NSObject, NSApplicationDelegate {
         return menu
     }
 
-    @objc func undoActivity(_ sender: NSMenuItem) { activity.undo(sender.tag); refresh() }
     @objc func togglePet() { if window.isVisible { window.orderOut(nil) } else { refresh(); window.orderFrontRegardless() } }
     @objc func toggleCollapsed() { setCollapsed(!pet.collapsed); window.orderFrontRegardless() }
     @objc func toggleEarnings() { prefs.set(!prefs.bool(forKey: "hideEarnings"), forKey: "hideEarnings"); refresh() }
@@ -325,7 +319,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
         }
     }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(undoActivity(_:)) || activity.counts()[item.tag] > 0
+        true
     }
 }
 
