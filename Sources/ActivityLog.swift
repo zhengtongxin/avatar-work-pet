@@ -3,7 +3,7 @@ import Foundation
 struct ActivityLog {
     private let defaults: UserDefaults
     private static let categoryCount = 3
-    private static let limit = 5
+    private static let limit = 9999
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

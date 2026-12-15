@@ -21,6 +21,9 @@ enum DesktopSmoke {
             let avatar = PetView.avatarFrame(in: size)
             precondition(NSRect(origin: .zero, size: size).contains(avatar) && avatar.width == avatar.height)
         }
+        for _ in 0..<9 { buttons[2].performClick(nil) }
+        precondition(pet.counts == [1, 1, 10])
+        for avatar in Avatar.allCases { precondition(avatar.thumbnail.tiffRepresentation != nil) }
         pet.collapsed = true; precondition(buttons.allSatisfy { $0.isHidden })
         pet.collapsed = false; precondition(buttons.allSatisfy { !$0.isHidden })
         let name = "DashboardSmoke.\(UUID().uuidString)"

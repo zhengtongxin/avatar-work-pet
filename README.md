@@ -71,7 +71,7 @@ There is no Windows version yet. The app is built with AppKit, which only exists
 ## Daily activities and window controls
 
 - **Click the avatar** to minimize the pet to just the avatar; click it again to expand. Drag the avatar to move it in either mode. The ring around the avatar shows how much of today's paid time is done. The pet remembers the mode, position and card size.
-- Click 🚽, 🚶 or 💧 to add one toilet visit, walk or bottle of water. The fill and number show progress to five for the current local day. Clicked by mistake? **Option-click** the same button, or use **Undo One Today** in the menu. Counts are saved on this Mac and start at zero each day.
+- Click 🚽, 🚶 or 💧 each time you take a toilet break, go for a walk or finish a bottle of water. Each click adds one. Clicked by mistake? **Option-click** the same button, or use **Undo One Today** in the menu. Counts are saved on this Mac and start at zero each day.
 - Drag the card background to move it. Drag the bottom-right grip to change width and height independently. **Restore Default Size** returns to the original proportions.
 - Choose **Hide Pet** to clear the desktop without quitting. Choose **Show Pet** from the menu-bar paw to bring it back.
 - Choose **Hide Earnings** to cover the amount on the pet when others can see your screen. The Salary Dashboard still shows it.
@@ -88,7 +88,8 @@ The offline calendar covers **2025–2027**, using [Singapore MOM’s public hol
 
 ## Your avatar
 
-- **Choose Avatar…** imports a PNG or JPEG. The pet keeps a scaled local copy, so you can move the original. **Restore Default Avatar** removes the copy.
+- Right-click the pet and open **Avatar** to pick a cat, shiba, panda, rabbit, bear, frog, penguin or capybara.
+- **Choose Photo…** uses your own PNG or JPEG. The pet keeps a scaled local copy, so you can move the original. **Delete My Photo** removes the copy.
 - Settings and window position use macOS preferences under `com.zhengtongxin.avatar-work-pet`. The custom image lives in `~/Library/Application Support/AvatarWorkPet/avatar.png`. Neither is part of the repository.
 
 ## Run the offline tests

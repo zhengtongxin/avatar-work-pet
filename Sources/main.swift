@@ -58,7 +58,7 @@ final class App: NSObject, NSApplicationDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Avatar Work Pet")
         statusItem.button?.toolTip = "Avatar Work Pet — salary, activities and window controls"
         statusItem.menu = makeMenu()
-        if FileManager.default.fileExists(atPath: avatarFile.path) { pet.avatar = NSImage(contentsOf: avatarFile) }
+        showAvatar()
         refresh()
         let firstLaunch = !prefs.bool(forKey: "welcomed") && prefs.object(forKey: "NSWindow Frame WorkPetPositionV3") == nil
         if firstLaunch, let area = NSScreen.main?.visibleFrame {
@@ -85,9 +85,17 @@ final class App: NSObject, NSApplicationDelegate {
             let item = undo.addItem(withTitle: label, action: #selector(undoActivity(_:)), keyEquivalent: ""); item.target = self; item.tag = index
         }
         menu.addItem(withTitle: "Undo One Today", action: nil, keyEquivalent: "").submenu = undo
-        for (title, action) in [("Choose Avatar…", #selector(choose)), ("Restore Default Avatar", #selector(reset))] {
-            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        let avatars = NSMenu(); avatars.delegate = self
+        for avatar in Avatar.allCases {
+            let item = avatars.addItem(withTitle: avatar.title, action: #selector(pickAvatar(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = avatar.rawValue; item.image = avatar.thumbnail
         }
+        avatars.addItem(.separator())
+        let photo = avatars.addItem(withTitle: "My Photo", action: #selector(pickAvatar(_:)), keyEquivalent: "")
+        photo.target = self; photo.representedObject = "photo"
+        avatars.addItem(withTitle: "Choose Photo…", action: #selector(choose), keyEquivalent: "").target = self
+        avatars.addItem(withTitle: "Delete My Photo", action: #selector(deletePhoto), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Avatar", action: nil, keyEquivalent: "").submenu = avatars
         if #available(macOS 13.0, *) {
             menu.addItem(withTitle: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
@@ -200,6 +208,19 @@ final class App: NSObject, NSApplicationDelegate {
         if a.runModal() == .alertFirstButtonReturn { moyu.show() }
     }
 
+    var hasPhoto: Bool { FileManager.default.fileExists(atPath: avatarFile.path) }
+    /// "photo" or a built-in name. Photos chosen before built-in avatars existed stay selected.
+    var avatarChoice: String { prefs.string(forKey: "avatar") ?? (hasPhoto ? "photo" : Avatar.cat.rawValue) }
+
+    func showAvatar() {
+        pet.avatar = avatarChoice == "photo" ? NSImage(contentsOf: avatarFile) : nil
+        pet.character = Avatar(rawValue: avatarChoice) ?? .cat
+    }
+
+    @objc func pickAvatar(_ sender: NSMenuItem) {
+        prefs.set(sender.representedObject as? String, forKey: "avatar"); showAvatar()
+    }
+
     func alert(_ message: String) {
         let a = NSAlert(); a.messageText = message; a.window.level = .modalPanel; a.runModal()
     }
@@ -215,20 +236,27 @@ final class App: NSObject, NSApplicationDelegate {
         do {
             try FileManager.default.createDirectory(at: avatarFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try png.write(to: avatarFile, options: .atomic)
-            pet.avatar = NSImage(cgImage: image, size: .zero)
+            prefs.set("photo", forKey: "avatar"); showAvatar()
         } catch { alert(error.localizedDescription) }
     }
 
-    @objc func reset() {
+    @objc func deletePhoto() {
         do {
-            if FileManager.default.fileExists(atPath: avatarFile.path) { try FileManager.default.removeItem(at: avatarFile) }
-            pet.avatar = nil
+            let showing = avatarChoice == "photo"
+            try FileManager.default.removeItem(at: avatarFile)
+            if showing { prefs.set(Avatar.cat.rawValue, forKey: "avatar") }
+            showAvatar()
         } catch { alert(error.localizedDescription) }
     }
 }
 
 extension App: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items where item.action == #selector(pickAvatar(_:)) {
+            item.state = item.representedObject as? String == avatarChoice ? .on : .off
+            if item.representedObject as? String == "photo" { item.isHidden = !hasPhoto }
+        }
+        menu.items.first(where: { $0.action == #selector(deletePhoto) })?.isHidden = !hasPhoto
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
         menu.items.first(where: { $0.action == #selector(toggleCollapsed) })?.title = pet.collapsed ? "Expand Card" : "Minimize to Avatar"
         if #available(macOS 13.0, *) {

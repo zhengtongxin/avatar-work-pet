@@ -23,7 +23,9 @@ final class PetView: NSView {
     var collapsed = false { didSet { if collapsed != oldValue { updateMode() } } }
     var onRecord: ((Int) -> Void)?
     var counts = [0, 0, 0] { didSet { if counts != oldValue { updateChips() } } }
-    private func count(_ row: Int) -> Int { counts.indices.contains(row) ? min(5, max(0, counts[row])) : 0 }
+    private func count(_ row: Int) -> Int { counts.indices.contains(row) ? max(0, counts[row]) : 0 }
+    /// Built-in avatar, used when there is no photo.
+    var character = Avatar.cat { didSet { needsDisplay = true } }
     var avatar: NSImage? { didSet { needsDisplay = true } }
     var earnings = "$0.00" { didSet { if earnings != oldValue { refresh() } } }
     var countdown = "Shift ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
@@ -74,16 +76,16 @@ final class PetView: NSView {
     private func updateChips() {
         for (row, chip) in chips.enumerated() {
             let n = count(row)
-            chip.toolTip = (n < 5 ? "\(labels[row]): \(n) of 5 today. Click to add one." : "\(labels[row]): 5 of 5 today.") + " Option-click to undo."
-            chip.setAccessibilityLabel("\(labels[row]), \(n) of 5 recorded")
-            chip.setAccessibilityHelp(n < 5 ? "Record one more for today." : "Daily goal complete.")
+            chip.toolTip = "\(labels[row]): \(n) today. Click to add one. Option-click to undo."
+            chip.setAccessibilityLabel("\(labels[row]), \(n) today")
+            chip.setAccessibilityHelp("Record one more for today.")
         }
         needsLayout = true
         needsDisplay = true
     }
 
     @objc private func record(_ sender: NSButton) {
-        if count(sender.tag) < 5 { onRecord?(sender.tag) }
+        onRecord?(sender.tag)
     }
 
     // Scale uniformly, then give surplus horizontal room to the text and chips.
@@ -98,7 +100,7 @@ final class PetView: NSView {
     private var artWidth: CGFloat { min(460, bounds.width / scale) }
     private var origin: NSPoint { Self.origin(for: bounds.size) }
 
-    private static let avatarBox = NSRect(x: 12, y: 18, width: 86, height: 86)
+    private static let avatarBox = Avatar.box
     private static let avatarPad: CGFloat = 4
     /// Top-left-based square around the avatar on an expanded card of this size.
     /// The minimized window uses exactly this square, so the avatar does not move.
@@ -125,7 +127,7 @@ final class PetView: NSView {
             let r = chipRect(i)
             chip.frame = NSRect(x: origin.x + r.minX * scale, y: origin.y + r.minY * scale,
                                 width: r.width * scale, height: r.height * scale)
-            chip.attributedTitle = NSAttributedString(string: "\(glyphs[i]) \(count(i))/5", attributes: [
+            chip.attributedTitle = NSAttributedString(string: "\(glyphs[i]) \(count(i))", attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 15 * scale, weight: .semibold),
                 .foregroundColor: color(0x494E41), .paragraphStyle: style])
         }
@@ -188,44 +190,6 @@ final class PetView: NSView {
         color(rgb).setFill(); NSBezierPath(ovalIn: NSRect(x: x, y: y, width: w, height: h)).fill()
     }
 
-    private func pet() {
-        // Apricot tabby wearing a folded green kerchief, drawn as original vector artwork.
-        oval(12, 18, 86, 86, 0xF4E5CC)
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(ovalIn: NSRect(x: 12, y: 18, width: 86, height: 86)).addClip()
-        oval(20, 80, 75, 33, 0xE1CFAE)
-        oval(33, 70, 48, 53, 0xDA995F)
-        let face = NSBezierPath()
-        face.move(to: .init(x: 26, y: 62))
-        face.curve(to: .init(x: 26, y: 36), controlPoint1: .init(x: 24, y: 52), controlPoint2: .init(x: 24, y: 41))
-        face.curve(to: .init(x: 43, y: 42), controlPoint1: .init(x: 29, y: 32), controlPoint2: .init(x: 40, y: 40))
-        face.curve(to: .init(x: 61, y: 41), controlPoint1: .init(x: 49, y: 39), controlPoint2: .init(x: 55, y: 40))
-        face.curve(to: .init(x: 77, y: 31), controlPoint1: .init(x: 66, y: 37), controlPoint2: .init(x: 73, y: 30))
-        face.curve(to: .init(x: 81, y: 55), controlPoint1: .init(x: 81, y: 30), controlPoint2: .init(x: 81, y: 48))
-        face.curve(to: .init(x: 57, y: 84), controlPoint1: .init(x: 94, y: 72), controlPoint2: .init(x: 78, y: 84))
-        face.curve(to: .init(x: 26, y: 62), controlPoint1: .init(x: 35, y: 87), controlPoint2: .init(x: 18, y: 78))
-        face.close(); color(0xF6BA7D).setFill(); face.fill()
-        func triangle(_ a: NSPoint, _ b: NSPoint, _ c: NSPoint, _ fill: Int) {
-            let path = NSBezierPath(); path.move(to: a); path.line(to: b); path.line(to: c); path.close()
-            color(fill).setFill(); path.fill()
-        }
-        triangle(.init(x: 28, y: 40), .init(x: 38, y: 45), .init(x: 29, y: 51), 0xE69378)
-        triangle(.init(x: 74, y: 36), .init(x: 76, y: 49), .init(x: 66, y: 44), 0xE69378)
-        triangle(.init(x: 44, y: 42), .init(x: 51, y: 41), .init(x: 49, y: 51), 0xCA8555)
-        triangle(.init(x: 54, y: 41), .init(x: 60, y: 42), .init(x: 56, y: 49), 0xCA8555)
-        oval(32, 66, 11, 5, 0xE9987E); oval(68, 63, 10, 5, 0xE9987E)
-        oval(40, 57, 4.5, 6, 0x4E3D35); oval(65, 55, 4.5, 6, 0x4E3D35)
-        oval(44, 63, 22, 13, 0xFFDCAD)
-        triangle(.init(x: 51, y: 63), .init(x: 58, y: 62), .init(x: 55, y: 67), 0x695042)
-        let smile = NSBezierPath(); smile.move(to: .init(x: 50, y: 68))
-        smile.curve(to: .init(x: 55, y: 67), controlPoint1: .init(x: 52, y: 71), controlPoint2: .init(x: 54, y: 69))
-        smile.curve(to: .init(x: 60, y: 67), controlPoint1: .init(x: 57, y: 69), controlPoint2: .init(x: 59, y: 69))
-        smile.lineWidth = 1.2; smile.lineCapStyle = .round; color(0x695042).setStroke(); smile.stroke()
-        triangle(.init(x: 35, y: 81), .init(x: 76, y: 79), .init(x: 54, y: 98), 0x548978)
-        triangle(.init(x: 59, y: 82), .init(x: 75, y: 79), .init(x: 71, y: 89), 0x336C60)
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
     private func text(_ string: String, _ rect: NSRect, _ size: CGFloat, _ weight: NSFont.Weight,
                       _ rgb: Int, digits: Bool = false) {
         let style = NSMutableParagraphStyle(); style.lineBreakMode = .byTruncatingTail
@@ -244,7 +208,7 @@ final class PetView: NSView {
             let crop = NSRect(x: (image.size.width-side)/2, y: (image.size.height-side)/2, width: side, height: side)
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
-        } else { pet() }
+        } else { character.draw() }
         let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
         let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
         color(0xE6DECF).setStroke(); track.stroke()
@@ -294,13 +258,8 @@ final class PetView: NSView {
         let hands = NSBezierPath(); hands.move(to: .init(x: 115, y: 94)); hands.line(to: .init(x: 115, y: 97)); hands.line(to: .init(x: 117.5, y: 98)); hands.lineWidth = 1.1; hands.stroke()
         text(countdown, NSRect(x: 126, y: 88, width: artWidth-140, height: 19), 12, .medium, 0x635949, digits: true)
         for row in 0..<3 {
-            let r = chipRect(row), n = count(row)
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10).addClip()
-            color(0xF2EFE3).setFill(); NSBezierPath(rect: r).fill()
-            color(n == 5 ? 0xB5D2AC : 0xD5E3CF).setFill()
-            NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: r.width * CGFloat(n) / 5, height: r.height)).fill()
-            NSGraphicsContext.restoreGraphicsState()
+            color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).setFill()
+            NSBezierPath(roundedRect: chipRect(row), xRadius: 10, yRadius: 10).fill()
         }
     }
 }
