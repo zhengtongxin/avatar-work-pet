@@ -147,7 +147,7 @@ final class App: NSObject, NSApplicationDelegate {
         let hidden = prefs.bool(forKey: "hideEarnings")
         if let s = moyu.snapshot {
             pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
-            pet.status = s.status
+            pet.status = s.status; pet.progress = s.progress
             pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
             return
         }
@@ -155,6 +155,7 @@ final class App: NSObject, NSApplicationDelegate {
         pet.earnings = hidden ? "••••••" : currency.string(from: NSNumber(value: s.earnings)) ?? "—"
         pet.countdown = countdown(s.status, toEnd: s.seconds, shift: hourlyShiftSeconds)
         pet.status = s.status
+        pet.progress = s.status == "Before shift" ? 0 : min(1, max(0, 1 - Double(s.seconds) / Double(max(1, hourlyShiftSeconds))))
     }
 
     /// Scheduled length of the hourly shift; an earlier end means it runs overnight.

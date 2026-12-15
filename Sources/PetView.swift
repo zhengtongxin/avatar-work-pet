@@ -24,6 +24,8 @@ final class PetView: NSView {
     var avatar: NSImage? { didSet { needsDisplay = true } }
     var earnings = "$0.00" { didSet { refresh() } }
     var countdown = "Shift ends in --:--:--" { didSet { refresh() } }
+    /// Share of today's shift completed, shown as a ring around the avatar.
+    var progress = 0.0 { didSet { if abs(progress - oldValue) > 0.0005 { needsDisplay = true } } }
     var status = "On shift" { didSet { refresh() } }
 
     override var isFlipped: Bool { true }
@@ -92,7 +94,7 @@ final class PetView: NSView {
     private var origin: NSPoint { Self.origin(for: bounds.size) }
 
     private static let avatarBox = NSRect(x: 12, y: 18, width: 86, height: 86)
-    private static let avatarPad: CGFloat = 2
+    private static let avatarPad: CGFloat = 4
     /// Top-left-based square around the avatar on an expanded card of this size.
     /// The minimized window uses exactly this square, so the avatar does not move.
     static func avatarFrame(in size: NSSize) -> NSRect {
@@ -233,6 +235,16 @@ final class PetView: NSView {
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
         } else { pet() }
+        let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
+        let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
+        color(0xE6DECF).setStroke(); track.stroke()
+        guard progress > 0.001 else { return }
+        color(0x5D826D).setStroke()
+        if progress > 0.999 { track.stroke(); return }
+        let arc = NSBezierPath()
+        arc.appendArc(withCenter: NSPoint(x: ring.midX, y: ring.midY), radius: ring.width / 2,
+                      startAngle: -90, endAngle: -90 + 360 * CGFloat(progress), clockwise: false)
+        arc.lineWidth = 3; arc.lineCapStyle = .round; arc.stroke()
     }
 
     override func draw(_ dirtyRect: NSRect) {
