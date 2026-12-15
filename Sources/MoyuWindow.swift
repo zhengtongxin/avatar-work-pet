@@ -8,6 +8,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
     private let modeKey = "payroll.monthly.enabled.v1"
     private var saved: PayrollConfig?
     private(set) var active = false
+    var shiftSeconds: Int { saved.map { ($0.end - $0.start) * 60 } ?? 0 }
     var snapshot: PayrollSnapshot? { active ? saved.map { Payroll.snapshot($0) } : nil }
 
     private var window: NSWindow?

@@ -148,13 +148,23 @@ final class App: NSObject, NSApplicationDelegate {
         if let s = moyu.snapshot {
             pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
             pet.status = s.status
-            pet.countdown = s.remaining > 0 ? String(format: "Shift ends in %02d:%02d:%02d", s.remaining / 3600, s.remaining / 60 % 60, s.remaining % 60) : "No shift remaining"
+            pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
             return
         }
         let s = Shift.snapshot(now: Date(), start: prefs.integer(forKey: "start"), end: prefs.integer(forKey: "end"), rate: prefs.double(forKey: "rate"))
         pet.earnings = hidden ? "••••••" : currency.string(from: NSNumber(value: s.earnings)) ?? "—"
-        pet.countdown = String(format: "Shift ends in %02d:%02d:%02d", s.seconds / 3600, s.seconds / 60 % 60, s.seconds % 60)
+        pet.countdown = countdown(s.status, toEnd: s.seconds, shift: hourlyShiftSeconds)
         pet.status = s.status
+    }
+
+    /// Scheduled length of the hourly shift; an earlier end means it runs overnight.
+    var hourlyShiftSeconds: Int { (prefs.integer(forKey: "end") - prefs.integer(forKey: "start") + 1440) % 1440 * 60 }
+
+    func countdown(_ status: String, toEnd: Int, shift: Int) -> String {
+        if status == "Weekend" || status == "Public holiday" { return "Enjoy your day off" }
+        if toEnd <= 0 { return "Done for today" }
+        let early = status == "Before shift", t = early ? max(0, toEnd - shift) : toEnd
+        return String(format: early ? "Shift starts in %02d:%02d:%02d" : "Shift ends in %02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
     }
 
     func welcome() {
