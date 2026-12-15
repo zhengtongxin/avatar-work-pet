@@ -59,7 +59,23 @@ enum Fortune {
         (3, "Nothing dramatic today, and that is a gift."),
         (3, "Keep it simple and go home on time."),
         (3, "Double-check before you press send."),
-        (3, "A quiet day is good for small tidy-ups.")]
+        (3, "A quiet day is good for small tidy-ups."),
+        (0, "The thing you were dreading gets cancelled."),
+        (0, "You say the right thing at the right moment."),
+        (0, "Something you lost turns up where you least expect it."),
+        (0, "Lunch is exactly what you were craving."),
+        (1, "A message you were waiting for arrives."),
+        (1, "Your first try works today."),
+        (1, "A colleague saves you ten minutes."),
+        (1, "You leave one small thing better than you found it."),
+        (2, "Do the boring task first; the rest feels lighter."),
+        (2, "A snack at four makes the last hour easy."),
+        (2, "Ask the question you think is too simple."),
+        (2, "Close three tabs and breathe."),
+        (3, "Not every day needs a headline."),
+        (3, "Stretch your shoulders; they have carried a lot."),
+        (3, "Write it down before you forget it."),
+        (3, "An early night is today's best plan.")]
 }
 
 enum WeekStats {

@@ -203,7 +203,9 @@ final class App: NSObject, NSApplicationDelegate {
         guard let s = moyu.snapshot else {
             pet.earnings = "S$ —"; pet.status = "Not set up"; pet.progress = 0
             pet.countdown = "Right-click to set salary"
-            remind(atWork: true)
+            // Without a salary there are no work hours yet, so assume weekdays 9 to 6.
+            let time = Calendar.current.dateComponents([.weekday, .hour], from: Date())
+            remind(atWork: (2...6).contains(time.weekday ?? 0) && (9..<18).contains(time.hour ?? 0))
             return
         }
         pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
@@ -300,28 +302,37 @@ final class App: NSObject, NSApplicationDelegate {
         if a.runModal() == .alertFirstButtonReturn { installUpdate() }
     }
 
-    /// Downloads the latest release next to nothing else, then swaps it in for the running app.
+    /// Downloads and unpacks the latest release, then swaps it in for the running app.
     func installUpdate() {
-        let zsh = URL(fileURLWithPath: "/bin/zsh"), app = Bundle.main.bundleURL
-        guard app.pathExtension == "app", FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path) else { manualUpdate(); return }
+        let app = Bundle.main.bundleURL, files = FileManager.default
+        guard app.pathExtension == "app", files.isWritableFile(atPath: app.deletingLastPathComponent().path) else { manualUpdate(); return }
         statusItem.button?.title = " Updating…"
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("AvatarWorkPetUpdate-\(UUID().uuidString)").path
-        let fetch = Process(); fetch.executableURL = zsh
-        fetch.arguments = ["-c", "mkdir -p \"$1\" && curl -fsL --max-time 180 \"$2\" -o \"$1/pet.zip\" && ditto -x -k \"$1/pet.zip\" \"$1\" && test -x \"$1/Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet\"",
-                           "zsh", work, Updates.download.absoluteString]
-        fetch.terminationHandler = { [weak self] done in
+        let work = files.temporaryDirectory.appendingPathComponent("AvatarWorkPetUpdate-\(UUID().uuidString)")
+        // URLSession follows the Mac's proxy settings, so this also works on office networks.
+        URLSession.shared.downloadTask(with: Updates.download) { [weak self] file, response, _ in
+            var ready = false
+            if let file = file, (response as? HTTPURLResponse)?.statusCode == 200 {
+                let zip = work.appendingPathComponent("pet.zip")
+                try? files.createDirectory(at: work, withIntermediateDirectories: true)
+                let unzip = Process(); unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                unzip.arguments = ["-x", "-k", zip.path, work.path]
+                if (try? files.moveItem(at: file, to: zip)) != nil, (try? unzip.run()) != nil {
+                    unzip.waitUntilExit()
+                    ready = unzip.terminationStatus == 0
+                        && files.isExecutableFile(atPath: work.appendingPathComponent("Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet").path)
+                }
+            }
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 // The old app is only removed once the new one is fully downloaded and unpacked.
-                let swap = Process(); swap.executableURL = zsh
-                swap.arguments = ["-c", "sleep 2; rm -rf \"$2\" && mv \"$1/Avatar Work Pet.app\" \"$2\"; open \"$2\"; rm -rf \"$1\"", "zsh", work, app.path]
-                guard done.terminationStatus == 0, (try? swap.run()) != nil else {
+                let swap = Process(); swap.executableURL = URL(fileURLWithPath: "/bin/zsh")
+                swap.arguments = ["-c", "sleep 2; rm -rf \"$2\" && mv \"$1/Avatar Work Pet.app\" \"$2\"; open \"$2\"; rm -rf \"$1\"", "zsh", work.path, app.path]
+                guard ready, (try? swap.run()) != nil else {
                     self.statusItem.button?.title = " Update"; self.manualUpdate(); return
                 }
                 NSApp.terminate(nil)
             }
-        }
-        do { try fetch.run() } catch { statusItem.button?.title = " Update"; manualUpdate() }
+        }.resume()
     }
 
     func manualUpdate() {

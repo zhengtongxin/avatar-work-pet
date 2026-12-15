@@ -24,16 +24,26 @@ enum Updates {
         return false
     }
 
+    private static let releasePage = URL(string: "https://github.com/zhengtongxin/avatar-work-pet/releases/latest")!
+
     /// Calls back on the main thread with the latest published version, or nil if it could not be read.
     static func check(_ done: @escaping (String?) -> Void) {
         let request = URLRequest(url: latest, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         URLSession.shared.dataTask(with: request) { data, response, _ in
-            var found: String?
             if (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let tag = json["tag_name"] as? String {
-                found = version(fromTag: tag)
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let tag = json["tag_name"] as? String,
+               let found = version(fromTag: tag) {
+                DispatchQueue.main.async { done(found) }
+                return
             }
-            DispatchQueue.main.async { done(found) }
+            // GitHub's API allows only a few requests per network, which an office can use up.
+            // The release page redirects to the newest tag without that limit.
+            var page = URLRequest(url: releasePage, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            page.httpMethod = "HEAD"
+            URLSession.shared.dataTask(with: page) { _, response, _ in
+                let found = version(fromTag: response?.url?.lastPathComponent ?? "")
+                DispatchQueue.main.async { done(found) }
+            }.resume()
         }.resume()
     }
 }
