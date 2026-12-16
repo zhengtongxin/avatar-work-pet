@@ -380,7 +380,15 @@ enum Lang {
         "Tap the treats as they pop up. Leave the bombs alone.": "零食冒出来就点，别碰炸弹。",
         "25 seconds. Every 3 treats pay 1 coin, up to 10. A bomb takes 2 treats away.": "25 秒。每 3 个零食得 1 个金币，最多 10 个。点到炸弹扣 2 个零食。",
         "Time is up. %d treats, +%d 💰": "时间到。抢到 %d 个零食，+%d 💰",
-        "Treats %d   ·   Best %d   ·   %d s   ·   ⚡ %d": "零食 %d   ·   最高 %d   ·   %d 秒   ·   ⚡ %d"
+        "Treats %d   ·   Best %d   ·   %d s   ·   ⚡ %d": "零食 %d   ·   最高 %d   ·   %d 秒   ·   ⚡ %d",
+        "Log %d toilet breaks": "记录上厕所 %d 次",
+        "Catch %d fish": "钓到 %d 条鱼",
+        "Earn %d coins": "赚到 %d 个金币",
+        "Four new tasks every day. Finish all four for 6 more coins and 1 energy.": "每天四个新任务。四个都完成再得 6 个金币和 1 点体力。",
+        "Today's tasks: %d of 4 collected": "今日任务：已领取 %d / 4",
+        "One square filled in for you.": "帮你填好了一格。",
+        "Hint  ·  %d 💰": "提示  ·  %d 💰",
+        "+%d XP, full for %d more hours": "+%d 经验，再饱 %d 小时"
     ]
 }
 

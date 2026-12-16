@@ -223,6 +223,13 @@ struct Sudoku6 {
         return Sudoku6(solution: solution, given: cells.map { $0 != nil }, cells: cells)
     }
 
+    /// Fills an empty square with the right picture, as a hint.
+    @discardableResult mutating func reveal(_ index: Int) -> Bool {
+        guard cells.indices.contains(index), cells[index] == nil else { return false }
+        cells[index] = solution[index]
+        return true
+    }
+
     /// Fills an empty square if the picture is right; a wrong pick counts as a mistake.
     mutating func place(_ value: Int, at index: Int) -> Bool {
         guard cells.indices.contains(index), cells[index] == nil else { return false }
@@ -450,7 +457,8 @@ struct GrabGame {
     }
 }
 
-struct DailyTask { let icon: String; let title: String; let goal: Int; let coins: Int }
+/// `kind`: what is counted (water, walk, toilet, play, feed, fish or earn).
+struct DailyTask { let kind: String; let icon: String; let title: String; let goal: Int; let coins: Int }
 
 enum WeekStats {
     /// Days in a row with at least one entry, ending today. A day that has not started yet does not break it.
@@ -543,7 +551,13 @@ final class GameStore {
 
     var coins: Int {
         get { d.integer(forKey: "game.coins") }
-        set { d.set(max(0, newValue), forKey: "game.coins"); onChange?() }
+        set {
+            let before = d.integer(forKey: "game.coins")
+            d.set(max(0, newValue), forKey: "game.coins")
+            // Coins that come in today count towards the "earn" task.
+            if newValue > before { var values = daily; values["won"] = (values["won"] ?? 0) + newValue - before; daily = values }
+            onChange?()
+        }
     }
     var xp: Int {
         get { d.integer(forKey: "game.xp") }
@@ -574,28 +588,45 @@ final class GameStore {
     }
     // MARK: Daily tasks
 
-    static let tasks = [DailyTask(icon: "💧", title: "Log water %d times", goal: 3, coins: 3),
-                        DailyTask(icon: "🚶", title: "Log %d walks", goal: 2, coins: 3),
-                        DailyTask(icon: "🎮", title: "Play %d games", goal: 3, coins: 4),
-                        DailyTask(icon: "🍪", title: "Feed your pet", goal: 1, coins: 3)]
+    /// Four of these are set each day.
+    static let tasks = [DailyTask(kind: "water", icon: "💧", title: "Log water %d times", goal: 3, coins: 3),
+                        DailyTask(kind: "walk", icon: "🚶", title: "Log %d walks", goal: 2, coins: 3),
+                        DailyTask(kind: "play", icon: "🎮", title: "Play %d games", goal: 3, coins: 4),
+                        DailyTask(kind: "feed", icon: "🍪", title: "Feed your pet", goal: 1, coins: 3),
+                        DailyTask(kind: "toilet", icon: "🚽", title: "Log %d toilet breaks", goal: 2, coins: 3),
+                        DailyTask(kind: "fish", icon: "🎣", title: "Catch %d fish", goal: 3, coins: 4),
+                        DailyTask(kind: "earn", icon: "💰", title: "Earn %d coins", goal: 15, coins: 4)]
     static let allTasksCoins = 6
+    static let sudokuHintCost = 2
+    /// Today's four tasks, as places in `tasks`. The same all day, different from day to day.
+    var todayTasks: [Int] {
+        var seed = today().unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff }
+        let order = Shuffle.indexes(Self.tasks.count) { n in seed = (seed &* 1103515245 &+ 12345) & 0x7fffffff; return (seed >> 8) % n }
+        return Array(order.prefix(4)).sorted()
+    }
     /// Counts a game that was started, for the daily task.
     func notePlay() { var values = daily; values["games"] = (values["games"] ?? 0) + 1; daily = values }
     /// `logs`: today's toilet, walk and water counts.
     func taskProgress(_ index: Int, logs: [Int]) -> Int {
-        switch index {
-        case 0: return logs.indices.contains(2) ? logs[2] : 0
-        case 1: return logs.indices.contains(1) ? logs[1] : 0
-        case 2: return daily["games"] ?? 0
-        default: return daily["fed"] ?? 0
+        func log(_ k: Int) -> Int { logs.indices.contains(k) ? logs[k] : 0 }
+        switch Self.tasks[index].kind {
+        case "water": return log(2)
+        case "walk": return log(1)
+        case "toilet": return log(0)
+        case "play": return daily["games"] ?? 0
+        case "feed": return daily["fed"] ?? 0
+        case "fish": return daily["fish"] ?? 0
+        default: return daily["won"] ?? 0
         }
     }
     func taskClaimed(_ index: Int) -> Bool { daily["task\(index)"] == 1 }
     var allTasksClaimed: Bool { daily["taskAll"] == 1 }
-    func taskReady(_ index: Int, logs: [Int]) -> Bool { !taskClaimed(index) && taskProgress(index, logs: logs) >= Self.tasks[index].goal }
-    var allTasksReady: Bool { !allTasksClaimed && Self.tasks.indices.allSatisfy { taskClaimed($0) } }
+    func taskReady(_ index: Int, logs: [Int]) -> Bool {
+        todayTasks.contains(index) && !taskClaimed(index) && taskProgress(index, logs: logs) >= Self.tasks[index].goal
+    }
+    var allTasksReady: Bool { !allTasksClaimed && todayTasks.allSatisfy { taskClaimed($0) } }
     /// Something is waiting to be collected.
-    func giftWaiting(logs: [Int]) -> Bool { allTasksReady || Self.tasks.indices.contains { taskReady($0, logs: logs) } }
+    func giftWaiting(logs: [Int]) -> Bool { allTasksReady || todayTasks.contains { taskReady($0, logs: logs) } }
     /// Collects a finished task. Returns the coins paid.
     @discardableResult func claimTask(_ index: Int, logs: [Int]) -> Int {
         guard taskReady(index, logs: logs) else { return 0 }
@@ -763,6 +794,7 @@ final class GameStore {
     func catchFish(_ caught: Fish, half: Bool = false) {
         var all = fish; all[caught.icon, default: 0] += 1; fish = all
         var unsold = basket; unsold[caught.icon, default: 0] += 1; basket = unsold
+        if caught.coins > 0 { var values = daily; values["fish"] = (values["fish"] ?? 0) + 1; daily = values }
         if half { basketDiscount += caught.coins - caught.coins / 2 }
     }
 

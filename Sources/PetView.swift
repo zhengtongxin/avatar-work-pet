@@ -465,7 +465,7 @@ final class PetView: NSView {
             ctx.translateBy(x: -box.minX, y: -box.minY)
             oval(box.minX, box.minY, box.width, box.height, 0xFFFBF3)
             drawAvatar()
-            if let icon = party ? "🎉" : nudge.flatMap({ glyphs.indices.contains($0) ? glyphs[$0] : nil }) {
+            if let icon = party ? "🎉" : gift ? "🎁" : nudge.flatMap({ glyphs.indices.contains($0) ? glyphs[$0] : nil }) {
                 let badge = NSRect(x: box.maxX - 40, y: box.maxY - 40, width: 40, height: 40)
                 NSColor.white.setFill(); NSBezierPath(ovalIn: badge).fill()
                 let centred = NSMutableParagraphStyle(); centred.alignment = .center

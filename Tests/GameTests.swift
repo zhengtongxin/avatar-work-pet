@@ -175,18 +175,33 @@ import Foundation
             precondition(one.x >= 30 && one.x <= 330 && one.y >= 115 && one.y <= 276)
             for other in made.items[(a + 1)...] { precondition(hypot(one.x - other.x, one.y - other.y) >= one.radius + other.radius) }
         }
-        // Daily tasks: collect each once when done, then the bonus for all four.
+        // Daily tasks: four a day, each collected once when done, then the bonus for all four.
         day = "2027-03-01"
+        let list = store.todayTasks
+        precondition(list.count == 4 && Set(list).count == 4 && list == store.todayTasks)
+        precondition(!store.giftWaiting(logs: [0, 0, 0]))
         let purse = store.coins, power = store.energy
-        precondition(!store.giftWaiting(logs: [0, 1, 2]) && store.claimTask(0, logs: [0, 1, 2]) == 0)
-        precondition(store.giftWaiting(logs: [0, 2, 3]) && store.claimTask(0, logs: [0, 2, 3]) == 3 && store.claimTask(0, logs: [0, 2, 3]) == 0)
-        precondition(store.claimTask(1, logs: [0, 2, 3]) == 3 && store.claimAllTasks() == 0)
-        store.notePlay(); store.notePlay(); precondition(store.claimTask(2, logs: []) == 0)
-        store.notePlay(); precondition(store.claimTask(2, logs: []) == 4)
-        store.coins += 15; precondition(store.feed(0) && store.claimTask(3, logs: []) == 3)
+        for _ in 0..<3 { store.notePlay(); store.catchFish(Fishing.all[1]) }
+        store.coins += 15
+        precondition(store.feed(0))
         defaults.removeObject(forKey: "game.fedUntil")
-        precondition(store.allTasksReady && store.claimAllTasks() == 6 && store.claimAllTasks() == 0 && store.energy == power + 1)
-        precondition(store.coins == purse + 3 + 3 + 4 + 3 + 6 && !store.giftWaiting(logs: [9, 9, 9]))
+        let logs = [9, 9, 9]
+        var collected = 0
+        for index in list {
+            precondition(store.taskReady(index, logs: logs))
+            collected += store.claimTask(index, logs: logs)
+            precondition(store.claimTask(index, logs: logs) == 0)
+        }
+        precondition(collected == list.reduce(0) { $0 + GameStore.tasks[$1].coins })
+        let unset = (0..<GameStore.tasks.count).first { !list.contains($0) }!
+        precondition(store.claimTask(unset, logs: logs) == 0)
+        precondition(store.claimAllTasks() == 6 && store.claimAllTasks() == 0 && store.energy == power + 1 && !store.giftWaiting(logs: logs))
+        precondition(store.coins == purse + collected + 6)
+        day = "2027-03-02"
+        precondition(store.todayTasks.count == 4 && !store.giftWaiting(logs: [0, 0, 0]))
+        var hinted = Sudoku6.make(roll)
+        let gap = hinted.cells.firstIndex(where: { $0 == nil })!
+        precondition(hinted.reveal(gap) && !hinted.reveal(gap) && hinted.cells[gap] == hinted.solution[gap] && hinted.mistakes == 0)
         store.xp -= 10
         print("Game rules, miner, sudoku, memory, snake, 2048 and daily limits passed.")
     }
