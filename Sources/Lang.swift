@@ -345,7 +345,12 @@ enum Lang {
         "New Year's Day": "元旦",
         "Polling Day": "投票日",
         "Vesak Day": "卫塞节",
-        "No upcoming holiday in bundled calendar (2025–2027)": "内置日历（2025–2027）里没有后续假期"
+        "No upcoming holiday in bundled calendar (2025–2027)": "内置日历（2025–2027）里没有后续假期",
+        "No energy, so this game pays half. Press an arrow key to start.": "没体力了，这一局金币减半。按方向键开始。",
+        "Press an arrow key to start.": "按方向键开始。",
+        "YOUR RECORDS": "你的纪录",
+        "⛏️ best dig %d   ·   🐍 longest %d   ·   🃏 fewest tries %@\n🧩 solved %d   ·   ⚫ won %d, lost %d   ·   2048 best tile %d": "⛏️ 单次挖矿最多 %d   ·   🐍 最长 %d   ·   🃏 最少翻 %@ 次\n🧩 已解 %d 题   ·   ⚫ 赢 %d 输 %d   ·   2048 最大方块 %d",
+        "🍽️ Your pet is hungry": "🍽️ 宠物饿了"
     ]
 }
 

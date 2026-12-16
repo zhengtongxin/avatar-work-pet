@@ -501,7 +501,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     var avatarName: (() -> String)?
     private var symbols: [String] { PetTheme.symbols(avatarName?() ?? "") }
     private let snakeView = SnakeView(), snakeHud = text("", 13, .medium), snakeNote = text("", 13)
-    private var snakeButton: NSButton?, snakeTimer: Timer?, snakeTired = false, snakePaused = false
+    private var snakeButton: NSButton?, snakeTimer: Timer?, snakeTired = false, snakePaused = false, snakeWaiting = false
+    private let weekRecords = text("", 12, wrap: 400)
     private let sudokuHud = text("", 12, .medium), puzzleNext = text("", 12)
     private let memoryView = MemoryView(), memoryHud = text("", 13, .medium), memoryNote = text("", 13)
     private var memoryButton: NSButton?, memoryTired = false
@@ -534,7 +535,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     /// Forgets the built views so they are made again in the current language.
-    func reset() { snakeTimer?.invalidate(); snakeTimer = nil; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
+    func reset() { snakeTimer?.invalidate(); snakeTimer = nil; snakeWaiting = false; snakePaused = false; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
         let frame = NSRect(x: 0, y: 0, width: 500, height: 524)
@@ -683,6 +684,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if round.finished {
             mineTimer?.invalidate(); mineTimer = nil
             mineNote.stringValue = String(format: L("Time is up. You dug up %d coins."), store.withBonus(round.earned))
+            if round.earned > store.record("mine") { store.setRecord("mine", round.earned); mineNote.stringValue += "  " + L("New record!") }
         }
         refreshMine()
     }
@@ -724,7 +726,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func snakePage() -> NSView {
         snakeView.widthAnchor.constraint(equalToConstant: 330).isActive = true
         snakeView.heightAnchor.constraint(equalToConstant: 286).isActive = true
-        snakeView.onTurn = { [weak self] direction in self?.snakeView.game?.turn(direction) }
+        snakeView.onTurn = { [weak self] direction in
+            guard let self = self else { return }
+            self.snakeView.game?.turn(direction)
+            if self.snakeWaiting { self.snakeWaiting = false; self.snakeNote.stringValue = L("Go!"); self.scheduleSnake(); self.refreshSnake() }
+        }
         let button = ActionButton("") { [weak self] in self?.startSnake() }
         button.controlSize = .large; snakeButton = button
         if snakeView.game == nil { snakeNote.stringValue = L("Eat as much as you can. Do not hit the wall or yourself.") }
@@ -757,9 +763,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         snakePaused = false
         snakeTired = startTired()
         snakeView.game = SnakeGame.make(roll)
-        snakeNote.stringValue = snakeTired ? L("No energy, so this game pays half.") : L("Go!")
+        // The snake waits for the first key, so nobody loses a game before they are ready.
+        snakeWaiting = true
+        snakeNote.stringValue = snakeTired ? L("No energy, so this game pays half. Press an arrow key to start.") : L("Press an arrow key to start.")
         snakeView.window?.makeFirstResponder(snakeView)
-        scheduleSnake()
         refreshSnake()
     }
 
@@ -783,8 +790,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func refreshSnake() {
         snakeView.face = avatarImage?(); snakeView.food = symbols.first ?? "🍎"
         snakeHud.stringValue = String(format: L("Bites %d   ·   Best %d   ·   ⚡ %d"), snakeView.game?.eaten ?? 0, store.record("snake"), store.energy)
-        snakeButton?.title = snakeTimer != nil ? L("Playing…") : snakePaused && snakeView.game?.over == false ? L("Resume") : startTitle(L("Start"))
-        snakeButton?.isEnabled = snakeTimer == nil
+        snakeButton?.title = snakeTimer != nil || snakeWaiting ? L("Playing…") : snakePaused && snakeView.game?.over == false ? L("Resume") : startTitle(L("Start"))
+        snakeButton?.isEnabled = snakeTimer == nil && !snakeWaiting
     }
 
     // MARK: Match
@@ -1093,7 +1100,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             legend.append(NSAttributedString(string: " \(L(name))     ", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 12)]))
         }
         let key = text("", 12); key.attributedStringValue = legend
-        return page(column([text(L("LAST 7 DAYS"), 11, .semibold), week, key, weekTotals, weekStreak], gap: 12))
+        return page(column([text(L("LAST 7 DAYS"), 11, .semibold), week, key, weekTotals, weekStreak, text(L("YOUR RECORDS"), 11, .semibold), weekRecords], gap: 10))
     }
 
     private func refreshWeek() {
@@ -1103,6 +1110,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let totals = (0..<3).map { k in days.reduce(0) { $0 + ($1.counts.indices.contains(k) ? $1.counts[k] : 0) } }
         weekTotals.stringValue = "🚽 \(totals[0])   ·   🚶 \(totals[1])   ·   💧 \(totals[2])"
         let streak = WeekStats.streak(all.map { $0.counts.indices.contains(2) ? $0.counts[2] : 0 })
+        weekRecords.alignment = .center; weekRecords.textColor = .secondaryLabelColor
+        let fewest = store.record("match")
+        weekRecords.stringValue = String(format: L("⛏️ best dig %d   ·   🐍 longest %d   ·   🃏 fewest tries %@\n🧩 solved %d   ·   ⚫ won %d, lost %d   ·   2048 best tile %d"),
+                                         store.record("mine"), store.record("snake"), fewest > 0 ? "\(fewest)" : "—",
+                                         store.record("sudoku"), store.record("gomokuWon"), store.record("gomokuLost"), store.bestTile)
         weekStreak.stringValue = streak == 0 ? L("Log some water today to start a streak.") : streak == 1 ? L("Water streak: 1 day") : String(format: L("Water streak: %d days in a row"), streak)
     }
 }

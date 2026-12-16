@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate {
     let gameStore = GameStore()
     lazy var playWindow = GameWindow(store: gameStore)
     var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0
+    private var wasFull: Bool?
     var lastStatus: String?, partyUntil: Date?
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
@@ -252,7 +253,11 @@ final class App: NSObject, NSApplicationDelegate {
             remind(atWork: (2...6).contains(time.weekday ?? 0) && (9..<18).contains(time.hour ?? 0))
             return
         }
-        pet.hungry = !gameStore.isFull(); pet.energy = gameStore.energy
+        // Tell the owner once, at the moment the pet gets hungry.
+        let full = gameStore.isFull()
+        if wasFull == true, !full { pet.flash(L("🍽️ Your pet is hungry"), seconds: 8) }
+        wasFull = full
+        pet.hungry = !full; pet.energy = gameStore.energy
         pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
         pet.status = s.status; pet.progress = s.progress
         pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
