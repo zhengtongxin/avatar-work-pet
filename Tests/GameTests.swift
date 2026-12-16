@@ -22,6 +22,12 @@ import Foundation
 
         let name = "AvatarWorkPet.GameTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!; defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(["🐟": 2, "🥾": 1], forKey: "game.fish")
+        let old = GameStore(defaults: defaults)
+        precondition(old.basketValue == 4 && old.sellFish() == 4 && old.basket.isEmpty)
+        // The old catch is offered once, not again after it is sold.
+        precondition(GameStore(defaults: defaults).basket.isEmpty)
+        defaults.removeObject(forKey: "game.fish"); defaults.removeObject(forKey: "game.coins")
         let store = GameStore(defaults: defaults); var day = "2026-12-15"; store.today = { day }
         precondition(store.energy == 5 && !store.feed(0))
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)

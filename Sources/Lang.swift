@@ -246,7 +246,10 @@ enum Lang {
         "⚡ +1  ·  %d energy to play": "⚡ +1  ·  现有 %d 点体力",
         "⚡ Next energy in %d min": "⚡ %d 分钟后再得体力",
         "⚡ Daily energy limit reached": "⚡ 今天的体力已拿满",
-        "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to get energy, then click the coins to dig for gold and raise your pet.": "输入你的月薪（新币），宠物会显示你今天已经赚了多少。数据只保存在这台 Mac 上。\n\n点击头像可以最小化。右键点它，或点菜单栏的爪子图标，可以找到其他功能。\n\n记录喝水和走动可以得到体力，点金币就能去挖矿赚钱、养宠物。"
+        "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to get energy, then click the coins to dig for gold and raise your pet.": "输入你的月薪（新币），宠物会显示你今天已经赚了多少。数据只保存在这台 Mac 上。\n\n点击头像可以最小化。右键点它，或点菜单栏的爪子图标，可以找到其他功能。\n\n记录喝水和走动可以得到体力，点金币就能去挖矿赚钱、养宠物。",
+        "BASKET": "鱼篓",
+        "EVERY KIND YOU HAVE CAUGHT": "钓到过的种类",
+        "Nothing to sell yet.": "还没有可以卖的鱼。"
     ]
 }
 

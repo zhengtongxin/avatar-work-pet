@@ -44,6 +44,95 @@ private func page(_ content: NSView) -> NSView {
     return view
 }
 
+/// The pond: a rod on the bank, a float that lands, bobs and dips, and the catch flying out.
+private final class PondView: NSView {
+    enum Scene: Equatable { case idle, waiting, bite, caught(String), away(String) }
+    /// Seconds since the scene began.
+    var clock = 0.0 { didSet { needsDisplay = true } }
+    var scene = Scene.idle { didSet { clock = 0; needsDisplay = true } }
+    override var isFlipped: Bool { true }
+
+    private func emoji(_ string: String, _ size: CGFloat, at point: NSPoint, alpha: CGFloat = 1) {
+        let centred = NSMutableParagraphStyle(); centred.alignment = .center
+        NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: size), .paragraphStyle: centred,
+                                                        .foregroundColor: NSColor.black.withAlphaComponent(alpha)])
+            .draw(in: NSRect(x: point.x - size, y: point.y - size * 0.65, width: size * 2, height: size * 1.4))
+    }
+
+    private func ripple(_ centre: NSPoint, _ radius: CGFloat, _ alpha: CGFloat) {
+        let ring = NSBezierPath(ovalIn: NSRect(x: centre.x - radius, y: centre.y - radius * 0.32, width: radius * 2, height: radius * 0.64))
+        ring.lineWidth = 1.5; NSColor.white.withAlphaComponent(max(0, alpha)).setStroke(); ring.stroke()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16).addClip()
+        let surface: CGFloat = 62, t = CGFloat(clock)
+        NSColor(srgbRed: 0.87, green: 0.95, blue: 0.99, alpha: 1).setFill(); NSBezierPath(rect: bounds).fill()
+        NSColor(srgbRed: 0.56, green: 0.80, blue: 0.92, alpha: 1).setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: surface, width: bounds.width, height: bounds.height - surface)).fill()
+        // Slow waves, so the water is never completely still while a scene plays.
+        for row in 0..<3 {
+            let y = surface + 22 + CGFloat(row) * 24, wave = NSBezierPath()
+            wave.move(to: NSPoint(x: 0, y: y))
+            for x in stride(from: CGFloat(0), through: bounds.width, by: 8) {
+                wave.line(to: NSPoint(x: x, y: y + 2.5 * sin(x / 22 + t * 1.6 + CGFloat(row))))
+            }
+            wave.lineWidth = 1.5; NSColor.white.withAlphaComponent(0.35).setStroke(); wave.stroke()
+        }
+        // The bank and the rod.
+        NSColor(srgbRed: 0.52, green: 0.72, blue: 0.45, alpha: 1).setFill()
+        NSBezierPath(ovalIn: NSRect(x: -50, y: surface - 14, width: 120, height: 60)).fill()
+        let handle = NSPoint(x: 26, y: surface + 2), rodTip = NSPoint(x: 96, y: 20)
+        let rod = NSBezierPath(); rod.move(to: handle); rod.line(to: rodTip); rod.lineWidth = 3; rod.lineCapStyle = .round
+        NSColor(srgbRed: 0.45, green: 0.31, blue: 0.20, alpha: 1).setStroke(); rod.stroke()
+
+        let spot = NSPoint(x: 212, y: surface)
+        var float: NSPoint? = nil
+        switch scene {
+        case .idle:
+            float = nil
+        case .waiting:
+            // The float flies out in an arc, then bobs gently.
+            let fly = min(1, t / 0.45)
+            if fly < 1 {
+                float = NSPoint(x: rodTip.x + (spot.x - rodTip.x) * fly, y: rodTip.y + (spot.y - rodTip.y) * fly - 46 * sin(.pi * fly))
+            } else {
+                float = NSPoint(x: spot.x, y: spot.y + 2 * sin((t - 0.45) * 3))
+                let age = (t - 0.45).truncatingRemainder(dividingBy: 1.8) / 1.8
+                ripple(spot, 8 + 22 * age, 0.8 * (1 - age))
+            }
+        case .bite:
+            float = NSPoint(x: spot.x + 1.5 * sin(t * 40), y: spot.y + 8 + 2 * sin(t * 32))
+            for k in 0..<2 { let age = (t * 2.2 + CGFloat(k) * 0.5).truncatingRemainder(dividingBy: 1); ripple(spot, 6 + 26 * age, 1 - age) }
+            emoji("❗️", 22 + 3 * sin(t * 14), at: NSPoint(x: spot.x, y: spot.y - 30))
+        case .caught(let icon):
+            // The catch leaps out of the water toward the middle and grows.
+            let rise = min(1, t / 0.55), ease = 1 - (1 - rise) * (1 - rise)
+            let at = NSPoint(x: spot.x + (160 - spot.x) * ease, y: spot.y + (58 - spot.y) * ease - 34 * sin(.pi * rise))
+            float = at
+            if rise < 1 { ripple(spot, 8 + 30 * rise, 1 - rise) }
+            emoji(icon, 22 + 26 * ease, at: NSPoint(x: at.x, y: at.y + 6 + 4 * sin(t * 5) * (rise >= 1 ? 1 : 0)))
+        case .away(let icon):
+            let fade = max(0, 1 - t / 1.6)
+            ripple(spot, 8 + 34 * min(1, t / 0.8), 1 - min(1, t / 0.8))
+            emoji(icon, 30, at: NSPoint(x: spot.x + 30 * min(1, t / 1.2), y: spot.y + 10), alpha: fade)
+        }
+        // The line: slack while resting, taut to the float when one is out.
+        let line = NSBezierPath(); line.move(to: rodTip)
+        if let end = float {
+            line.curve(to: end, controlPoint1: NSPoint(x: rodTip.x + 30, y: rodTip.y + 6), controlPoint2: NSPoint(x: end.x - 20, y: end.y - 26))
+        } else {
+            line.line(to: NSPoint(x: rodTip.x + 2 * sin(t * 2), y: rodTip.y + 30))
+        }
+        line.lineWidth = 1; NSColor(white: 0.25, alpha: 0.8).setStroke(); line.stroke()
+        if let at = float, scene == .waiting || scene == .bite {
+            NSColor.white.setFill(); NSBezierPath(ovalIn: NSRect(x: at.x - 5, y: at.y - 6, width: 10, height: 10)).fill()
+            NSColor(srgbRed: 0.90, green: 0.27, blue: 0.24, alpha: 1).setFill()
+            NSBezierPath(ovalIn: NSRect(x: at.x - 5, y: at.y - 9, width: 10, height: 8)).fill()
+        }
+    }
+}
+
 /// The mine: sky and the pet on top, finds in the ground, a claw on a rope.
 private final class MinerView: NSView {
     var round: MinerRound? { didSet { needsDisplay = true } }
@@ -192,7 +281,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private enum Cast { case idle, waiting, bite }
     private var cast = Cast.idle
     private var fishTimer: Timer?
-    private let pond = text("🎣", 56), fishNote = text("", 13), collection = text("", 17, wrap: 360)
+    private let pond = PondView(), fishNote = text("", 13), collection = text("", 17, wrap: 360), basketLabel = text("", 15, wrap: 360)
+    private var pondTimer: Timer?
     private var fishButton: NSButton?
     private var sellButton: NSButton?
 
@@ -225,7 +315,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     /// Forgets the built views so they are made again in the current language.
-    func reset() { mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
+    func reset() { pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
         let frame = NSRect(x: 0, y: 0, width: 420, height: 524)
@@ -371,13 +461,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Fishing
 
     private func fishingPage() -> NSView {
-        let water = NSBox(); water.boxType = .custom; water.titlePosition = .noTitle; water.cornerRadius = 16; water.borderWidth = 0
-        water.fillColor = NSColor(srgbRed: 0.80, green: 0.91, blue: 0.96, alpha: 1)
-        water.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        water.heightAnchor.constraint(equalToConstant: 130).isActive = true
-        let inner = NSView(); water.contentView = inner
-        inner.addSubview(pond); pond.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([pond.centerXAnchor.constraint(equalTo: inner.centerXAnchor), pond.centerYAnchor.constraint(equalTo: inner.centerYAnchor)])
+        pond.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        pond.heightAnchor.constraint(equalToConstant: 150).isActive = true
         if cast == .idle { fishNote.stringValue = L("Cast your line and wait for a bite.") }
         let button = ActionButton("") { [weak self] in self?.fishTapped() }
         button.controlSize = .large; fishButton = button
@@ -390,7 +475,21 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         sellButton = sell
         let help = text(L("Each cast uses 1 energy. A catch pays only when you sell it."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
-        return page(column([water, fishNote, row([button, sell]), text(L("COLLECTION"), 11, .semibold), collection, help]))
+        return page(column([pond, fishNote, button, text(L("BASKET"), 11, .semibold), basketLabel, sell,
+                            text(L("EVERY KIND YOU HAVE CAUGHT"), 11, .semibold), collection, help], gap: 8))
+    }
+
+    /// Changes the pond picture and keeps it moving while there is something to watch.
+    private func showPond(_ scene: PondView.Scene) {
+        pond.scene = scene
+        guard pondTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            self.pond.clock += 1.0 / 30
+            // A finished catch or a miss plays out, then the pond rests.
+            if self.cast == .idle, self.pond.clock > 2.5 { timer.invalidate(); self.pondTimer = nil }
+        }
+        RunLoop.main.add(timer, forMode: .common); pondTimer = timer
     }
 
     private func after(_ seconds: TimeInterval, _ block: @escaping () -> Void) {
@@ -404,27 +503,27 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .idle:
             guard store.energy > 0 else { fishNote.stringValue = L("No energy left. Log water or a walk to get more."); return }
             store.energy -= 1; cast = .waiting
-            pond.stringValue = "🎣"; fishNote.stringValue = L("Waiting for a bite…")
+            showPond(.waiting); fishNote.stringValue = L("Waiting for a bite…")
             after(Double.random(in: 1.5...4)) { [weak self] in self?.bite() }
         case .waiting:
             fishTimer?.invalidate(); cast = .idle
-            pond.stringValue = "💨"; fishNote.stringValue = L("Too early! It swam away.")
+            showPond(.away("💨")); fishNote.stringValue = L("Too early! It swam away.")
         case .bite:
             fishTimer?.invalidate(); cast = .idle
             let caught = Fishing.pick(Int.random(in: 0..<Fishing.total))
             store.catchFish(caught)
-            pond.stringValue = caught.icon
+            showPond(.caught(caught.icon))
             fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), caught.coins) : L("You pulled up an old boot. It is worth nothing.")
         }
         refreshFishing()
     }
 
     private func bite() {
-        cast = .bite; pond.stringValue = "❗️"; fishNote.stringValue = L("A bite! Reel it in!")
+        cast = .bite; showPond(.bite); fishNote.stringValue = L("A bite! Reel it in!")
         refreshFishing()
         after(1.4) { [weak self] in
             guard let self = self, self.cast == .bite else { return }
-            self.cast = .idle; self.pond.stringValue = "🌊"; self.fishNote.stringValue = L("Too slow. It got away.")
+            self.cast = .idle; self.showPond(.away("🌊")); self.fishNote.stringValue = L("Too slow. It got away.")
             self.refreshFishing()
         }
     }
@@ -434,6 +533,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let value = store.basketValue
         sellButton?.title = String(format: L("Sell catch  ·  %d coins"), value)
         sellButton?.isEnabled = value > 0 || !store.basket.isEmpty
+        let unsold = store.basket
+        let inBasket = Fishing.all.compactMap { fish -> String? in
+            let count = unsold[fish.icon] ?? 0
+            return count > 0 ? "\(fish.icon)×\(count)" : nil
+        }
+        basketLabel.stringValue = inBasket.isEmpty ? L("Nothing to sell yet.") : inBasket.joined(separator: "  ")
         let caught = store.fish
         collection.stringValue = Fishing.all.map { fish in
             let count = caught[fish.icon] ?? 0

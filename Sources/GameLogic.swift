@@ -220,7 +220,14 @@ final class GameStore {
     private let d: UserDefaults
     var onChange: (() -> Void)?
     var today: () -> String = { GameStore.day() }
-    init(defaults: UserDefaults = .standard) { d = defaults }
+    init(defaults: UserDefaults = .standard) {
+        d = defaults
+        // Fish caught before catches could be sold go into the basket once.
+        if !d.bool(forKey: "game.basketMigrated") {
+            d.set(true, forKey: "game.basketMigrated")
+            if basket.isEmpty, !fish.isEmpty { basket = fish }
+        }
+    }
 
     static func day(_ date: Date = Date()) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
