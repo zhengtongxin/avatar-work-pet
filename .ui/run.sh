@@ -9,9 +9,6 @@ defaults write $D game.coins -int 0; defaults write $D game.tab Fishing; default
 open /Applications; sleep 2; open "$app"; sleep 4
 read X Y W H _ < <(defaults read $D "$K"); T=$((1080 - Y - H))
 build/click $((X+55)) $((T+103)); sleep 3; shot idle; g "old catch should be in the basket"
-build/click 1696 560; sleep 1; g "after selling (expect 12 coins if the button was hit)"; shot sold
-build/click 1696 490; sleep 0.25; shot cast1; sleep 0.9; shot cast2
-for i in 1 2 3 4 5 6 7 8; do sleep 0.45; shot "w$i"; done; sleep 2; shot miss
-for n in 1 2 3 4 5; do build/click 1696 490; sleep 2.9; build/click 1696 490; sleep 0.5; shot "try$n"; sleep 2.2; done
+build/click 1697 580; sleep 1.5; g "after selling (expect 12 coins, empty basket)"; shot sold
 g "after casting"; echo "STATE running=$(pgrep -x AvatarWorkPet | wc -l)"
 for f in shots/*.png; do sips -c 760 460 --cropOffset 20 1460 -s format jpeg -s formatOptions 80 "$f" --out build/o.jpg >/dev/null; echo "IMG $(basename $f .png) $(base64 -i build/o.jpg | tr -d '\n' | fold -w 4000 | sed 's/^/B64 /' | sed '1s/^B64 //')"; done
