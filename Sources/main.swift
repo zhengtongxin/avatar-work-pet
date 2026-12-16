@@ -63,7 +63,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.gameStore.undoActivity(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
-        pet.accessory = gameStore.wearing; pet.coins = gameStore.coins; pet.hungry = !gameStore.isFull()
+        pet.accessory = gameStore.wearing; pet.coins = gameStore.coins; pet.energy = gameStore.energy; pet.hungry = !gameStore.isFull()
         pet.onCoins = { [weak self] in self?.openPlay() }
         pet.onFortune = { [weak self] in
             guard let self = self, self.gameStore.fortune == nil else { return }
@@ -74,7 +74,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         gameStore.onChange = { [weak self] in
             guard let self = self else { return }
-            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
+            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.energy = self.gameStore.energy; self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
         }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
@@ -159,6 +159,11 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func openPlay() {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
         playWindow.avatarName = { [weak self] in self?.avatarChoice ?? "" }
+        playWindow.onCheer = { [weak self] line in
+            self?.pet.react(.spin)
+            if let line = line { self?.pet.flash(line, seconds: 4) }
+        }
+        playWindow.onFed = { [weak self] in self?.pet.react(.sip) }
         playWindow.history = { [weak self] count in
             guard let self = self else { return [] }
             let names = DateFormatter(); names.locale = Locale(identifier: Lang.zh ? "zh_CN" : "en_US_POSIX"); names.dateFormat = "EEE"
@@ -247,7 +252,7 @@ final class App: NSObject, NSApplicationDelegate {
             remind(atWork: (2...6).contains(time.weekday ?? 0) && (9..<18).contains(time.hour ?? 0))
             return
         }
-        pet.hungry = !gameStore.isFull()
+        pet.hungry = !gameStore.isFull(); pet.energy = gameStore.energy
         pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
         pet.status = s.status; pet.progress = s.progress
         pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)

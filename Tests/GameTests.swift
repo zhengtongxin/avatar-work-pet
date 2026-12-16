@@ -71,7 +71,10 @@ import Foundation
         precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 10 && store.energy == 21)
         // Each 2048 game pays at 512, 1024 and 2048, once per game.
         let money = store.coins
+        precondition(store.nextTilePay(top: 64)?.tile == 512 && store.record("snake") == 0)
+        store.setRecord("snake", 9); precondition(store.record("snake") == 9)
         precondition(store.gameTile(256) == 0 && store.gameTile(512) == 3 && store.gameTile(512) == 0 && store.gameTile(2048) == 33)
+        precondition(store.nextTilePay(top: 2048) == nil)
         store.boardPaid = 0
         precondition(store.gameTile(1024) == 11 && store.coins == money + 47)
         store.coins = money
@@ -149,6 +152,9 @@ import Foundation
         var diagonal = Gomoku()
         for k in 0..<5 { diagonal.place(k * 14, 2) }
         precondition(diagonal.winner == 2 && Gomoku().bestMove(roll) == 84)
+        precondition(PetCare.halved(1) == 1 && PetCare.halved(9) == 4 && PetCare.halved(0) == 0)
+        precondition(SnakeGame.interval(eaten: 0) == 0.15 && SnakeGame.interval(eaten: 50) == 0.09)
+        precondition(five.line.sorted() == [0, 1, 2, 3, 4] && diagonal.line.count == 5)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

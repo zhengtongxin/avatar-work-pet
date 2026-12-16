@@ -185,7 +185,7 @@ final class MoyuWindow: NSObject, NSTextFieldDelegate {
             if let c = saved, s.workdays > 0 { daily.stringValue = String(format: "S$%.2f", c.monthlySalary / Double(s.workdays)) }
             hourly.stringValue = String(format: "S$%.2f", s.hourly); second.stringValue = String(format: "S$%.4f", s.perSecond)
             attendance.stringValue = String(format: L("%d workdays this month"), s.workdays)
-            holiday.stringValue = String(format: L("Next holiday: %@"), s.nextHoliday)
+            holiday.stringValue = String(format: L("Next holiday: %@"), Lang.holiday(s.nextHoliday))
         } else {
             earned.stringValue = "S$ —"; state.stringValue = L("Enter your salary to get started"); progress.value = 0
             clock.stringValue = L("Your pet shows the same estimate.")

@@ -31,6 +31,8 @@ final class PetView: NSView {
     /// Today's fortune once drawn. It stays under the avatar for the rest of the day.
     var fortune: String? { didSet { if fortune != oldValue { fortuneButton.isHidden = collapsed || fortune != nil; needsDisplay = true } } }
     var coins = 0 { didSet { if coins != oldValue { needsLayout = true; needsDisplay = true } } }
+    var energy = 0 { didSet { if energy != oldValue { needsLayout = true; needsDisplay = true } } }
+    private var coinText: String { "💰 \(coins)  ⚡ \(energy)" }
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
     /// A hungry pet shows a plate and mostly naps.
@@ -91,6 +93,9 @@ final class PetView: NSView {
         let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in self?.toast = nil; self?.needsDisplay = true }
         RunLoop.main.add(timer, forMode: .common); toastTimer = timer
     }
+
+    /// Plays a move right away, even in the middle of another.
+    func react(_ kind: Motion) { frames?.invalidate(); frames = nil; phase = 1; play(kind) }
 
     /// Short avatar animation. Redraws only while it plays, so the pet costs nothing at rest.
     func play(_ kind: Motion) {
@@ -272,7 +277,7 @@ final class PetView: NSView {
     /// A small pill on the bottom edge of the avatar.
     private var coinRect: NSRect {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
-        let width = max(38, ("💰 \(coins)" as NSString).size(withAttributes: [.font: font]).width + 14)
+        let width = max(38, (coinText as NSString).size(withAttributes: [.font: font]).width + 14)
         return NSRect(x: Self.avatarBox.midX - width / 2, y: 95, width: width, height: 16)
     }
     /// The row between the avatar and the counters.
@@ -291,11 +296,11 @@ final class PetView: NSView {
         let pill = coinRect
         coinButton.frame = NSRect(x: origin.x + pill.minX * scale, y: origin.y + pill.minY * scale,
                                   width: pill.width * scale, height: pill.height * scale)
-        coinButton.attributedTitle = NSAttributedString(string: "💰 \(coins)", attributes: [
+        coinButton.attributedTitle = NSAttributedString(string: coinText, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold),
             .foregroundColor: color(0x635949), .paragraphStyle: style])
-        coinButton.toolTip = L("Your coins. Click to play.")
-        coinButton.setAccessibilityLabel(String(format: L("%d coins. Click to play."), coins))
+        coinButton.toolTip = L("Your coins and energy. Click to play.")
+        coinButton.setAccessibilityLabel(String(format: L("%d coins, %d energy. Click to play."), coins, energy))
         fortuneButton.frame = NSRect(x: origin.x + fortuneRect.minX * scale, y: origin.y + fortuneRect.minY * scale,
                                      width: fortuneRect.width * scale, height: fortuneRect.height * scale)
         fortuneButton.attributedTitle = NSAttributedString(string: "🥠 " + L("Draw today's fortune"), attributes: [

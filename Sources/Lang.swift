@@ -8,6 +8,17 @@ enum Lang {
         set { if let code = newValue { UserDefaults.standard.set(code, forKey: "language") } else { UserDefaults.standard.removeObject(forKey: "language") } }
     }
 
+    /// "Christmas Day · 25 Dec 2026" in the chosen language.
+    static func holiday(_ text: String) -> String {
+        let parts = text.components(separatedBy: " · ")
+        guard parts.count == 2 else { return L(text) }
+        guard zh else { return text }
+        let read = DateFormatter(); read.locale = Locale(identifier: "en_US_POSIX"); read.dateFormat = "d MMM yyyy"
+        guard let date = read.date(from: parts[1]) else { return L(parts[0]) + " · " + parts[1] }
+        let write = DateFormatter(); write.locale = Locale(identifier: "zh_Hans"); write.dateFormat = "yyyy年M月d日"
+        return L(parts[0]) + " · " + write.string(from: date)
+    }
+
     static var zh: Bool {
         if let code = choice { return code == "zh" }
         return (Locale.preferredLanguages.first ?? "").hasPrefix("zh")
@@ -306,7 +317,35 @@ enum Lang {
         "You %@  ·  Rival ⚫  ·  ⚡ %d": "你 %@  ·  对手 ⚫  ·  ⚡ %d",
         "You made 2048! +%d 💰": "你合成了 2048！+%d 💰",
         "You reached %2$d. +%1$d 💰": "合成了 %2$d。+%1$d 💰",
-        "Arrow keys or W A S D. Every game pays 3 coins at 512, 8 at 1024 and 25 when you make 2048.": "用方向键或 W A S D。每一局合成 512 得 3 个金币，1024 得 8 个，合成 2048 得 25 个。"
+        "Arrow keys or W A S D. Every game pays 3 coins at 512, 8 at 1024 and 25 when you make 2048.": "用方向键或 W A S D。每一局合成 512 得 3 个金币，1024 得 8 个，合成 2048 得 25 个。",
+        "8 tries, a perfect game, pays 10 coins. Each extra try pays 1 less, down to 1.": "8 次是完美一局，得 10 个金币。每多翻一次少 1 个，最少 1 个。",
+        "Paused.": "已暂停。",
+        "Resume": "继续",
+        "New record!": "新纪录！",
+        "Restart": "重新开始",
+        "Bites %d   ·   Best %d   ·   ⚡ %d": "吃了 %d 口   ·   最高 %d   ·   ⚡ %d",
+        "Tries %d   ·   Best %@   ·   ⚡ %d": "已翻 %d 次   ·   最少 %@   ·   ⚡ %d",
+        "Mistakes %d   ·   Solved %d   ·   ⚡ %d": "错 %d 次   ·   已解 %d 题   ·   ⚡ %d",
+        "Every row, column and box holds each picture once. A clean solve pays 8 coins; each mistake costs 2. Keys 1 to 6 also place a picture.": "每一行、每一列、每个小方块里，每种图案各出现一次。零失误得 8 个金币，每错一次少 2 个。也可以按 1 到 6 键放图案。",
+        "Won %d   ·   Lost %d   ·   ⚡ %d": "赢 %d   ·   输 %d   ·   ⚡ %d",
+        "Next payout: reach %d for +%d 💰": "下一个奖励：合成 %d 得 +%d 💰",
+        "This game has paid everything it can.": "这一局的奖励已经全部拿完。",
+        "  (full pet: +20%)": "（吃饱 +20%）",
+        "🎉 Level %d!": "🎉 升到 %d 级！",
+        "Your coins and energy. Click to play.": "你的金币和体力。点一下去玩。",
+        "%d coins, %d energy. Click to play.": "%d 个金币，%d 点体力。点一下去玩。",
+        "Chinese New Year": "农历新年",
+        "Christmas Day": "圣诞节",
+        "Deepavali": "屠妖节",
+        "Good Friday": "耶稣受难日",
+        "Hari Raya Haji": "哈芝节",
+        "Hari Raya Puasa": "开斋节",
+        "Labour Day": "劳动节",
+        "National Day": "国庆日",
+        "New Year's Day": "元旦",
+        "Polling Day": "投票日",
+        "Vesak Day": "卫塞节",
+        "No upcoming holiday in bundled calendar (2025–2027)": "内置日历（2025–2027）里没有后续假期"
     ]
 }
 

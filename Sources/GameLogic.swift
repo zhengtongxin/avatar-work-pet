@@ -16,6 +16,8 @@ enum PetCare {
     static func perk(level: Int) -> Int { min(5, max(0, level - 1)) }
     /// A full pet earns a fifth more coins, rounded down.
     static func boost(_ coins: Int) -> Int { coins * 6 / 5 }
+    /// Half pay for a game played without energy. A real reward never drops to nothing.
+    static func halved(_ coins: Int) -> Int { coins > 0 ? max(1, coins / 2) : 0 }
     /// XP at which a level starts.
     static func xp(forLevel level: Int) -> Int { 25 * (level - 1) * (level - 1) }
 }
@@ -269,6 +271,8 @@ struct SnakeGame {
 
     /// Every 2 bites pay 1 coin, up to 12.
     static func reward(eaten: Int) -> Int { min(12, eaten / 2) }
+    /// Seconds between steps. The snake gets a little faster with every bite.
+    static func interval(eaten: Int) -> Double { max(0.09, 0.15 - 0.004 * Double(eaten)) }
 
     static func make(_ roll: (Int) -> Int) -> SnakeGame {
         let row = rows / 2 * columns
@@ -318,6 +322,8 @@ struct Gomoku {
     var winner = 0
     var last: Int?
     var moves = 0
+    /// The five (or more) winning squares.
+    var line: [Int] = []
 
     /// Stones of `who` touching `index` along one line, both ways, and how many ends of that run are empty.
     private func run(_ index: Int, _ dx: Int, _ dy: Int, _ who: Int) -> (count: Int, open: Int) {
@@ -334,7 +340,15 @@ struct Gomoku {
     @discardableResult mutating func place(_ index: Int, _ who: Int) -> Bool {
         guard winner == 0, cells.indices.contains(index), cells[index] == 0 else { return false }
         cells[index] = who; last = index; moves += 1
-        if Self.lines.contains(where: { run(index, $0.0, $0.1, who).count >= 4 }) { winner = who }
+        if let way = Self.lines.first(where: { run(index, $0.0, $0.1, who).count >= 4 }) {
+            winner = who; line = [index]
+            for sign in [1, -1] {
+                var x = index % Self.size + way.0 * sign, y = index / Self.size + way.1 * sign
+                while x >= 0, x < Self.size, y >= 0, y < Self.size, cells[y * Self.size + x] == who {
+                    line.append(y * Self.size + x); x += way.0 * sign; y += way.1 * sign
+                }
+            }
+        }
         else if moves == cells.count { winner = 3 }
         return true
     }
@@ -497,6 +511,13 @@ final class GameStore {
     var bestTile: Int {
         get { d.integer(forKey: "game.bestTile") }
         set { d.set(newValue, forKey: "game.bestTile") }
+    }
+    /// Personal records, such as the longest snake.
+    func record(_ name: String) -> Int { d.integer(forKey: "game.record.\(name)") }
+    func setRecord(_ name: String, _ value: Int) { d.set(value, forKey: "game.record.\(name)") }
+    /// The next 2048 tile that pays in this game, and what it pays before any bonus.
+    func nextTilePay(top: Int) -> (tile: Int, coins: Int)? {
+        Self.tilePay.first { $0.0 > max(top, boardPaid) }.map { (tile: $0.0, coins: $0.1) }
     }
     /// Highest tile already paid for in the 2048 game on the board.
     var boardPaid: Int {
