@@ -228,7 +228,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     func reset() { mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 420, height: 492)
+        let frame = NSRect(x: 0, y: 0, width: 420, height: 524)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
         let pages = [petPage(), minePage(), fishingPage(), fortunePage(), puzzlePage(), weekPage()]
@@ -349,7 +349,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         round.step(1.0 / 30)
         mine.round = round
         if round.collected > before {
-            mineNote.stringValue = round.lastValue > 0 ? String(format: L("+%d coins"), round.lastValue) : L("Just a rock.")
+            mineNote.stringValue = round.lastValue > 0 ? String(format: L("+%d 🪙"), round.lastValue) : L("Just a rock.")
             // Coins are paid as each find comes up, so closing the games mid-dig loses nothing.
             if round.earned > earned { store.coins += round.earned - earned }
         }

@@ -237,7 +237,7 @@ enum Lang {
         "The claw swings by itself. Drop it at the right moment.": "钩子会自己摆动，看准时机放下去。",
         "A dig lasts 30 seconds and uses 1 energy. Big gold is worth more but comes up slowly. Rocks are worth nothing.": "每次挖矿 30 秒，花 1 点体力。大金块更值钱，但拉上来很慢。石头不值钱。",
         "Click the mine or press Space to drop the claw.": "点一下矿区或按空格键放钩。",
-        "+%d coins": "金币 +%d",
+        "+%d 🪙": "+%d 🪙",
         "Just a rock.": "只是块石头。",
         "Time is up. You dug up %d coins.": "时间到！这次挖到 %d 金币。",
         "⏱ %d s   ·   🪙 +%d   ·   ⚡ %d": "⏱ %d 秒   ·   🪙 +%d   ·   ⚡ %d",

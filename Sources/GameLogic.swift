@@ -130,7 +130,7 @@ struct MinerRound {
     /// `roll(n)` returns 0..<n. Mostly small gold and rocks; big gold and diamonds are rare.
     static func make(_ roll: (Int) -> Int) -> MinerRound {
         let kinds: [(kind: Kind, radius: Double, value: Int, speed: Double, weight: Int)] = [
-            (.rock, 17, 0, 75, 30), (.gold, 10, 1, 180, 30), (.gold, 15, 3, 115, 22), (.gold, 23, 7, 60, 10), (.diamond, 10, 10, 200, 8)]
+            (.rock, 17, 0, 75, 33), (.gold, 10, 1, 180, 32), (.gold, 15, 2, 115, 22), (.gold, 23, 5, 60, 9), (.diamond, 10, 6, 200, 4)]
         var items: [Item] = []
         var tries = 0
         while items.count < 9, tries < 200 {
