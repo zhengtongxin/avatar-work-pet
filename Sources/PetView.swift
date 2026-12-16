@@ -76,7 +76,7 @@ final class PetView: NSView {
 
     /// Short avatar animation. Redraws only while it plays, so the pet costs nothing at rest.
     func play(_ kind: Motion) {
-        guard frames == nil, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard frames == nil, window?.isVisible == true else { return }
         motion = kind; phase = 0
         let length = kind.seconds
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
