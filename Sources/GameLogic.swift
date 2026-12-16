@@ -319,14 +319,14 @@ final class GameStore {
     var fortune: Int? { daily["fortune"] }
 
     /// Seconds between energy from logging, whichever activity is logged.
-    static let cooldown = 45 * 60
+    static let cooldown = 30 * 60
 
     /// Seconds until logging can earn again; 0 when it can. One clock for all three activities.
     func wait(for index: Int, now: Date = Date()) -> Int {
         max(0, (daily["last"] ?? 0) + Self.cooldown - Int(now.timeIntervalSince1970))
     }
 
-    /// A logged toilet break, walk or water earns 1 energy, but only once every 45 minutes
+    /// A logged toilet break, walk or water earns 1 energy, but only once every 30 minutes
     /// in total and 15 times a day, so extra clicks earn nothing. Coins come from playing.
     @discardableResult func recordActivity(_ index: Int, now: Date = Date()) -> Bool {
         var values = daily
