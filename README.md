@@ -21,15 +21,18 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 - **Count:** click 🚽, 🚶 or 💧 to add one. Click **−** to take one off. Counts reset each day.
 - **Reminders:** while you are at work, the pet reminds you to drink water or take a walk every hour. Change this under **Water & Walk Reminders** in the menu.
 - **Hide earnings:** click the eye beside the amount.
+- **End of work:** the pet celebrates and shows what you earned that day.
 - **Menu:** right-click the pet or click the paw to change the avatar, start at login or quit.
+- **Language · 语言:** English or 中文, under **Language · 语言** in the menu. It follows your Mac until you choose.
 
 ## Play
 
-Right-click the pet and choose **Play…**.
+Click the **🪙 coin count** on the avatar. The games open right under the card.
 
-![The Play window](docs/play.jpg)
+![Play, attached to the card](docs/play.jpg)
 
-- **Pet:** logging water, walks and toilet breaks earns coins. Spend them on snacks to level up your pet, or on a bow, hat or crown.
+- **Coins:** logging water, a walk or a toilet break earns 1 coin, at most once every 20 minutes for each and 15 a day. Extra clicks earn nothing.
+- **Pet:** spend coins on snacks to level up your pet, or on a bow, hat or crown.
 - **Fishing:** cast, wait for the bite, then reel in. Collect all nine catches.
 - **Fortune:** draw one fortune a day.
 - **2048:** the classic number puzzle. New best tiles pay coins.
