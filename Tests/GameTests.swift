@@ -116,7 +116,7 @@ import Foundation
         let wrong = (puzzle.solution[empty] + 1) % 6
         precondition(!puzzle.place(wrong, at: empty)); precondition(puzzle.mistakes == 1); precondition(puzzle.cells[empty] == nil)
         for index in 0..<36 where puzzle.cells[index] == nil { precondition(puzzle.place(puzzle.solution[index], at: index)) }
-        precondition(puzzle.solved); precondition(Sudoku6.reward(mistakes: 1) == 6); precondition(Sudoku6.reward(mistakes: 0) == 8 && Sudoku6.reward(mistakes: 9) == 1)
+        precondition(puzzle.solved); precondition(Sudoku6.reward(mistakes: 1) == 8); precondition(Sudoku6.reward(mistakes: 0) == 10 && Sudoku6.reward(mistakes: 9) == 1)
 
         // Memory: pairs match, misses close, fewer tries pay more.
         var memory = MemoryGame.make(roll)
@@ -155,6 +155,19 @@ import Foundation
         precondition(PetCare.halved(1) == 1 && PetCare.halved(9) == 4 && PetCare.halved(0) == 0)
         precondition(SnakeGame.interval(eaten: 0) == 0.15 && SnakeGame.interval(eaten: 50) == 0.09)
         precondition(five.line.sorted() == [0, 1, 2, 3, 4] && diagonal.line.count == 5)
+        // The rival stops an open three from becoming an open four.
+        var three = Gomoku()
+        for x in 5..<8 { three.place(13 * 6 + x, 1) }
+        three.moves = 3
+        precondition([13 * 6 + 4, 13 * 6 + 8].contains(three.bestMove(roll) ?? -1))
+        // Grab: treats score, bombs cost, the clock ends the game.
+        var grab = GrabGame()
+        grab.slots[0] = 1; grab.ttl[0] = 1; grab.slots[1] = GrabGame.bomb; grab.ttl[1] = 1
+        precondition(grab.hit(0) == 1 && grab.hit(0) == 0 && grab.score == 1 && grab.hit(1) == -2 && grab.score == 0)
+        for _ in 0..<200 { grab.step(0.1, roll); for hole in 0..<9 where grab.slots[hole] != nil && grab.slots[hole] != GrabGame.bomb { grab.hit(hole) } }
+        precondition(grab.left < 6 && grab.score > 5)
+        for _ in 0..<100 { grab.step(0.1, roll) }
+        precondition(grab.over && grab.hit(0) == 0 && GrabGame.reward(score: 7) == 2 && GrabGame.reward(score: 99) == 10)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)
@@ -162,6 +175,19 @@ import Foundation
             precondition(one.x >= 30 && one.x <= 330 && one.y >= 115 && one.y <= 276)
             for other in made.items[(a + 1)...] { precondition(hypot(one.x - other.x, one.y - other.y) >= one.radius + other.radius) }
         }
+        // Daily tasks: collect each once when done, then the bonus for all four.
+        day = "2027-03-01"
+        let purse = store.coins, power = store.energy
+        precondition(!store.giftWaiting(logs: [0, 1, 2]) && store.claimTask(0, logs: [0, 1, 2]) == 0)
+        precondition(store.giftWaiting(logs: [0, 2, 3]) && store.claimTask(0, logs: [0, 2, 3]) == 3 && store.claimTask(0, logs: [0, 2, 3]) == 0)
+        precondition(store.claimTask(1, logs: [0, 2, 3]) == 3 && store.claimAllTasks() == 0)
+        store.notePlay(); store.notePlay(); precondition(store.claimTask(2, logs: []) == 0)
+        store.notePlay(); precondition(store.claimTask(2, logs: []) == 4)
+        store.coins += 15; precondition(store.feed(0) && store.claimTask(3, logs: []) == 3)
+        defaults.removeObject(forKey: "game.fedUntil")
+        precondition(store.allTasksReady && store.claimAllTasks() == 6 && store.claimAllTasks() == 0 && store.energy == power + 1)
+        precondition(store.coins == purse + 3 + 3 + 4 + 3 + 6 && !store.giftWaiting(logs: [9, 9, 9]))
+        store.xp -= 10
         print("Game rules, miner, sudoku, memory, snake, 2048 and daily limits passed.")
     }
 }

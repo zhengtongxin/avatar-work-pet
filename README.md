@@ -28,7 +28,7 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 
 ## Play
 
-Click the **💰 coins and ⚡ energy** on the avatar. The games open right under the card.
+Click the **💰 coins and ⚡ energy** on the avatar. Play opens right under the card, with four sections: **Pet**, **Games**, **Tasks** and **Week**.
 
 ![Play, attached to the card](docs/play.jpg)
 
@@ -38,6 +38,8 @@ Click the **💰 coins and ⚡ energy** on the avatar. The games open right unde
 - **Pet:** snacks keep your pet full (6, 12 or 24 hours) and level it up. A full pet makes every game pay 20% more; a hungry one shows 🍽️ and naps. Each level up to 6 gives 1 more energy every morning and better luck at the pond. Save up for a bow, hat or crown.
 - **Snake, Match and Mewdoku:** three more ways to earn coins, 1 energy a game. Every game follows your avatar: a cat plays Mewdoku with fish and yarn, a shiba plays Dogdoku with bones and balls. Snake waits for your first key and pauses when you close Play.
 - **Gomoku:** five in a row against a rival. A win pays 8 coins.
+- **Snack Grab:** tap the treats that pop up for 25 seconds and leave the bombs.
+- **Tasks:** four small tasks a day (water, walks, games, feeding). Collect coins for each, and 6 coins plus 1 energy for all four. A 🎁 on the card means something is ready to collect.
 - **2048:** the classic number puzzle. Every game pays at 512, 1024 and 2048.
 - **Week:** your last 7 days of toilet breaks, walks and water, your water streak and your records in every game.
 

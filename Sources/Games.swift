@@ -197,6 +197,65 @@ private final class GomokuView: NSView {
     }
 }
 
+/// A big square button on the Games page.
+private final class Tile: NSView {
+    var icon = "" { didSet { needsDisplay = true } }
+    var name = "" { didSet { needsDisplay = true } }
+    var note = "" { didSet { needsDisplay = true } }
+    var onClick: (() -> Void)?
+    private var pressed = false { didSet { needsDisplay = true } }
+    override var isFlipped: Bool { true }
+    override func mouseDown(with event: NSEvent) { pressed = true }
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        pressed = false
+        if inside { onClick?() }
+    }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? { name + ". " + note }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityPerformPress() -> Bool { onClick?(); return true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 14, yRadius: 14)
+        NSColor.white.withAlphaComponent(pressed ? 0.55 : 0.92).setFill(); card.fill()
+        NSColor(white: 0, alpha: 0.08).setStroke(); card.lineWidth = 1; card.stroke()
+        stamp(icon, 30, in: NSRect(x: 0, y: 8, width: bounds.width, height: 40))
+        let centred = NSMutableParagraphStyle(); centred.alignment = .center; centred.lineBreakMode = .byTruncatingTail
+        NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold), .foregroundColor: NSColor.labelColor, .paragraphStyle: centred])
+            .draw(in: NSRect(x: 4, y: 52, width: bounds.width - 8, height: 17))
+        NSAttributedString(string: note, attributes: [.font: NSFont.systemFont(ofSize: 10.5), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centred])
+            .draw(in: NSRect(x: 4, y: 70, width: bounds.width - 8, height: 15))
+    }
+}
+
+private final class GrabView: NSView {
+    var game: GrabGame? { didSet { needsDisplay = true } }
+    var symbols: [String] = []
+    var onHit: ((Int) -> Void)?
+    override var isFlipped: Bool { true }
+    private func hole(_ index: Int) -> NSRect {
+        let side = bounds.width / 3
+        return NSRect(x: CGFloat(index % 3) * side, y: CGFloat(index / 3) * side, width: side, height: side)
+    }
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let index = (0..<9).first(where: { hole($0).contains(point) }) { onHit?(index) }
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).addClip()
+        NSColor(srgbRed: 0.80, green: 0.90, blue: 0.74, alpha: 1).setFill(); bounds.fill()
+        for index in 0..<9 {
+            let cell = hole(index)
+            NSColor(srgbRed: 0.42, green: 0.32, blue: 0.22, alpha: 1).setFill()
+            NSBezierPath(ovalIn: NSRect(x: cell.minX + 14, y: cell.maxY - 36, width: cell.width - 28, height: 22)).fill()
+            guard let found = game?.slots[index] else { continue }
+            let glyph = found == GrabGame.bomb ? "💣" : symbols.indices.contains(found) ? symbols[found] : "🍪"
+            stamp(glyph, cell.width * 0.44, in: NSRect(x: cell.minX, y: cell.minY + 6, width: cell.width, height: cell.height - 26))
+        }
+    }
+}
+
 private final class SnakeView: NSView {
     var game: SnakeGame? { didSet { needsDisplay = true } }
     var face: NSImage?
@@ -475,7 +534,17 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var content: NSView?
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
-    private static let names = ["Pet", "Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "2048", "Week"]
+    /// The four sections at the top, then the games reached from the Games page.
+    private static let sections = ["Pet", "Games", "Tasks", "Week"]
+    private static let games = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "2048"]
+    private static let names = sections + games
+    private var back: NSButton?
+    private var tiles: [Tile] = []
+    private let hubHud = text("", 13, .medium)
+    private var taskLabels: [NSTextField] = [], taskButtons: [NSButton] = []
+    private let taskNote = text(" ", 12)
+    private let grabView = GrabView(), grabHud = text("", 13, .medium), grabNote = text("", 13)
+    private var grabButton: NSButton?, grabTimer: Timer?, grabTired = false, grabPaused = false
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
@@ -520,7 +589,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     /// Opens the games in a popover attached to the pet, or closes it when it is already open.
     func show(from view: NSView, rect: NSRect) {
-        if let open = popover, open.isShown { pauseSnake(); open.close(); return }
+        if let open = popover, open.isShown { pauseSnake(); pauseGrab(); open.close(); return }
         if content == nil { build() }
         refresh()
         guard let content = content else { return }
@@ -535,41 +604,52 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     /// Forgets the built views so they are made again in the current language.
-    func reset() { snakeTimer?.invalidate(); snakeTimer = nil; snakeWaiting = false; snakePaused = false; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
+    func reset() { grabTimer?.invalidate(); grabTimer = nil; grabPaused = false; snakeTimer?.invalidate(); snakeTimer = nil; snakeWaiting = false; snakePaused = false; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 500, height: 524)
+        let frame = NSRect(x: 0, y: 0, width: 480, height: 524)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [petPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), puzzlePage(), weekPage()]
+        let pages = [petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), puzzlePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
         }
         tabs.tabViewType = .noTabsNoBorder
-        let control = NSSegmentedControl(labels: Self.names.map { L($0) }, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
-        control.controlSize = .small; control.font = .systemFont(ofSize: 11)
+        let control = NSSegmentedControl(labels: Self.sections.map { L($0) }, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
         let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
-        control.selectedSegment = start; tabs.selectTabViewItem(at: start)
+        tabs.selectTabViewItem(at: start)
         picker = control; tabs.delegate = self
+        let leave = ActionButton("‹ " + L("Games")) { [weak self] in self?.open("Games") }
+        leave.controlSize = .small; leave.font = .systemFont(ofSize: 11); back = leave
         let root = NSView(frame: frame)
-        for view in [control, tabs] as [NSView] { root.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false }
+        for view in [control, tabs, leave] as [NSView] { root.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false }
+        syncSections()
         NSLayoutConstraint.activate([
+            leave.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16), leave.centerYAnchor.constraint(equalTo: control.centerYAnchor),
             control.topAnchor.constraint(equalTo: root.topAnchor, constant: 14), control.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             tabs.topAnchor.constraint(equalTo: control.bottomAnchor, constant: 10), tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor), tabs.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
         content = root
     }
 
-    @objc private func pick(_ sender: NSSegmentedControl) { tabs.selectTabViewItem(at: sender.selectedSegment) }
+    @objc private func pick(_ sender: NSSegmentedControl) { open(Self.sections[sender.selectedSegment]) }
+    private func open(_ name: String) { tabs.selectTabViewItem(withIdentifier: name) }
+    /// Lights the right section and shows the way back while a game is open.
+    private func syncSections() {
+        let current = tabs.selectedTabViewItem?.identifier as? String ?? "Pet"
+        picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? 1
+        back?.isHidden = !Self.games.contains(current)
+    }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         store.tab = tabViewItem?.identifier as? String
-        refresh(); focusGrid()
+        syncSections(); refresh(); focusGrid()
     }
 
     private func focusGrid() {
         if tabs.selectedTabViewItem?.identifier as? String != "Snake" { pauseSnake() }
+        if tabs.selectedTabViewItem?.identifier as? String != "Grab" { pauseGrab() }
         switch tabs.selectedTabViewItem?.identifier as? String {
         case "2048": grid.window?.makeFirstResponder(grid)
         case "Snake": snakeView.window?.makeFirstResponder(snakeView)
@@ -580,7 +660,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek()
+        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshTasks(); refreshGrab()
     }
 
     // MARK: Pet
@@ -659,6 +739,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         // No energy: the dig still runs, for half the coins.
         let tired = store.energy == 0
         if !tired { store.energy -= 1 }
+        store.notePlay()
         mine.miner = avatarImage?()
         var round = MinerRound.make(roll); round.half = tired
         mine.round = round
@@ -704,6 +785,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func startTired() -> Bool {
         let tired = store.energy == 0
         if !tired { store.energy -= 1 }
+        store.notePlay()
         return tired
     }
 
@@ -843,6 +925,145 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         memoryButton?.title = startTitle(playing ? L("Restart") : L("New game"))
     }
 
+    // MARK: Games page
+
+    private func hubPage() -> NSView {
+        tiles = Self.games.map { name in
+            let tile = Tile()
+            tile.widthAnchor.constraint(equalToConstant: 100).isActive = true
+            tile.heightAnchor.constraint(equalToConstant: 92).isActive = true
+            tile.onClick = { [weak self] in self?.open(name) }
+            return tile
+        }
+        let help = text(L("Every game uses 1 energy, except 2048. Without energy you can still play, for half the coins."), 11, wrap: 400)
+        help.textColor = .secondaryLabelColor
+        return page(column([hubHud, row(Array(tiles[0..<4]), gap: 8), row(Array(tiles[4..<8]), gap: 8), help], gap: 12))
+    }
+
+    private func refreshHub() {
+        guard tiles.count == Self.games.count else { return }
+        hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %d coins"), store.energy, store.coins) + (store.isFull() ? "   ·   " + L("😋 +20%") : "")
+        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🔢"]
+        let notes = [L("gold and diamonds"), L("sell your catch"), L("up to 12 💰"), L("up to 10 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("up to 10 💰"), L("free to play")]
+        for (index, tile) in tiles.enumerated() {
+            let name = Self.games[index]
+            tile.icon = icons[index]; tile.note = notes[index]
+            tile.name = name == "Sudoku" ? L(PetTheme.sudoku(avatarName?() ?? "")) : L(name == "Grab" ? "Snack Grab" : name)
+        }
+    }
+
+    // MARK: Tasks
+
+    private var todayLogs: [Int] { history?(1).last?.counts ?? [] }
+
+    private func tasksPage() -> NSView {
+        var rows: [NSView] = [text(L("TODAY'S TASKS"), 11, .semibold)]
+        taskLabels = []; taskButtons = []
+        for index in 0...GameStore.tasks.count {
+            let label = text("", 13); label.alignment = .left
+            label.widthAnchor.constraint(equalToConstant: 250).isActive = true
+            let button = ActionButton("") { [weak self] in self?.claim(index) }
+            button.widthAnchor.constraint(equalToConstant: 120).isActive = true
+            taskLabels.append(label); taskButtons.append(button)
+            rows.append(row([label, button], gap: 10))
+        }
+        let help = text(L("Tasks start again every day. Finish all four for 6 more coins and 1 energy."), 11, wrap: 380)
+        help.textColor = .secondaryLabelColor
+        return page(column(rows + [taskNote, help], gap: 12))
+    }
+
+    private func claim(_ index: Int) {
+        let paid = index < GameStore.tasks.count ? store.claimTask(index, logs: todayLogs) : store.claimAllTasks()
+        guard paid > 0 else { return }
+        taskNote.stringValue = index < GameStore.tasks.count ? String(format: L("Collected! +%d 💰"), paid) : String(format: L("All done! +%d 💰 and ⚡ 1"), paid)
+        if index == GameStore.tasks.count { onCheer?(nil) }
+        refresh()
+    }
+
+    private func refreshTasks() {
+        guard taskLabels.count == GameStore.tasks.count + 1 else { return }
+        let logs = todayLogs
+        for (index, task) in GameStore.tasks.enumerated() {
+            let done = min(task.goal, store.taskProgress(index, logs: logs))
+            taskLabels[index].stringValue = "\(task.icon)  " + String(format: L(task.title), task.goal) + (task.goal > 1 ? "   \(done)/\(task.goal)" : "")
+            let claimed = store.taskClaimed(index), ready = store.taskReady(index, logs: logs)
+            taskButtons[index].title = claimed ? L("✓ Collected") : String(format: L("Collect %d 💰"), task.coins)
+            taskButtons[index].isEnabled = ready
+        }
+        let last = GameStore.tasks.count
+        taskLabels[last].stringValue = "🎁  " + L("Finish all four")
+        taskButtons[last].title = store.allTasksClaimed ? L("✓ Collected") : String(format: L("Collect %d 💰 + ⚡"), GameStore.allTasksCoins)
+        taskButtons[last].isEnabled = store.allTasksReady
+        if let index = Self.sections.firstIndex(of: "Tasks") { picker?.setLabel(L("Tasks") + (store.giftWaiting(logs: logs) ? " 🎁" : ""), forSegment: index) }
+    }
+
+    // MARK: Snack Grab
+
+    private func grabPage() -> NSView {
+        grabView.widthAnchor.constraint(equalToConstant: 294).isActive = true
+        grabView.heightAnchor.constraint(equalToConstant: 294).isActive = true
+        grabView.onHit = { [weak self] hole in
+            guard let self = self, self.grabTimer != nil, var game = self.grabView.game else { return }
+            if game.hit(hole) == -2 { self.grabNote.stringValue = L("Boom! A bomb takes 2 treats away.") }
+            self.grabView.game = game; self.refreshGrab()
+        }
+        let button = ActionButton("") { [weak self] in self?.startGrab() }
+        button.controlSize = .large; grabButton = button
+        if grabView.game == nil { grabNote.stringValue = L("Tap the treats as they pop up. Leave the bombs alone.") }
+        let help = text(L("25 seconds. Every 3 treats pay 1 coin, up to 10. A bomb takes 2 treats away."), 11, wrap: 360)
+        help.textColor = .secondaryLabelColor
+        return page(column([grabHud, grabView, button, grabNote, help], gap: 8))
+    }
+
+    private func runGrab() {
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.grabTick() }
+        RunLoop.main.add(timer, forMode: .common); grabTimer = timer
+    }
+
+    private func pauseGrab() {
+        guard grabTimer != nil else { return }
+        grabTimer?.invalidate(); grabTimer = nil; grabPaused = true
+        grabNote.stringValue = L("Paused.")
+        refreshGrab()
+    }
+
+    private func startGrab() {
+        guard grabTimer == nil else { return }
+        if grabPaused, grabView.game?.over == false {
+            grabPaused = false; grabNote.stringValue = L("Go!"); runGrab(); refreshGrab()
+            return
+        }
+        grabPaused = false
+        grabTired = startTired()
+        grabView.game = GrabGame()
+        grabNote.stringValue = grabTired ? L("No energy, so this game pays half.") : L("Go!")
+        runGrab(); refreshGrab()
+    }
+
+    private func grabTick() {
+        guard var game = grabView.game else { return }
+        game.step(1.0 / 30, roll)
+        grabView.game = game
+        if game.over {
+            grabTimer?.invalidate(); grabTimer = nil
+            let paid = pay(GrabGame.reward(score: game.score), tired: grabTired)
+            grabNote.stringValue = String(format: L("Time is up. %d treats, +%d 💰"), game.score, paid)
+            if game.score > store.record("grab") {
+                store.setRecord("grab", game.score)
+                grabNote.stringValue += "  " + L("New record!")
+                onCheer?(nil)
+            }
+        }
+        refreshGrab()
+    }
+
+    private func refreshGrab() {
+        grabView.symbols = symbols
+        grabHud.stringValue = String(format: L("Treats %d   ·   Best %d   ·   %d s   ·   ⚡ %d"), grabView.game?.score ?? 0, store.record("grab"), Int((grabView.game?.left ?? 25).rounded(.up)), store.energy)
+        grabButton?.title = grabTimer != nil ? L("Playing…") : grabPaused && grabView.game?.over == false ? L("Resume") : startTitle(L("Start"))
+        grabButton?.isEnabled = grabTimer == nil
+    }
+
     // MARK: Gomoku
 
     private func gomokuPage() -> NSView {
@@ -916,7 +1137,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let button = ActionButton("") { [weak self] in self?.startSudoku() }
         sudokuButton = button
         if sudokuView.puzzle == nil { sudokuNote.stringValue = L("Fill the grid so no picture repeats.") }
-        let help = text(L("Every row, column and box holds each picture once. A clean solve pays 8 coins; each mistake costs 2. Keys 1 to 6 also place a picture."), 11, wrap: 360)
+        let help = text(L("Every row, column and box holds each picture once. A clean solve pays 10 coins; each mistake costs 2. Keys 1 to 6 also place a picture."), 11, wrap: 360)
         help.textColor = .secondaryLabelColor
         return page(column([sudokuTitle, sudokuHud, sudokuView, row(palette, gap: 6), button, sudokuNote, help], gap: 6))
     }
@@ -956,7 +1177,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             button.isEnabled = active
         }
         sudokuTitle.stringValue = L(PetTheme.sudoku(avatarName?() ?? ""))
-        if let index = Self.names.firstIndex(of: "Sudoku") { picker?.setLabel(sudokuTitle.stringValue, forSegment: index) }
         sudokuHud.stringValue = String(format: L("Mistakes %d   ·   Solved %d   ·   ⚡ %d"), sudokuView.puzzle?.mistakes ?? 0, store.record("sudoku"), store.energy)
         sudokuButton?.title = startTitle(active ? L("Restart") : L("New puzzle"))
     }
@@ -1006,6 +1226,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .idle:
             tiredCast = store.energy == 0
             if !tiredCast { store.energy -= 1 }
+            store.notePlay()
             cast = .waiting
             showPond(.waiting); fishNote.stringValue = L("Waiting for a bite…")
             after(Double.random(in: 1.5...4)) { [weak self] in self?.bite() }
@@ -1120,5 +1341,5 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 }
 
 extension GameWindow: NSPopoverDelegate {
-    func popoverDidClose(_ notification: Notification) { pauseSnake() }
+    func popoverDidClose(_ notification: Notification) { pauseSnake(); pauseGrab() }
 }

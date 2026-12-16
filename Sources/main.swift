@@ -75,7 +75,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         gameStore.onChange = { [weak self] in
             guard let self = self else { return }
-            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.energy = self.gameStore.energy; self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
+            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.energy = self.gameStore.energy; self.pet.gift = self.gameStore.giftWaiting(logs: self.activity.counts()); self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
         }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
@@ -257,7 +257,7 @@ final class App: NSObject, NSApplicationDelegate {
         let full = gameStore.isFull()
         if wasFull == true, !full { pet.flash(L("🍽️ Your pet is hungry"), seconds: 8) }
         wasFull = full
-        pet.hungry = !full; pet.energy = gameStore.energy
+        pet.hungry = !full; pet.energy = gameStore.energy; pet.gift = gameStore.giftWaiting(logs: activity.counts())
         pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
         pet.status = s.status; pet.progress = s.progress
         pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)

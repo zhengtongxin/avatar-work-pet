@@ -7,7 +7,7 @@ enum PetCare {
     struct Accessory { let name: String; let icon: String; let cost: Int }
     static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10, hours: 6),
                          Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25, hours: 12),
-                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60, hours: 24)]
+                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60, hours: 30)]
     static let accessories = [Accessory(name: "Bow", icon: "🎀", cost: 150),
                               Accessory(name: "Hat", icon: "🎩", cost: 300),
                               Accessory(name: "Crown", icon: "👑", cost: 600)]
@@ -174,7 +174,7 @@ struct Sudoku6 {
     var mistakes = 0
 
     var solved: Bool { !cells.contains(where: { $0 == nil }) }
-    static func reward(mistakes: Int) -> Int { max(1, 8 - 2 * mistakes) }
+    static func reward(mistakes: Int) -> Int { max(1, 10 - 2 * mistakes) }
 
     static func fits(_ cells: [Int?], _ index: Int, _ value: Int) -> Bool {
         let r = index / 6, c = index % 6
@@ -376,21 +376,81 @@ struct Gomoku {
     func bestMove(_ roll: (Int) -> Int) -> Int? {
         guard winner == 0 else { return nil }
         if moves == 0 { return cells.count / 2 }
-        var best: [Int] = [], top = -1
-        for index in cells.indices where cells[index] == 0 {
-            let x = index % Self.size, y = index / Self.size
-            var near = false
-            for yy in max(0, y - 2)...min(Self.size - 1, y + 2) where !near {
-                for xx in max(0, x - 2)...min(Self.size - 1, x + 2) where cells[yy * Self.size + xx] != 0 { near = true; break }
-            }
-            guard near else { continue }
-            let attack = value(index, 2), defend = value(index, 1)
-            let score = attack >= 100_000 ? 10_000_000 : attack * 11 / 10 + defend
-            if score > top { top = score; best = [index] } else if score == top { best.append(index) }
+        let open = candidates()
+        guard !open.isEmpty else { return cells.firstIndex(of: 0) }
+        // Win at once, or stop the player winning at once.
+        if let win = open.first(where: { value($0, 2) >= 100_000 }) { return win }
+        if let block = open.first(where: { value($0, 1) >= 100_000 }) { return block }
+        // Otherwise weigh the best few moves against the player's strongest answer to each.
+        let scored = open.map { (index: $0, score: value($0, 2) * 11 / 10 + value($0, 1)) }.sorted { $0.score > $1.score }
+        var best: [Int] = [], top = Int.min
+        for move in scored.prefix(6) {
+            var after = self
+            after.cells[move.index] = 2
+            let answer = after.candidates().map { after.value($0, 1) }.max() ?? 0
+            let score = move.score - answer / 2
+            if score > top { top = score; best = [move.index] } else if score == top { best.append(move.index) }
         }
-        return best.isEmpty ? cells.firstIndex(of: 0) : best[roll(best.count)]
+        return best[roll(best.count)]
+    }
+
+    /// Empty squares within two steps of a stone.
+    func candidates() -> [Int] {
+        cells.indices.filter { index in
+            guard cells[index] == 0 else { return false }
+            let x = index % Self.size, y = index / Self.size
+            for yy in max(0, y - 2)...min(Self.size - 1, y + 2) {
+                for xx in max(0, x - 2)...min(Self.size - 1, x + 2) where cells[yy * Self.size + xx] != 0 { return true }
+            }
+            return false
+        }
     }
 }
+
+/// Treats pop out of nine holes for 25 seconds. Tap the treats, leave the bombs.
+struct GrabGame {
+    static let bomb = 9
+    /// What sits in each hole: nil, a treat (0...3) or a bomb.
+    var slots = [Int?](repeating: nil, count: 9)
+    var ttl = [Double](repeating: 0, count: 9)
+    var score = 0
+    var left = 25.0
+    var spawnIn = 0.4
+    var over: Bool { left <= 0 }
+    /// Every 3 treats pay 1 coin, up to 10.
+    static func reward(score: Int) -> Int { min(10, score / 3) }
+
+    mutating func step(_ dt: Double, _ roll: (Int) -> Int) {
+        guard !over else { return }
+        left -= dt
+        for hole in slots.indices where slots[hole] != nil {
+            ttl[hole] -= dt
+            if ttl[hole] <= 0 { slots[hole] = nil }
+        }
+        if left <= 0 { slots = slots.map { _ in nil }; return }
+        spawnIn -= dt
+        guard spawnIn <= 0 else { return }
+        // Things come faster and leave sooner as the clock runs down.
+        let elapsed = 25 - left
+        spawnIn = max(0.35, 0.7 - 0.012 * elapsed)
+        let empty = slots.indices.filter { slots[$0] == nil }
+        guard !empty.isEmpty else { return }
+        let hole = empty[roll(empty.count)]
+        slots[hole] = roll(5) == 0 ? Self.bomb : roll(4)
+        ttl[hole] = max(0.6, 1.05 - 0.015 * elapsed)
+    }
+
+    /// +1 for a treat, -2 for a bomb, 0 for an empty hole.
+    @discardableResult mutating func hit(_ hole: Int) -> Int {
+        guard !over, slots.indices.contains(hole), let found = slots[hole] else { return 0 }
+        slots[hole] = nil
+        if found == Self.bomb { score = max(0, score - 2); return -2 }
+        score += 1
+        return 1
+    }
+}
+
+struct DailyTask { let icon: String; let title: String; let goal: Int; let coins: Int }
 
 enum WeekStats {
     /// Days in a row with at least one entry, ending today. A day that has not started yet does not break it.
@@ -512,6 +572,45 @@ final class GameStore {
         get { d.integer(forKey: "game.bestTile") }
         set { d.set(newValue, forKey: "game.bestTile") }
     }
+    // MARK: Daily tasks
+
+    static let tasks = [DailyTask(icon: "💧", title: "Log water %d times", goal: 3, coins: 3),
+                        DailyTask(icon: "🚶", title: "Log %d walks", goal: 2, coins: 3),
+                        DailyTask(icon: "🎮", title: "Play %d games", goal: 3, coins: 4),
+                        DailyTask(icon: "🍪", title: "Feed your pet", goal: 1, coins: 3)]
+    static let allTasksCoins = 6
+    /// Counts a game that was started, for the daily task.
+    func notePlay() { var values = daily; values["games"] = (values["games"] ?? 0) + 1; daily = values }
+    /// `logs`: today's toilet, walk and water counts.
+    func taskProgress(_ index: Int, logs: [Int]) -> Int {
+        switch index {
+        case 0: return logs.indices.contains(2) ? logs[2] : 0
+        case 1: return logs.indices.contains(1) ? logs[1] : 0
+        case 2: return daily["games"] ?? 0
+        default: return daily["fed"] ?? 0
+        }
+    }
+    func taskClaimed(_ index: Int) -> Bool { daily["task\(index)"] == 1 }
+    var allTasksClaimed: Bool { daily["taskAll"] == 1 }
+    func taskReady(_ index: Int, logs: [Int]) -> Bool { !taskClaimed(index) && taskProgress(index, logs: logs) >= Self.tasks[index].goal }
+    var allTasksReady: Bool { !allTasksClaimed && Self.tasks.indices.allSatisfy { taskClaimed($0) } }
+    /// Something is waiting to be collected.
+    func giftWaiting(logs: [Int]) -> Bool { allTasksReady || Self.tasks.indices.contains { taskReady($0, logs: logs) } }
+    /// Collects a finished task. Returns the coins paid.
+    @discardableResult func claimTask(_ index: Int, logs: [Int]) -> Int {
+        guard taskReady(index, logs: logs) else { return 0 }
+        var values = daily; values["task\(index)"] = 1; daily = values
+        coins += Self.tasks[index].coins
+        return Self.tasks[index].coins
+    }
+    /// All four done: 6 coins and 1 energy.
+    @discardableResult func claimAllTasks() -> Int {
+        guard allTasksReady else { return 0 }
+        var values = daily; values["taskAll"] = 1; values["energy"] = (values["energy"] ?? startEnergy) + 1; daily = values
+        coins += Self.allTasksCoins
+        return Self.allTasksCoins
+    }
+
     /// Personal records, such as the longest snake.
     func record(_ name: String) -> Int { d.integer(forKey: "game.record.\(name)") }
     func setRecord(_ name: String, _ value: Int) { d.set(value, forKey: "game.record.\(name)") }
@@ -645,6 +744,7 @@ final class GameStore {
         guard coins >= snack.cost else { return false }
         let time = Int(now.timeIntervalSince1970)
         fedUntil = min(time + 48 * 3600, max(fedUntil, time) + snack.hours * 3600)
+        var values = daily; values["fed"] = 1; daily = values
         xp += snack.xp; coins -= snack.cost
         return true
     }

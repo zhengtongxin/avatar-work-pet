@@ -32,7 +32,9 @@ final class PetView: NSView {
     var fortune: String? { didSet { if fortune != oldValue { fortuneButton.isHidden = collapsed || fortune != nil; needsDisplay = true } } }
     var coins = 0 { didSet { if coins != oldValue { needsLayout = true; needsDisplay = true } } }
     var energy = 0 { didSet { if energy != oldValue { needsLayout = true; needsDisplay = true } } }
-    private var coinText: String { "💰 \(coins)  ⚡ \(energy)" }
+    /// A finished daily task is waiting to be collected.
+    var gift = false { didSet { if gift != oldValue { needsLayout = true; needsDisplay = true } } }
+    private var coinText: String { (gift ? "🎁 " : "") + "💰 \(coins)  ⚡ \(energy)" }
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
     /// A hungry pet shows a plate and mostly naps.
