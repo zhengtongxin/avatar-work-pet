@@ -520,7 +520,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     /// Opens the games in a popover attached to the pet, or closes it when it is already open.
     func show(from view: NSView, rect: NSRect) {
-        if let open = popover, open.isShown { open.close(); return }
+        if let open = popover, open.isShown { pauseSnake(); open.close(); return }
         if content == nil { build() }
         refresh()
         guard let content = content else { return }
