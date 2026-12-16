@@ -95,6 +95,8 @@ struct MinerRound {
     var length = MinerRound.rest
     var held: Item?
     var earned = 0, collected = 0, lastValue = 0
+    /// A dig started without energy pays half, rounded down.
+    var half = false
 
     init(items: [Item]) { self.items = items }
 
@@ -121,7 +123,7 @@ struct MinerRound {
             length -= (held?.speed ?? 340) * dt
             if length <= Self.rest {
                 length = Self.rest
-                if let item = held { earned += item.value; lastValue = item.value; collected += 1 }
+                if let item = held { lastValue = half ? item.value / 2 : item.value; earned += lastValue; collected += 1 }
                 held = nil; hook = .swinging
             }
         }
@@ -307,7 +309,12 @@ final class GameStore {
         get { d.dictionary(forKey: "game.basket") as? [String: Int] ?? [:] }
         set { d.set(newValue, forKey: "game.basket") }
     }
-    var basketValue: Int { Fishing.all.reduce(0) { $0 + $1.coins * (basket[$1.icon] ?? 0) } }
+    /// Coins taken off the basket for fish caught without energy.
+    private var basketDiscount: Int {
+        get { d.integer(forKey: "game.basketDiscount") }
+        set { d.set(newValue, forKey: "game.basketDiscount") }
+    }
+    var basketValue: Int { max(0, Fishing.all.reduce(0) { $0 + $1.coins * (basket[$1.icon] ?? 0) } - basketDiscount) }
     var earnedToday: Int { daily["earned"] ?? 0 }
     var fortune: Int? { daily["fortune"] }
 
@@ -365,15 +372,17 @@ final class GameStore {
     }
 
     /// A catch goes into the collection and the basket. It pays only when sold.
-    func catchFish(_ caught: Fish) {
+    /// `half`: caught without energy, so it sells for half, rounded down.
+    func catchFish(_ caught: Fish, half: Bool = false) {
         var all = fish; all[caught.icon, default: 0] += 1; fish = all
         var unsold = basket; unsold[caught.icon, default: 0] += 1; basket = unsold
+        if half { basketDiscount += caught.coins - caught.coins / 2 }
     }
 
     /// Sells everything in the basket. Returns the coins paid.
     @discardableResult func sellFish() -> Int {
         let paid = basketValue
-        basket = [:]
+        basket = [:]; basketDiscount = 0
         if paid > 0 { coins += paid }
         return paid
     }

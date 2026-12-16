@@ -78,9 +78,9 @@ enum Lang {
         "Frog": "青蛙",
         "Penguin": "企鹅",
         "Capybara": "水豚",
-        "🪙 +1  ·  %d coins": "🪙 +1  ·  共 %d 金币",
-        "🪙 Next coin in %d min": "🪙 %d 分钟后再得金币",
-        "🪙 Daily coin limit reached": "🪙 今天的金币已拿满",
+        "💰 +1  ·  %d coins": "💰 +1  ·  共 %d 金币",
+        "💰 Next coin in %d min": "💰 %d 分钟后再得金币",
+        "💰 Daily coin limit reached": "💰 今天的金币已拿满",
         "🎉 Done for today!": "🎉 下班啦！",
         "🎉 Done! S$%.2f today": "🎉 下班！今天赚了 S$%.2f",
         "Work starts in %02d:%02d:%02d": "距上班 %02d:%02d:%02d",
@@ -152,7 +152,7 @@ enum Lang {
         "Level up! Your pet is now level %d.": "升级啦！你的宠物现在 %d 级。",
         "Yum! +%d XP": "好吃！经验 +%d",
         "Level %d": "%d 级",
-        "🪙 %d coins  ·  %d XP to level %d": "🪙 %d 金币  ·  再 %d 经验升到 %d 级",
+        "💰 %d coins  ·  %d XP to level %d": "💰 %d 金币  ·  再 %d 经验升到 %d 级",
         "Take off %@": "摘下 %@",
         "Wear %@": "戴上 %@",
         "You caught a %@! +%d coins": "钓到了%@！金币 +%d",
@@ -237,10 +237,10 @@ enum Lang {
         "The claw swings by itself. Drop it at the right moment.": "钩子会自己摆动，看准时机放下去。",
         "A dig lasts 30 seconds and uses 1 energy. Big gold is worth more but comes up slowly. Rocks are worth nothing.": "每次挖矿 30 秒，花 1 点体力。大金块更值钱，但拉上来很慢。石头不值钱。",
         "Click the mine or press Space to drop the claw.": "点一下矿区或按空格键放钩。",
-        "+%d 🪙": "+%d 🪙",
+        "+%d 💰": "+%d 💰",
         "Just a rock.": "只是块石头。",
         "Time is up. You dug up %d coins.": "时间到！这次挖到 %d 金币。",
-        "⏱ %d s   ·   🪙 +%d   ·   ⚡ %d": "⏱ %d 秒   ·   🪙 +%d   ·   ⚡ %d",
+        "⏱ %d s   ·   💰 +%d   ·   ⚡ %d": "⏱ %d 秒   ·   💰 +%d   ·   ⚡ %d",
         "Start digging  ·  ⚡ 1": "开始挖矿  ·  ⚡ 1",
         "Digging…": "挖矿中…",
         "⚡ +1  ·  %d energy to play": "⚡ +1  ·  现有 %d 点体力",
@@ -249,7 +249,12 @@ enum Lang {
         "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to get energy, then click the coins to dig for gold and raise your pet.": "输入你的月薪（新币），宠物会显示你今天已经赚了多少。数据只保存在这台 Mac 上。\n\n点击头像可以最小化。右键点它，或点菜单栏的爪子图标，可以找到其他功能。\n\n记录喝水和走动可以得到体力，点金币就能去挖矿赚钱、养宠物。",
         "BASKET": "鱼篓",
         "EVERY KIND YOU HAVE CAUGHT": "钓到过的种类",
-        "Nothing to sell yet.": "还没有可以卖的鱼。"
+        "Nothing to sell yet.": "还没有可以卖的鱼。",
+        "No energy, so finds pay half. Click or press Space to drop the claw.": "没体力了，挖到的金币减半。点一下或按空格键放钩。",
+        "Start digging  ·  no energy, half coins": "开始挖矿  ·  没体力，金币减半",
+        "Cast  ·  no energy, half price": "甩竿  ·  没体力，只卖半价",
+        "A dig lasts 30 seconds and uses 1 energy. With no energy you can still dig, for half the coins. Big gold comes up slowly; rocks are worth nothing.": "每次挖矿 30 秒，花 1 点体力。没体力也能挖，但金币减半。大金块拉上来很慢，石头不值钱。",
+        "Each cast uses 1 energy. With no energy a catch sells for half. A catch pays only when you sell it.": "每次甩竿花 1 点体力。没体力也能钓，但只卖半价。钓到的鱼要卖掉才有金币。"
     ]
 }
 

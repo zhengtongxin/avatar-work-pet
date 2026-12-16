@@ -44,6 +44,10 @@ import Foundation
         store.catchFish(Fishing.all[4]); store.catchFish(Fishing.all[0])
         precondition(store.coins == 0 && store.fish["🦀"] == 1 && store.basketValue == 6)
         precondition(store.sellFish() == 6 && store.coins == 6 && store.sellFish() == 0 && store.fish["🦀"] == 1)
+        // Without energy a catch sells for half.
+        store.catchFish(Fishing.all[4], half: true); store.catchFish(Fishing.all[1], half: true); store.catchFish(Fishing.all[1])
+        precondition(store.basketValue == 3 + 1 + 2 && store.sellFish() == 6 && store.basketValue == 0)
+        store.catchFish(Fishing.all[1]); precondition(store.sellFish() == 2)
         store.coins = 20
         precondition(store.feed(0) && store.coins == 5 && store.xp == 10)
         precondition(!store.chooseAccessory(0) && store.wearing == nil)
@@ -66,6 +70,9 @@ import Foundation
         precondition(dig.earned == 3 && dig.hook == .swinging && !dig.finished)
         for _ in 0..<900 { dig.step(1.0 / 30) }
         precondition(dig.finished); dig.fire(); precondition(dig.hook == .swinging)
+        var tired = MinerRound(items: [MinerRound.Item(kind: .gold, x: 180, y: 200, radius: 23, value: 5, speed: 115)])
+        tired.half = true; tired.fire(); for _ in 0..<90 { tired.step(1.0 / 30) }
+        precondition(tired.earned == 2 && tired.lastValue == 2)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

@@ -209,7 +209,7 @@ final class PetView: NSView {
     /// A small pill on the bottom edge of the avatar.
     private var coinRect: NSRect {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
-        let width = max(38, ("🪙 \(coins)" as NSString).size(withAttributes: [.font: font]).width + 14)
+        let width = max(38, ("💰 \(coins)" as NSString).size(withAttributes: [.font: font]).width + 14)
         return NSRect(x: Self.avatarBox.midX - width / 2, y: 95, width: width, height: 16)
     }
     override func setFrameSize(_ newSize: NSSize) {
@@ -226,7 +226,7 @@ final class PetView: NSView {
         let pill = coinRect
         coinButton.frame = NSRect(x: origin.x + pill.minX * scale, y: origin.y + pill.minY * scale,
                                   width: pill.width * scale, height: pill.height * scale)
-        coinButton.attributedTitle = NSAttributedString(string: "🪙 \(coins)", attributes: [
+        coinButton.attributedTitle = NSAttributedString(string: "💰 \(coins)", attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold),
             .foregroundColor: color(0x635949), .paragraphStyle: style])
         coinButton.toolTip = L("Your coins. Click to play.")

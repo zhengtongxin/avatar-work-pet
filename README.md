@@ -27,13 +27,13 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 
 ## Play
 
-Click the **🪙 coin count** on the avatar. The games open right under the card.
+Click the **💰 coin count** on the avatar. The games open right under the card.
 
 ![Play, attached to the card](docs/play.jpg)
 
 - **Energy:** logging water, a walk or a toilet break gives 1 energy, at most once every 20 minutes for each and 15 a day. You also start each day with 5.
-- **Mine:** a 30-second dig costs 1 energy. Drop the swinging claw on gold and diamonds; rocks only waste time. This is the main way to earn coins.
-- **Fishing:** a cast costs 1 energy. Wait for the bite, reel in, then sell your catch for coins.
+- **Mine:** a 30-second dig costs 1 energy. With no energy you can still dig, for half the coins. Drop the swinging claw on gold and diamonds; rocks only waste time. This is the main way to earn coins.
+- **Fishing:** a cast costs 1 energy; with none, the catch sells for half. Wait for the bite, reel in, then sell your catch for coins.
 - **Pet:** spend coins on snacks to level up your pet, or save up for a bow, hat or crown.
 - **Fortune:** draw one fortune a day.
 - **2048:** the classic number puzzle. New best tiles pay coins.

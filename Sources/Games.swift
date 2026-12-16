@@ -283,6 +283,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var fishTimer: Timer?
     private let pond = PondView(), fishNote = text("", 13), collection = text("", 17, wrap: 360), basketLabel = text("", 15, wrap: 360)
     private var pondTimer: Timer?
+    /// The current cast was made without energy.
+    private var tiredCast = false
     private var fishButton: NSButton?
     private var sellButton: NSButton?
 
@@ -393,7 +395,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let floor = PetCare.xp(forLevel: level), next = PetCare.xp(forLevel: level + 1)
         levelLabel.stringValue = String(format: L("Level %d"), level)
         xpBar.value = Double(xp - floor) / Double(max(1, next - floor))
-        coinLabel.stringValue = String(format: L("🪙 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
+        coinLabel.stringValue = String(format: L("💰 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]
             button.title = "\(snack.icon) \(L(snack.name)) · \(snack.cost)"
@@ -415,18 +417,20 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let button = ActionButton("") { [weak self] in self?.startDig() }
         button.controlSize = .large; mineButton = button
         if mineTimer == nil { mineNote.stringValue = L("The claw swings by itself. Drop it at the right moment.") }
-        let help = text(L("A dig lasts 30 seconds and uses 1 energy. Big gold is worth more but comes up slowly. Rocks are worth nothing."), 11, wrap: 340)
+        let help = text(L("A dig lasts 30 seconds and uses 1 energy. With no energy you can still dig, for half the coins. Big gold comes up slowly; rocks are worth nothing."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
         return page(column([mineHud, mine, button, mineNote, help], gap: 8))
     }
 
     private func startDig() {
         guard mineTimer == nil else { return }
-        guard store.energy > 0 else { mineNote.stringValue = L("No energy left. Log water or a walk to get more."); return }
-        store.energy -= 1
+        // No energy: the dig still runs, for half the coins.
+        let tired = store.energy == 0
+        if !tired { store.energy -= 1 }
         mine.miner = avatarImage?()
-        mine.round = MinerRound.make(roll)
-        mineNote.stringValue = L("Click the mine or press Space to drop the claw.")
+        var round = MinerRound.make(roll); round.half = tired
+        mine.round = round
+        mineNote.stringValue = tired ? L("No energy, so finds pay half. Click or press Space to drop the claw.") : L("Click the mine or press Space to drop the claw.")
         mine.window?.makeFirstResponder(mine)
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.digTick() }
         RunLoop.main.add(timer, forMode: .common); mineTimer = timer
@@ -439,7 +443,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         round.step(1.0 / 30)
         mine.round = round
         if round.collected > before {
-            mineNote.stringValue = round.lastValue > 0 ? String(format: L("+%d 🪙"), round.lastValue) : L("Just a rock.")
+            mineNote.stringValue = round.lastValue > 0 ? String(format: L("+%d 💰"), round.lastValue) : L("Just a rock.")
             // Coins are paid as each find comes up, so closing the games mid-dig loses nothing.
             if round.earned > earned { store.coins += round.earned - earned }
         }
@@ -453,8 +457,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func refreshMine() {
         let round = mine.round
         let left = round.map { max(0, Int(($0.time >= MinerRound.duration ? 0 : MinerRound.duration - $0.time).rounded(.up))) } ?? Int(MinerRound.duration)
-        mineHud.stringValue = String(format: L("⏱ %d s   ·   🪙 +%d   ·   ⚡ %d"), left, round?.earned ?? 0, store.energy)
-        mineButton?.title = mineTimer == nil ? L("Start digging  ·  ⚡ 1") : L("Digging…")
+        mineHud.stringValue = String(format: L("⏱ %d s   ·   💰 +%d   ·   ⚡ %d"), left, round?.earned ?? 0, store.energy)
+        mineButton?.title = mineTimer != nil ? L("Digging…") : store.energy > 0 ? L("Start digging  ·  ⚡ 1") : L("Start digging  ·  no energy, half coins")
         mineButton?.isEnabled = mineTimer == nil
     }
 
@@ -473,7 +477,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             self.refreshFishing()
         }
         sellButton = sell
-        let help = text(L("Each cast uses 1 energy. A catch pays only when you sell it."), 11, wrap: 340)
+        let help = text(L("Each cast uses 1 energy. With no energy a catch sells for half. A catch pays only when you sell it."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
         return page(column([pond, fishNote, button, text(L("BASKET"), 11, .semibold), basketLabel, sell,
                             text(L("EVERY KIND YOU HAVE CAUGHT"), 11, .semibold), collection, help], gap: 8))
@@ -501,8 +505,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func fishTapped() {
         switch cast {
         case .idle:
-            guard store.energy > 0 else { fishNote.stringValue = L("No energy left. Log water or a walk to get more."); return }
-            store.energy -= 1; cast = .waiting
+            tiredCast = store.energy == 0
+            if !tiredCast { store.energy -= 1 }
+            cast = .waiting
             showPond(.waiting); fishNote.stringValue = L("Waiting for a bite…")
             after(Double.random(in: 1.5...4)) { [weak self] in self?.bite() }
         case .waiting:
@@ -511,9 +516,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .bite:
             fishTimer?.invalidate(); cast = .idle
             let caught = Fishing.pick(Int.random(in: 0..<Fishing.total))
-            store.catchFish(caught)
+            store.catchFish(caught, half: tiredCast)
             showPond(.caught(caught.icon))
-            fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), caught.coins) : L("You pulled up an old boot. It is worth nothing.")
+            fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), tiredCast ? caught.coins / 2 : caught.coins) : L("You pulled up an old boot. It is worth nothing.")
         }
         refreshFishing()
     }
@@ -529,7 +534,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func refreshFishing() {
-        fishButton?.title = cast == .idle ? String(format: L("Cast  ·  ⚡ 1  (you have %d)"), store.energy) : cast == .waiting ? L("Reel in") : L("Reel in!")
+        fishButton?.title = cast == .idle ? (store.energy > 0 ? String(format: L("Cast  ·  ⚡ 1  (you have %d)"), store.energy) : L("Cast  ·  no energy, half price")) : cast == .waiting ? L("Reel in") : L("Reel in!")
         let value = store.basketValue
         sellButton?.title = String(format: L("Sell catch  ·  %d coins"), value)
         sellButton?.isEnabled = value > 0 || !store.basket.isEmpty
