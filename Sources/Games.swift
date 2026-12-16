@@ -577,6 +577,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var pondTimer: Timer?
     /// The current cast was made without energy.
     private var tiredCast = false
+    /// When the fish bit, to reward a fast reel.
+    private var biteTime = Date()
     private var fishButton: NSButton?
     private var sellButton: NSButton?
 
@@ -1245,7 +1247,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             self.refreshFishing()
         }
         sellButton = sell
-        let help = text(L("Each cast uses 1 energy. With no energy a catch sells for half. A catch pays only when you sell it."), 11, wrap: 340)
+        let help = text(L("Each cast uses 1 energy. With no energy a catch sells for half. Reel in fast after the bite for a better fish: within 0.4 s the best of 3, within 0.8 s the best of 2."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
         return page(column([pond, fishNote, button, text(L("BASKET"), 11, .semibold), basketLabel, sell,
                             text(L("EVERY KIND YOU HAVE CAUGHT"), 11, .semibold), collection, help], gap: 8))
@@ -1284,15 +1286,19 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             showPond(.away("💨")); fishNote.stringValue = L("Too early! It swam away.")
         case .bite:
             fishTimer?.invalidate(); cast = .idle
-            let caught = Fishing.pick(Int.random(in: 0..<Fishing.total), level: store.level)
+            // A faster reel draws more fish and keeps the best.
+            let draws = Fishing.draws(reaction: Date().timeIntervalSince(biteTime))
+            let caught = Fishing.best((0..<draws).map { _ in Int.random(in: 0..<Fishing.total) }, level: store.level)
             store.catchFish(caught, half: tiredCast)
             showPond(.caught(caught.icon))
-            fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), tiredCast ? caught.coins / 2 : caught.coins) : L("You pulled up an old boot. It is worth nothing.")
+            fishNote.stringValue = (draws == 3 ? L("⚡ Lightning reel! ") : draws == 2 ? L("Quick reel! ") : "")
+                + (caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), tiredCast ? caught.coins / 2 : caught.coins) : L("You pulled up an old boot. It is worth nothing."))
         }
         refreshFishing()
     }
 
     private func bite() {
+        biteTime = Date()
         cast = .bite; showPond(.bite); fishNote.stringValue = L("A bite! Reel it in!")
         refreshFishing()
         after(1.4) { [weak self] in

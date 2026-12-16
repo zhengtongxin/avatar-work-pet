@@ -388,7 +388,10 @@ enum Lang {
         "Today's tasks: %d of 4 collected": "今日任务：已领取 %d / 4",
         "One square filled in for you.": "帮你填好了一格。",
         "Hint  ·  %d 💰": "提示  ·  %d 💰",
-        "+%d XP, full for %d more hours": "+%d 经验，再饱 %d 小时"
+        "+%d XP, full for %d more hours": "+%d 经验，再饱 %d 小时",
+        "⚡ Lightning reel! ": "⚡ 闪电收竿！",
+        "Quick reel! ": "收竿很快！",
+        "Each cast uses 1 energy. With no energy a catch sells for half. Reel in fast after the bite for a better fish: within 0.4 s the best of 3, within 0.8 s the best of 2.": "每次抛竿用 1 点体力，没体力时钓到的鱼半价。咬钩后收竿越快鱼越好：0.4 秒内三选一取最贵，0.8 秒内二选一。"
     ]
 }
 

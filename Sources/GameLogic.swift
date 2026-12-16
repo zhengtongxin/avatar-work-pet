@@ -36,6 +36,12 @@ enum Fishing {
                       Fish(icon: "🦑", name: "Squid", weight: 2, coins: 16),
                       Fish(icon: "🐳", name: "Whale", weight: 1, coins: 30)]
     static var total: Int { all.reduce(0) { $0 + $1.weight } }
+    /// How many fish are drawn, the best one kept: 3 for reeling in within 0.4 s of the bite, 2 within 0.8 s, else 1.
+    static func draws(reaction: Double) -> Int { reaction <= 0.4 ? 3 : reaction <= 0.8 ? 2 : 1 }
+    /// The most valuable of several draws.
+    static func best(_ rolls: [Int], level: Int = 1) -> Fish {
+        rolls.map { pick($0, level: level) }.max { $0.coins < $1.coins } ?? pick(0, level: level)
+    }
     /// `roll` is 0..<total. Each pet level above 1 turns 2 old boots in 100 into a pufferfish and an octopus.
     static func pick(_ roll: Int, level: Int = 1) -> Fish {
         var left = roll

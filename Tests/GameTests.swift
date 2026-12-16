@@ -168,6 +168,9 @@ import Foundation
         precondition(grab.left < 6 && grab.score > 5)
         for _ in 0..<100 { grab.step(0.1, roll) }
         precondition(grab.over && grab.hit(0) == 0 && GrabGame.reward(score: 7) == 2 && GrabGame.reward(score: 99) == 10)
+        // A fast reel keeps the best of several fish.
+        precondition(Fishing.draws(reaction: 0.3) == 3 && Fishing.draws(reaction: 0.6) == 2 && Fishing.draws(reaction: 1.2) == 1)
+        precondition(Fishing.best([0, 20, 99]).icon == "🐳" && Fishing.best([0]).icon == "🥾" && Fishing.best([20, 0]).icon == "🐟")
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)
