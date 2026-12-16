@@ -52,7 +52,7 @@ enum Avatar: String, CaseIterable {
             color(background).setFill(); NSBezierPath(ovalIn: Self.box).fill()
             // The middle 200 pixels of the frame cover the circle.
             let point = Self.box.width / 200
-            let rect = NSRect(x: Self.box.minX - 28 * point, y: Self.box.minY - 25 * point, width: 256 * point, height: 256 * point)
+            let rect = NSRect(x: Self.box.minX - 28 * point, y: Self.box.minY - 36 * point, width: 256 * point, height: 256 * point)
             image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             return
         }
