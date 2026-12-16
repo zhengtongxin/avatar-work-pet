@@ -34,11 +34,13 @@ import Foundation
         // Logging gives energy, never coins.
         precondition(store.recordActivity(2, now: t0) && store.energy == 6 && store.coins == 0)
         for _ in 0..<10 { precondition(!store.recordActivity(2, now: t0.addingTimeInterval(60))) }
-        precondition(store.energy == 6 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 1140)
-        precondition(store.recordActivity(1, now: t0.addingTimeInterval(60)) && store.energy == 7)
+        precondition(store.energy == 6 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 2640)
+        // Logging a different activity does not get around the wait.
+        precondition(!store.recordActivity(1, now: t0.addingTimeInterval(60)) && !store.recordActivity(0, now: t0.addingTimeInterval(2600)) && store.energy == 6)
+        precondition(store.recordActivity(1, now: t0.addingTimeInterval(2700)) && store.energy == 7)
         store.undoActivity(1); precondition(store.energy == 6 && store.earnedToday == 1)
         store.undoActivity(1); precondition(store.energy == 6)
-        for step in 1...40 { store.recordActivity(step % 3, now: t0.addingTimeInterval(1210 + Double(step) * 1300)) }
+        for step in 1...40 { store.recordActivity(step % 3, now: t0.addingTimeInterval(2700 + Double(step) * 2800)) }
         precondition(store.earnedToday == 15 && store.energy == 20 && store.coins == 0)
         // Fish pay only when sold.
         store.catchFish(Fishing.all[4]); store.catchFish(Fishing.all[0])

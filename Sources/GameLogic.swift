@@ -318,16 +318,16 @@ final class GameStore {
     var earnedToday: Int { daily["earned"] ?? 0 }
     var fortune: Int? { daily["fortune"] }
 
-    /// Seconds between energy for the same activity.
-    static let cooldown = 20 * 60
+    /// Seconds between energy from logging, whichever activity is logged.
+    static let cooldown = 45 * 60
 
-    /// Seconds until logging this activity can earn again; 0 when it can.
+    /// Seconds until logging can earn again; 0 when it can. One clock for all three activities.
     func wait(for index: Int, now: Date = Date()) -> Int {
-        max(0, (daily["last\(index)"] ?? 0) + Self.cooldown - Int(now.timeIntervalSince1970))
+        max(0, (daily["last"] ?? 0) + Self.cooldown - Int(now.timeIntervalSince1970))
     }
 
-    /// A logged toilet break, walk or water earns 1 energy, but only once every 20 minutes
-    /// per activity and 15 times a day, so extra clicks earn nothing. Coins come from playing.
+    /// A logged toilet break, walk or water earns 1 energy, but only once every 45 minutes
+    /// in total and 15 times a day, so extra clicks earn nothing. Coins come from playing.
     @discardableResult func recordActivity(_ index: Int, now: Date = Date()) -> Bool {
         var values = daily
         let earned = values["earned"] ?? 0
@@ -337,7 +337,7 @@ final class GameStore {
         }
         values["earned"] = earned + 1
         values["energy"] = (values["energy"] ?? 5) + 1
-        values["last\(index)"] = Int(now.timeIntervalSince1970)
+        values["last"] = Int(now.timeIntervalSince1970)
         values["paid\(index)"] = 1
         daily = values
         onChange?()
@@ -348,7 +348,7 @@ final class GameStore {
     func undoActivity(_ index: Int) {
         var values = daily
         guard values["paid\(index)"] == 1 else { return }
-        values["paid\(index)"] = 0; values["last\(index)"] = 0
+        values["paid\(index)"] = 0; values["last"] = 0
         values["earned"] = max(0, (values["earned"] ?? 1) - 1)
         values["energy"] = max(0, (values["energy"] ?? 6) - 1)
         daily = values
