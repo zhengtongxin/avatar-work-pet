@@ -293,7 +293,20 @@ enum Lang {
         "😋 Full for %d h  ·  every game pays 20%% more": "😋 还能饱 %d 小时  ·  所有游戏金币 +20%%",
         "🍽️ Hungry  ·  feed me and every game pays 20% more": "🍽️ 饿了  ·  喂饱我，所有游戏金币 +20%",
         "From level 2: 1 more energy each morning and luckier fishing, per level.": "从 2 级起：每升一级，每天早上多 1 点体力，钓鱼运气更好。",
-        "Level bonus: +%d energy each morning, luckier fishing": "等级奖励：每天早上 +%d 体力，钓鱼运气更好"
+        "Level bonus: +%d energy each morning, luckier fishing": "等级奖励：每天早上 +%d 体力，钓鱼运气更好",
+        "Gomoku": "五子棋",
+        "Get five in a row before your rival does.": "抢在对手之前连成五子。",
+        "You move first. A win pays 8 coins, a full board pays 2, a loss pays nothing.": "你先下。赢了得 8 个金币，下满平局得 2 个，输了没有。",
+        "Your move. Click where your stone goes.": "轮到你了，点一下要下的位置。",
+        "Your rival is thinking…": "对手思考中…",
+        "Your move.": "轮到你了。",
+        "Five in a row! You win. +%d 💰": "五子连珠！你赢了。+%d 💰",
+        "Your rival got five in a row. No coins this time.": "对手连成了五子，这次没有金币。",
+        "The board is full. +%d 💰": "棋盘下满了。+%d 💰",
+        "You %@  ·  Rival ⚫  ·  ⚡ %d": "你 %@  ·  对手 ⚫  ·  ⚡ %d",
+        "You made 2048! +%d 💰": "你合成了 2048！+%d 💰",
+        "You reached %2$d. +%1$d 💰": "合成了 %2$d。+%1$d 💰",
+        "Arrow keys or W A S D. Every game pays 3 coins at 512, 8 at 1024 and 25 when you make 2048.": "用方向键或 W A S D。每一局合成 512 得 3 个金币，1024 得 8 个，合成 2048 得 25 个。"
     ]
 }
 

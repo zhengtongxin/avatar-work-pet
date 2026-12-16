@@ -309,6 +309,75 @@ struct SnakeGame {
     }
 }
 
+/// Five in a row on a 13 by 13 board. The player is 1, the rival is 2.
+struct Gomoku {
+    static let size = 13
+    static let reward = 8, drawReward = 2
+    var cells = [Int](repeating: 0, count: size * size)
+    /// 0 while playing, 1 or 2 for the winner, 3 for a full board.
+    var winner = 0
+    var last: Int?
+    var moves = 0
+
+    /// Stones of `who` touching `index` along one line, both ways, and how many ends of that run are empty.
+    private func run(_ index: Int, _ dx: Int, _ dy: Int, _ who: Int) -> (count: Int, open: Int) {
+        var count = 0, open = 0
+        for sign in [1, -1] {
+            var x = index % Self.size + dx * sign, y = index / Self.size + dy * sign
+            while x >= 0, x < Self.size, y >= 0, y < Self.size, cells[y * Self.size + x] == who { count += 1; x += dx * sign; y += dy * sign }
+            if x >= 0, x < Self.size, y >= 0, y < Self.size, cells[y * Self.size + x] == 0 { open += 1 }
+        }
+        return (count, open)
+    }
+    private static let lines = [(1, 0), (0, 1), (1, 1), (1, -1)]
+
+    @discardableResult mutating func place(_ index: Int, _ who: Int) -> Bool {
+        guard winner == 0, cells.indices.contains(index), cells[index] == 0 else { return false }
+        cells[index] = who; last = index; moves += 1
+        if Self.lines.contains(where: { run(index, $0.0, $0.1, who).count >= 4 }) { winner = who }
+        else if moves == cells.count { winner = 3 }
+        return true
+    }
+
+    /// How much a stone of `who` at `index` would be worth.
+    func value(_ index: Int, _ who: Int) -> Int {
+        var total = 0
+        for line in Self.lines {
+            let found = run(index, line.0, line.1, who)
+            switch (found.count, found.open) {
+            case (4..., _): total += 100_000
+            case (3, 2): total += 10_000
+            case (3, 1): total += 900
+            case (2, 2): total += 800
+            case (2, 1): total += 60
+            case (1, 2): total += 40
+            case (1, 1): total += 6
+            default: total += 1
+            }
+        }
+        return total
+    }
+
+    /// The rival's move: win if it can, block if it must, otherwise build next to the stones on the board.
+    func bestMove(_ roll: (Int) -> Int) -> Int? {
+        guard winner == 0 else { return nil }
+        if moves == 0 { return cells.count / 2 }
+        var best: [Int] = [], top = -1
+        for index in cells.indices where cells[index] == 0 {
+            let x = index % Self.size, y = index / Self.size
+            var near = false
+            for yy in max(0, y - 2)...min(Self.size - 1, y + 2) where !near {
+                for xx in max(0, x - 2)...min(Self.size - 1, x + 2) where cells[yy * Self.size + xx] != 0 { near = true; break }
+            }
+            guard near else { continue }
+            let attack = value(index, 2), defend = value(index, 1)
+            let score = attack >= 100_000 ? 10_000_000 : attack * 11 / 10 + defend
+            if score > top { top = score; best = [index] } else if score == top { best.append(index) }
+        }
+        return best.isEmpty ? cells.firstIndex(of: 0) : best[roll(best.count)]
+    }
+}
+
 enum WeekStats {
     /// Days in a row with at least one entry, ending today. A day that has not started yet does not break it.
     static func streak(_ values: [Int]) -> Int {
@@ -428,6 +497,21 @@ final class GameStore {
     var bestTile: Int {
         get { d.integer(forKey: "game.bestTile") }
         set { d.set(newValue, forKey: "game.bestTile") }
+    }
+    /// Highest tile already paid for in the 2048 game on the board.
+    var boardPaid: Int {
+        get { d.integer(forKey: "game.boardPaid") }
+        set { d.set(newValue, forKey: "game.boardPaid") }
+    }
+    static let tilePay = [(512, 3), (1024, 8), (2048, 25)]
+    /// Every 2048 game pays when it first reaches 512, 1024 and 2048. Returns the coins paid, with the bonus of a full pet.
+    func gameTile(_ tile: Int, now: Date = Date()) -> Int {
+        let due = Self.tilePay.filter { $0.0 <= tile && $0.0 > boardPaid }.reduce(0) { $0 + $1.1 }
+        guard due > 0 else { return 0 }
+        boardPaid = tile
+        let paid = withBonus(due, now: now)
+        coins += paid
+        return paid
     }
     static func reward(forTile tile: Int) -> Int { [128: 3, 256: 5, 512: 8, 1024: 12][tile] ?? (tile >= 2048 ? 20 : 0) }
     /// Pays once each time 2048 reaches a new highest tile. Returns the coins paid.

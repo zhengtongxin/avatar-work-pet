@@ -136,6 +136,49 @@ private final class MemoryView: NSView {
     }
 }
 
+private final class GomokuView: NSView {
+    var game: Gomoku? { didSet { needsDisplay = true } }
+    /// The avatar, used for the player's stones.
+    var face: NSImage? { didSet { needsDisplay = true } }
+    var onPlace: ((Int) -> Void)?
+    override var isFlipped: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil), side = bounds.width / CGFloat(Gomoku.size)
+        let x = Int(point.x / side), y = Int(point.y / side)
+        if x >= 0, x < Gomoku.size, y >= 0, y < Gomoku.size { onPlace?(y * Gomoku.size + x) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).addClip()
+        NSColor(srgbRed: 0.93, green: 0.84, blue: 0.66, alpha: 1).setFill(); bounds.fill()
+        let side = bounds.width / CGFloat(Gomoku.size)
+        NSColor(white: 0.25, alpha: 0.45).setFill()
+        for k in 0..<Gomoku.size {
+            let at = (CGFloat(k) + 0.5) * side
+            NSRect(x: side / 2, y: at - 0.5, width: bounds.width - side, height: 1).fill()
+            NSRect(x: at - 0.5, y: side / 2, width: 1, height: bounds.height - side).fill()
+        }
+        guard let game = game else { return }
+        for index in game.cells.indices where game.cells[index] != 0 {
+            let cell = NSRect(x: CGFloat(index % Gomoku.size) * side, y: CGFloat(index / Gomoku.size) * side, width: side, height: side)
+            let stone = cell.insetBy(dx: 1.5, dy: 1.5)
+            if game.cells[index] == 1 {
+                NSColor.white.setFill(); NSBezierPath(ovalIn: stone).fill()
+                if let face = face {
+                    face.draw(in: stone, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                } else { stamp("🐾", side * 0.5, in: cell) }
+            } else {
+                NSColor(white: 0.16, alpha: 1).setFill(); NSBezierPath(ovalIn: stone).fill()
+            }
+            if game.last == index {
+                NSColor(srgbRed: 0.90, green: 0.30, blue: 0.25, alpha: 1).setStroke()
+                let ring = NSBezierPath(ovalIn: stone.insetBy(dx: -0.5, dy: -0.5)); ring.lineWidth = 2; ring.stroke()
+            }
+        }
+    }
+}
+
 private final class SnakeView: NSView {
     var game: SnakeGame? { didSet { needsDisplay = true } }
     var face: NSImage?
@@ -411,7 +454,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var content: NSView?
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
-    private static let names = ["Pet", "Mine", "Fishing", "Snake", "Match", "Sudoku", "2048", "Week"]
+    private static let names = ["Pet", "Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "2048", "Week"]
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
@@ -440,6 +483,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var snakeButton: NSButton?, snakeTimer: Timer?, snakeTired = false
     private let memoryView = MemoryView(), memoryHud = text("", 13, .medium), memoryNote = text("", 13)
     private var memoryButton: NSButton?, memoryTired = false
+    private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
+    private var gomokuButton: NSButton?, gomokuTired = false
     private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
     private var sudokuButton: NSButton?, sudokuTired = false, palette: [NSButton] = []
 
@@ -469,10 +514,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     func reset() { snakeTimer?.invalidate(); snakeTimer = nil; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 470, height: 524)
+        let frame = NSRect(x: 0, y: 0, width: 500, height: 524)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [petPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), puzzlePage(), weekPage()]
+        let pages = [petPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), puzzlePage(), weekPage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
@@ -510,7 +555,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshPuzzle(); refreshWeek()
+        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek()
     }
 
     // MARK: Pet
@@ -730,6 +775,57 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         memoryButton?.title = startTitle(L("New game"))
     }
 
+    // MARK: Gomoku
+
+    private func gomokuPage() -> NSView {
+        gomokuView.widthAnchor.constraint(equalToConstant: 312).isActive = true
+        gomokuView.heightAnchor.constraint(equalToConstant: 312).isActive = true
+        gomokuView.onPlace = { [weak self] index in self?.placeStone(index) }
+        let button = ActionButton("") { [weak self] in self?.startGomoku() }
+        gomokuButton = button
+        if gomokuView.game == nil { gomokuNote.stringValue = L("Get five in a row before your rival does.") }
+        let help = text(L("You move first. A win pays 8 coins, a full board pays 2, a loss pays nothing."), 11, wrap: 360)
+        help.textColor = .secondaryLabelColor
+        return page(column([gomokuHud, gomokuView, button, gomokuNote, help], gap: 7))
+    }
+
+    private func startGomoku() {
+        gomokuTired = startTired()
+        gomokuView.game = Gomoku()
+        gomokuNote.stringValue = gomokuTired ? L("No energy, so this game pays half.") : L("Your move. Click where your stone goes.")
+        refreshGomoku()
+    }
+
+    private func placeStone(_ index: Int) {
+        guard var game = gomokuView.game, game.winner == 0, game.moves % 2 == 0, game.place(index, 1) else { return }
+        gomokuView.game = game
+        if game.winner != 0 { endGomoku(game); return }
+        gomokuNote.stringValue = L("Your rival is thinking…")
+        // The rival answers after a short pause.
+        let timer = Timer(timeInterval: 0.35, repeats: false) { [weak self] _ in
+            guard let self = self, var game = self.gomokuView.game, game.winner == 0, game.moves % 2 == 1, let move = game.bestMove(self.roll) else { return }
+            game.place(move, 2)
+            self.gomokuView.game = game
+            if game.winner != 0 { self.endGomoku(game) } else { self.gomokuNote.stringValue = L("Your move.") }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func endGomoku(_ game: Gomoku) {
+        switch game.winner {
+        case 1: gomokuNote.stringValue = String(format: L("Five in a row! You win. +%d 💰"), pay(Gomoku.reward, tired: gomokuTired))
+        case 2: gomokuNote.stringValue = L("Your rival got five in a row. No coins this time.")
+        default: gomokuNote.stringValue = String(format: L("The board is full. +%d 💰"), pay(Gomoku.drawReward, tired: gomokuTired))
+        }
+        refreshGomoku()
+    }
+
+    private func refreshGomoku() {
+        gomokuView.face = avatarImage?()
+        gomokuHud.stringValue = String(format: L("You %@  ·  Rival ⚫  ·  ⚡ %d"), symbols.indices.contains(4) ? symbols[4] : "🐾", store.energy)
+        gomokuButton?.title = startTitle(L("New game"))
+    }
+
     // MARK: Sudoku
 
     private func sudokuPage() -> NSView {
@@ -884,9 +980,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let buttons: [NSView] = arrows.map { arrow in ActionButton(arrow.0) { [weak self] in self?.play(arrow.1) } }
         let restart = ActionButton(L("New Game")) { [weak self] in
             guard let self = self else { return }
-            self.board = Board2048.fresh(self.roll); self.store.board = self.board; self.puzzleNote.stringValue = " "; self.refreshPuzzle(); self.focusGrid()
+            self.board = Board2048.fresh(self.roll); self.store.board = self.board; self.store.boardPaid = 0; self.puzzleNote.stringValue = " "; self.refreshPuzzle(); self.focusGrid()
         }
-        let help = text(L("Arrow keys or W A S D. Join equal tiles to reach 2048."), 11, wrap: 340)
+        let help = text(L("Arrow keys or W A S D. Every game pays 3 coins at 512, 8 at 1024 and 25 when you make 2048."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
         return page(column([scoreLabel, grid, row(buttons + [restart]), puzzleNote, help], gap: 8))
     }
@@ -897,8 +993,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         next.spawn(roll)
         board = next; store.board = next
         if next.score > store.best { store.best = next.score }
-        let top = next.cells.max() ?? 0, paid = store.tileReached(top)
-        if paid > 0 { puzzleNote.stringValue = String(format: L("New best tile: %d! +%d coins"), top, paid) }
+        let top = next.cells.max() ?? 0, paid = store.gameTile(top)
+        if top > store.bestTile { store.bestTile = top }
+        if paid > 0 { puzzleNote.stringValue = String(format: top >= 2048 ? L("You made 2048! +%d 💰") : L("You reached %2$d. +%1$d 💰"), paid, top) }
         refreshPuzzle()
     }
 

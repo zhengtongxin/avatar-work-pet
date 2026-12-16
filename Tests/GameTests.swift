@@ -69,6 +69,12 @@ import Foundation
         precondition(store.chooseAccessory(0) && store.coins == 10 && store.wearing == "🎀")
         precondition(store.chooseAccessory(0) && store.wearing == nil && store.coins == 10 && store.chooseAccessory(0) && store.wearing == "🎀")
         precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 10 && store.energy == 21)
+        // Each 2048 game pays at 512, 1024 and 2048, once per game.
+        let money = store.coins
+        precondition(store.gameTile(256) == 0 && store.gameTile(512) == 3 && store.gameTile(512) == 0 && store.gameTile(2048) == 33)
+        store.boardPaid = 0
+        precondition(store.gameTile(1024) == 11 && store.coins == money + 47)
+        store.coins = money
         precondition(store.tileReached(64) == 0 && store.tileReached(128) == 3 && store.tileReached(128) == 0 && store.tileReached(2048) == 20 && store.coins == 33)
         precondition(WeekStats.streak([]) == 0 && WeekStats.streak([1, 0, 2, 3]) == 2 && WeekStats.streak([1, 2, 0]) == 2 && WeekStats.streak([1, 0, 0]) == 0)
         store.board = fresh; precondition(GameStore(defaults: defaults).board == fresh)
@@ -132,6 +138,17 @@ import Foundation
         snake.food = 0
         for _ in 0..<20 { snake.step(roll) }
         precondition(snake.over); precondition(SnakeGame.reward(eaten: 5) == 2); precondition(SnakeGame.reward(eaten: 99) == 12)
+        // Gomoku: five in a row wins; the rival takes a win and blocks a four.
+        var five = Gomoku()
+        for x in 0..<4 { precondition(five.place(x, 1) && five.winner == 0) }
+        precondition(!five.place(0, 2) && five.bestMove(roll) == 4)
+        precondition(five.place(4, 1) && five.winner == 1 && !five.place(20, 2) && five.bestMove(roll) == nil)
+        var duel = Gomoku()
+        for x in 3..<7 { duel.place(13 * 5 + x, 2); duel.place(13 * 8 + x, 1) }
+        precondition([13 * 5 + 2, 13 * 5 + 7].contains(duel.bestMove(roll) ?? -1))
+        var diagonal = Gomoku()
+        for k in 0..<5 { diagonal.place(k * 14, 2) }
+        precondition(diagonal.winner == 2 && Gomoku().bestMove(roll) == 84)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

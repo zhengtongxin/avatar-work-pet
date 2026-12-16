@@ -37,7 +37,8 @@ Click the **💰 coin count** on the avatar. The games open right under the card
 - **Fishing:** a cast costs 1 energy; with none, the catch sells for half. Wait for the bite, reel in, then sell your catch for coins.
 - **Pet:** snacks keep your pet full (6, 12 or 24 hours) and level it up. A full pet makes every game pay 20% more; a hungry one shows 🍽️ and naps. Each level up to 6 gives 1 more energy every morning and better luck at the pond. Save up for a bow, hat or crown.
 - **Snake, Match and Mewdoku:** three more ways to earn coins. Every game follows your avatar: a cat plays Mewdoku with fish and yarn, a shiba plays Dogdoku with bones and balls.
-- **2048:** the classic number puzzle. New best tiles pay coins.
+- **Gomoku:** five in a row against a rival. A win pays 8 coins.
+- **2048:** the classic number puzzle. Every game pays at 512, 1024 and 2048.
 - **Week:** your last 7 days of toilet breaks, walks and water, and your water streak.
 
 ## Salary Dashboard
