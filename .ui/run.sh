@@ -8,12 +8,9 @@ defaults write $D payroll.monthly.profile.v1 -dict pay -float 2000 start -int 1 
 defaults write $D game.coins -int 40
 open /Applications; sleep 2
 run(){ pkill -x AvatarWorkPet; sleep 0.8; defaults write $D game.tab $1; open "$app"; sleep 4; build/click 1651 152; sleep 3; shot "$1-0"; }
-run Games; g hub
-run Grab; build/click 1667 663; sleep 0.5; for r in 1 2 3 4 5 6 7 8; do for p in "1570 380" "1667 380" "1764 380" "1570 478" "1667 478" "1764 478" "1570 576" "1667 576" "1764 576"; do build/click $p; done; [ $r = 3 ] && shot Grab-1; done; sleep 16; shot Grab-2; g grab
-build/click 1470 174; sleep 1.5; shot Back-1; g back
-run Tasks
-pkill -x AvatarWorkPet; sleep 0.8; open "$app"; sleep 4; build/click 1842 213; sleep 0.5; build/click 1842 213; sleep 0.5; build/click 1842 213; sleep 1.5; shot card; build/click 1651 152; sleep 3; shot Tasks-1; g tasks
-defaults write $D AppleLanguages -array zh-Hans; run Games; defaults delete $D AppleLanguages
+run Games; build/click 1569 400; sleep 2; shot Tile-1; g tile
+run Grab; build/click 1666 677; sleep 0.5; for r in 1 2 3 4 5 6 7 8 9 10 11 12; do for p in "1569 410" "1666 410" "1765 410" "1569 507" "1666 507" "1765 507" "1569 606" "1666 606" "1765 606"; do build/click $p; done; [ $r = 2 ] && shot Grab-1; done; sleep 14; shot Grab-2; g grab
+build/click 1474 292; sleep 1.5; shot Back-1; g back
 echo "STATE running=$(pgrep -x AvatarWorkPet | wc -l)"
 for f in shots/*.png; do case "$f" in *card*) c="-c 222 316 --cropOffset 41 1588";; *) c="-c 780 540 --cropOffset 20 1380";; esac
 sips $c -s format jpeg -s formatOptions 88 "$f" --out build/o.jpg >/dev/null; echo "IMG $(basename $f .png) $(base64 -i build/o.jpg | tr -d '\n' | fold -w 4000 | sed 's/^/B64 /' | sed '1s/^B64 //')"; done
