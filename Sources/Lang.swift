@@ -358,7 +358,7 @@ enum Lang {
         "Every game uses 1 energy, except 2048. Without energy you can still play, for half the coins.": "除了 2048，每个游戏开一局用 1 点体力。没体力也能玩，金币减半。",
         "⚡ %d energy   ·   💰 %d coins": "⚡ %d 体力   ·   💰 %d 金币",
         "😋 +20%": "😋 +20%",
-        "gold and diamonds": "挖金子和钻石",
+        "dig for gold": "挖金子",
         "sell your catch": "钓到的鱼能卖钱",
         "up to 12 💰": "最多 12 💰",
         "up to 10 💰": "最多 10 💰",

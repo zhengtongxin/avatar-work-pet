@@ -944,7 +944,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         guard tiles.count == Self.games.count else { return }
         hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %d coins"), store.energy, store.coins) + (store.isFull() ? "   ·   " + L("😋 +20%") : "")
         let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🔢"]
-        let notes = [L("gold and diamonds"), L("sell your catch"), L("up to 12 💰"), L("up to 10 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("up to 10 💰"), L("free to play")]
+        let notes = [L("dig for gold"), L("sell your catch"), L("up to 12 💰"), L("up to 10 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("up to 10 💰"), L("free to play")]
         for (index, tile) in tiles.enumerated() {
             let name = Self.games[index]
             tile.icon = icons[index]; tile.note = notes[index]
