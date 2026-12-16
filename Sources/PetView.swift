@@ -209,6 +209,8 @@ final class PetView: NSView {
     }
 
     @objc private func record(_ sender: NSButton) {
+        // A tap answers at once, even in the middle of a nap.
+        frames?.invalidate(); frames = nil
         play([Motion.hop, .trot, .sip].indices.contains(sender.tag) ? [Motion.hop, .trot, .sip][sender.tag] : .pop); onRecord?(sender.tag)
     }
 
