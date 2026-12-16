@@ -75,6 +75,51 @@ import Foundation
         var tired = MinerRound(items: [MinerRound.Item(kind: .gold, x: 180, y: 200, radius: 23, value: 5, speed: 115)])
         tired.half = true; tired.fire(); for _ in 0..<90 { tired.step(1.0 / 30) }
         precondition(tired.earned == 2 && tired.lastValue == 2)
+        // Sudoku: valid, one answer, right picks fill, wrong picks count.
+        var dice = 11
+        let roll: (Int) -> Int = { n in dice = (dice * 1103515245 + 12345) & 0x7fffffff; return (dice >> 8) % n }
+        var puzzle = Sudoku6.make(roll)
+        for line in 0..<6 {
+            var row = Set<Int>(), column = Set<Int>(), box = Set<Int>()
+            let top = line / 2 * 2, left = line % 2 * 3
+            for k in 0..<6 {
+                row.insert(puzzle.solution[line * 6 + k])
+                column.insert(puzzle.solution[k * 6 + line])
+                box.insert(puzzle.solution[(top + k / 3) * 6 + left + k % 3])
+            }
+            precondition(row.count == 6); precondition(column.count == 6); precondition(box.count == 6)
+        }
+        let blanks = puzzle.cells.filter { $0 == nil }.count
+        precondition(blanks >= 12 && blanks <= 20); precondition(Sudoku6.count(puzzle.cells, limit: 2) == 1); precondition(!puzzle.solved)
+        let empty = puzzle.cells.firstIndex(where: { $0 == nil })!
+        let wrong = (puzzle.solution[empty] + 1) % 6
+        precondition(!puzzle.place(wrong, at: empty)); precondition(puzzle.mistakes == 1); precondition(puzzle.cells[empty] == nil)
+        for index in 0..<36 where puzzle.cells[index] == nil { precondition(puzzle.place(puzzle.solution[index], at: index)) }
+        precondition(puzzle.solved); precondition(Sudoku6.reward(mistakes: 1) == 6); precondition(Sudoku6.reward(mistakes: 0) == 8 && Sudoku6.reward(mistakes: 9) == 1)
+
+        // Memory: pairs match, misses close, fewer tries pay more.
+        var memory = MemoryGame.make(roll)
+        precondition(memory.cards.count == 16)
+        for id in 0..<8 { precondition(memory.cards.filter { $0 == id }.count == 2) }
+        let a = 0
+        let twin = memory.cards.indices.first(where: { $0 != a && memory.cards[$0] == memory.cards[a] })!
+        let other = memory.cards.indices.first(where: { memory.cards[$0] != memory.cards[a] })!
+        precondition(memory.flip(a) == .first); precondition(memory.flip(a) == .ignored)
+        precondition(memory.flip(other) == .miss); precondition(memory.flip(twin) == .ignored)
+        memory.closeOpen()
+        precondition(memory.flip(a) == .first); precondition(memory.flip(twin) == .match)
+        precondition(memory.attempts == 2); precondition(memory.matched == Set([a, twin])); precondition(!memory.finished)
+        precondition(MemoryGame.reward(attempts: 8) == 10); precondition(MemoryGame.reward(attempts: 12) == 6); precondition(MemoryGame.reward(attempts: 40) == 1)
+
+        // Snake: eats, grows, cannot reverse, dies at the wall.
+        var snake = SnakeGame.make(roll)
+        snake.food = snake.body[0] + 1
+        snake.turn(.left); snake.step(roll)
+        precondition(snake.eaten == 1 && snake.body.count == 4); precondition(snake.direction == .right && !snake.over)
+        precondition(!snake.body.contains(snake.food))
+        snake.food = 0
+        for _ in 0..<20 { snake.step(roll) }
+        precondition(snake.over); precondition(SnakeGame.reward(eaten: 5) == 2); precondition(SnakeGame.reward(eaten: 99) == 12)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)
@@ -82,6 +127,6 @@ import Foundation
             precondition(one.x >= 30 && one.x <= 330 && one.y >= 115 && one.y <= 276)
             for other in made.items[(a + 1)...] { precondition(hypot(one.x - other.x, one.y - other.y) >= one.radius + other.radius) }
         }
-        print("Game rules, miner, 2048 moves and daily limits passed.")
+        print("Game rules, miner, sudoku, memory, snake, 2048 and daily limits passed.")
     }
 }

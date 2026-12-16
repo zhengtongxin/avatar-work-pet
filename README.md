@@ -36,6 +36,7 @@ Click the **💰 coin count** on the avatar. The games open right under the card
 - **Mine:** a 30-second dig costs 1 energy. With no energy you can still dig, for half the coins. Drop the swinging claw on gold and diamonds; rocks only waste time. This is the main way to earn coins.
 - **Fishing:** a cast costs 1 energy; with none, the catch sells for half. Wait for the bite, reel in, then sell your catch for coins.
 - **Pet:** spend coins on snacks to level up your pet, or save up for a bow, hat or crown.
+- **Snake, Match and Mewdoku:** three more ways to earn coins. Every game follows your avatar: a cat plays Mewdoku with fish and yarn, a shiba plays Dogdoku with bones and balls.
 - **2048:** the classic number puzzle. New best tiles pay coins.
 - **Week:** your last 7 days of toilet breaks, walks and water, and your water streak.
 

@@ -44,12 +44,151 @@ private func page(_ content: NSView) -> NSView {
     return view
 }
 
+/// Six small pictures that go with each avatar. Sudoku, the memory cards and the snake's food use them.
+enum PetTheme {
+    static let sets: [String: [String]] = [
+        "cat": ["🐟", "🧶", "🥛", "🐭", "🐾", "🎀"], "shiba": ["🦴", "🎾", "🥩", "🏠", "🐾", "🧦"],
+        "panda": ["🎋", "🍃", "🥟", "🍎", "🐾", "⛰️"], "rabbit": ["🥕", "🥬", "🌼", "🍓", "🐾", "🌙"],
+        "bear": ["🍯", "🐝", "🍇", "🐟", "🐾", "🌲"], "frog": ["🪰", "🌸", "🌧️", "🍃", "🐾", "💧"],
+        "penguin": ["🐟", "🧊", "❄️", "🦐", "🐾", "🧣"], "capybara": ["🍊", "🌿", "♨️", "🍉", "🐾", "🌾"]]
+    /// Each avatar has its own name for sudoku.
+    static let sudokus = ["cat": "Mewdoku", "shiba": "Dogdoku", "panda": "Pandoku", "rabbit": "Bundoku",
+                          "bear": "Beardoku", "frog": "Frogdoku", "penguin": "Pengdoku", "capybara": "Capydoku"]
+    static func sudoku(_ avatar: String) -> String { sudokus[avatar] ?? "Petdoku" }
+    static func symbols(_ avatar: String) -> [String] { sets[avatar] ?? ["⭐️", "🍀", "🎈", "🍎", "🐾", "🌙"] }
+}
+
+private func stamp(_ string: String, _ size: CGFloat, in rect: NSRect) {
+    let centred = NSMutableParagraphStyle(); centred.alignment = .center
+    let glyph = NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: size), .paragraphStyle: centred])
+    let height = glyph.size().height
+    glyph.draw(in: NSRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height))
+}
+
+private final class SudokuView: NSView {
+    var puzzle: Sudoku6? { didSet { needsDisplay = true } }
+    var symbols: [String] = [] { didSet { needsDisplay = true } }
+    var selected: Int? { didSet { needsDisplay = true } }
+    var onSelect: ((Int) -> Void)?
+    override var isFlipped: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil), side = bounds.width / 6
+        onSelect?(min(5, max(0, Int(point.y / side))) * 6 + min(5, max(0, Int(point.x / side))))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).addClip()
+        NSColor.white.withAlphaComponent(0.85).setFill(); bounds.fill()
+        let side = bounds.width / 6
+        if let puzzle = puzzle {
+            for index in 0..<36 {
+                let cell = NSRect(x: CGFloat(index % 6) * side, y: CGFloat(index / 6) * side, width: side, height: side)
+                if puzzle.given[index] { NSColor(srgbRed: 0.93, green: 0.91, blue: 0.85, alpha: 1).setFill(); cell.fill() }
+                if selected == index { NSColor(srgbRed: 0.76, green: 0.89, blue: 0.78, alpha: 1).setFill(); cell.fill() }
+                if let value = puzzle.cells[index], symbols.indices.contains(value) { stamp(symbols[value], side * 0.56, in: cell) }
+            }
+        }
+        // Thick lines mark the 2-by-3 boxes.
+        for k in 1..<6 {
+            NSColor(white: 0.25, alpha: k % 3 == 0 ? 0.75 : 0.18).setFill()
+            NSRect(x: CGFloat(k) * side - (k % 3 == 0 ? 1 : 0.5), y: 0, width: k % 3 == 0 ? 2 : 1, height: bounds.height).fill()
+            NSColor(white: 0.25, alpha: k % 2 == 0 ? 0.75 : 0.18).setFill()
+            NSRect(x: 0, y: CGFloat(k) * side - (k % 2 == 0 ? 1 : 0.5), width: bounds.width, height: k % 2 == 0 ? 2 : 1).fill()
+        }
+    }
+}
+
+private final class MemoryView: NSView {
+    var game: MemoryGame? { didSet { needsDisplay = true } }
+    var symbols: [String] = [] { didSet { needsDisplay = true } }
+    var face: NSImage? { didSet { needsDisplay = true } }
+    var onFlip: ((Int) -> Void)?
+    override var isFlipped: Bool { true }
+    private let gap: CGFloat = 8
+    private var side: CGFloat { (bounds.width - gap * 3) / 4 }
+    private func card(_ index: Int) -> NSRect {
+        NSRect(x: CGFloat(index % 4) * (side + gap), y: CGFloat(index / 4) * (side + gap), width: side, height: side)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let index = (0..<16).first(where: { card($0).contains(point) }) { onFlip?(index) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        for index in 0..<16 {
+            let rect = card(index), shape = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+            let matched = game?.matched.contains(index) == true
+            guard let game = game, matched || game.open.contains(index) else {
+                NSColor(srgbRed: 0.36, green: 0.51, blue: 0.43, alpha: game == nil ? 0.45 : 1).setFill(); shape.fill()
+                stamp("🐾", side * 0.34, in: rect)
+                continue
+            }
+            NSColor.white.withAlphaComponent(matched ? 0.55 : 0.95).setFill(); shape.fill()
+            let id = game.cards[index]
+            if id == 7, let face = face {
+                face.draw(in: rect.insetBy(dx: side * 0.14, dy: side * 0.14), from: .zero, operation: .sourceOver, fraction: matched ? 0.6 : 1, respectFlipped: true, hints: nil)
+            } else {
+                stamp(id < symbols.count ? symbols[id] : id == 6 ? "💰" : "⭐️", side * 0.5, in: rect)
+            }
+        }
+    }
+}
+
+private final class SnakeView: NSView {
+    var game: SnakeGame? { didSet { needsDisplay = true } }
+    var face: NSImage?
+    var food = "🍎"
+    var onTurn: ((SnakeGame.Direction) -> Void)?
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+
+    /// Arrow keys or W A S D.
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123, 0: onTurn?(.left)
+        case 124, 2: onTurn?(.right)
+        case 126, 13: onTurn?(.up)
+        case 125, 1: onTurn?(.down)
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).addClip()
+        NSColor(srgbRed: 0.90, green: 0.94, blue: 0.86, alpha: 1).setFill(); bounds.fill()
+        let side = bounds.width / CGFloat(SnakeGame.columns)
+        func cell(_ index: Int) -> NSRect {
+            NSRect(x: CGFloat(index % SnakeGame.columns) * side, y: CGFloat(index / SnakeGame.columns) * side, width: side, height: side)
+        }
+        guard let game = game else { return }
+        stamp(food, side * 0.72, in: cell(game.food))
+        for (order, index) in game.body.enumerated().reversed() {
+            let rect = cell(index)
+            if order == 0 {
+                if let face = face {
+                    face.draw(in: rect.insetBy(dx: -4, dy: -4), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                } else {
+                    NSColor(srgbRed: 0.24, green: 0.40, blue: 0.32, alpha: 1).setFill(); NSBezierPath(ovalIn: rect).fill()
+                }
+            } else {
+                NSColor(srgbRed: 0.36, green: 0.51, blue: 0.43, alpha: 1).setFill()
+                NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 6, yRadius: 6).fill()
+            }
+        }
+    }
+}
+
 /// The pond: a rod on the bank, a float that lands, bobs and dips, and the catch flying out.
 private final class PondView: NSView {
     enum Scene: Equatable { case idle, waiting, bite, caught(String), away(String) }
     /// Seconds since the scene began.
     var clock = 0.0 { didSet { needsDisplay = true } }
     var scene = Scene.idle { didSet { clock = 0; needsDisplay = true } }
+    /// The avatar, sitting on the bank.
+    var angler: NSImage? { didSet { needsDisplay = true } }
     override var isFlipped: Bool { true }
 
     private func emoji(_ string: String, _ size: CGFloat, at point: NSPoint, alpha: CGFloat = 1) {
@@ -82,7 +221,8 @@ private final class PondView: NSView {
         // The bank and the rod.
         NSColor(srgbRed: 0.52, green: 0.72, blue: 0.45, alpha: 1).setFill()
         NSBezierPath(ovalIn: NSRect(x: -50, y: surface - 14, width: 120, height: 60)).fill()
-        let handle = NSPoint(x: 26, y: surface + 2), rodTip = NSPoint(x: 96, y: 20)
+        angler?.draw(in: NSRect(x: 4, y: surface - 34, width: 38, height: 38), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let handle = NSPoint(x: 34, y: surface - 6), rodTip = NSPoint(x: 96, y: 20)
         let rod = NSBezierPath(); rod.move(to: handle); rod.line(to: rodTip); rod.lineWidth = 3; rod.lineCapStyle = .round
         NSColor(srgbRed: 0.45, green: 0.31, blue: 0.20, alpha: 1).setStroke(); rod.stroke()
 
@@ -271,7 +411,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var content: NSView?
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
-    private static let names = ["Pet", "Mine", "Fishing", "2048", "Week"]
+    private static let names = ["Pet", "Mine", "Fishing", "Snake", "Match", "Sudoku", "2048", "Week"]
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
@@ -291,6 +431,16 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let mine = MinerView(), mineNote = text("", 13), mineHud = text("", 13, .medium)
     private var mineButton: NSButton?
     private var mineTimer: Timer?
+
+    /// The chosen avatar's name, which sets the pictures the games use.
+    var avatarName: (() -> String)?
+    private var symbols: [String] { PetTheme.symbols(avatarName?() ?? "") }
+    private let snakeView = SnakeView(), snakeHud = text("", 13, .medium), snakeNote = text("", 13)
+    private var snakeButton: NSButton?, snakeTimer: Timer?, snakeTired = false
+    private let memoryView = MemoryView(), memoryHud = text("", 13, .medium), memoryNote = text("", 13)
+    private var memoryButton: NSButton?, memoryTired = false
+    private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
+    private var sudokuButton: NSButton?, sudokuTired = false, palette: [NSButton] = []
 
 
     private let grid = GridView(), scoreLabel = text("", 13, .medium)
@@ -315,19 +465,20 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     /// Forgets the built views so they are made again in the current language.
-    func reset() { pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
+    func reset() { snakeTimer?.invalidate(); snakeTimer = nil; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 420, height: 524)
+        let frame = NSRect(x: 0, y: 0, width: 470, height: 524)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [petPage(), minePage(), fishingPage(), puzzlePage(), weekPage()]
+        let pages = [petPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), puzzlePage(), weekPage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
         }
         tabs.tabViewType = .noTabsNoBorder
         let control = NSSegmentedControl(labels: Self.names.map { L($0) }, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
+        control.controlSize = .small; control.font = .systemFont(ofSize: 11)
         let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
         control.selectedSegment = start; tabs.selectTabViewItem(at: start)
         picker = control; tabs.delegate = self
@@ -348,12 +499,17 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func focusGrid() {
-        if tabs.selectedTabViewItem?.identifier as? String == "2048" { grid.window?.makeFirstResponder(grid) }
+        switch tabs.selectedTabViewItem?.identifier as? String {
+        case "2048": grid.window?.makeFirstResponder(grid)
+        case "Snake": snakeView.window?.makeFirstResponder(snakeView)
+        case "Mine": mine.window?.makeFirstResponder(mine)
+        default: break
+        }
     }
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshPuzzle(); refreshWeek()
+        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshPuzzle(); refreshWeek()
     }
 
     // MARK: Pet
@@ -453,11 +609,171 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func refreshMine() {
+        mine.miner = avatarImage?(); pond.angler = mine.miner
         let round = mine.round
         let left = round.map { max(0, Int(($0.time >= MinerRound.duration ? 0 : MinerRound.duration - $0.time).rounded(.up))) } ?? Int(MinerRound.duration)
         mineHud.stringValue = String(format: L("⏱ %d s   ·   💰 +%d   ·   ⚡ %d"), left, round?.earned ?? 0, store.energy)
         mineButton?.title = mineTimer != nil ? L("Digging…") : store.energy > 0 ? L("Start digging  ·  ⚡ 1") : L("Start digging  ·  no energy, half coins")
         mineButton?.isEnabled = mineTimer == nil
+    }
+
+    // MARK: Shared rules for the small games
+
+    /// Takes 1 energy for a game. True means there was none, which halves the reward.
+    private func startTired() -> Bool {
+        let tired = store.energy == 0
+        if !tired { store.energy -= 1 }
+        return tired
+    }
+
+    private func pay(_ coins: Int, tired: Bool) -> Int {
+        let paid = tired ? coins / 2 : coins
+        if paid > 0 { store.coins += paid }
+        return paid
+    }
+
+    private func startTitle(_ name: String) -> String {
+        String(format: store.energy > 0 ? L("%@  ·  ⚡ 1") : L("%@  ·  no energy, half coins"), name)
+    }
+
+    // MARK: Snake
+
+    private func snakePage() -> NSView {
+        snakeView.widthAnchor.constraint(equalToConstant: 330).isActive = true
+        snakeView.heightAnchor.constraint(equalToConstant: 286).isActive = true
+        snakeView.onTurn = { [weak self] direction in self?.snakeView.game?.turn(direction) }
+        let button = ActionButton("") { [weak self] in self?.startSnake() }
+        button.controlSize = .large; snakeButton = button
+        if snakeView.game == nil { snakeNote.stringValue = L("Eat as much as you can. Do not hit the wall or yourself.") }
+        let help = text(L("Arrow keys or W A S D. Every 2 bites pay 1 coin, up to 12 a game."), 11, wrap: 340)
+        help.textColor = .secondaryLabelColor
+        return page(column([snakeHud, snakeView, button, snakeNote, help], gap: 8))
+    }
+
+    private func startSnake() {
+        guard snakeTimer == nil else { return }
+        snakeTired = startTired()
+        snakeView.game = SnakeGame.make(roll)
+        snakeNote.stringValue = snakeTired ? L("No energy, so this game pays half.") : L("Go!")
+        snakeView.window?.makeFirstResponder(snakeView)
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in self?.snakeTick() }
+        RunLoop.main.add(timer, forMode: .common); snakeTimer = timer
+        refreshSnake()
+    }
+
+    private func snakeTick() {
+        guard var game = snakeView.game else { return }
+        game.step(roll)
+        snakeView.game = game
+        if game.over {
+            snakeTimer?.invalidate(); snakeTimer = nil
+            let paid = pay(SnakeGame.reward(eaten: game.eaten), tired: snakeTired)
+            snakeNote.stringValue = String(format: L("Game over. %d bites, +%d 💰"), game.eaten, paid)
+        }
+        refreshSnake()
+    }
+
+    private func refreshSnake() {
+        snakeView.face = avatarImage?(); snakeView.food = symbols.first ?? "🍎"
+        snakeHud.stringValue = String(format: L("Bites %d   ·   ⚡ %d"), snakeView.game?.eaten ?? 0, store.energy)
+        snakeButton?.title = snakeTimer != nil ? L("Playing…") : startTitle(L("Start"))
+        snakeButton?.isEnabled = snakeTimer == nil
+    }
+
+    // MARK: Match
+
+    private func memoryPage() -> NSView {
+        memoryView.widthAnchor.constraint(equalToConstant: 284).isActive = true
+        memoryView.heightAnchor.constraint(equalToConstant: 284).isActive = true
+        memoryView.onFlip = { [weak self] index in self?.flipCard(index) }
+        let button = ActionButton("") { [weak self] in self?.startMemory() }
+        button.controlSize = .large; memoryButton = button
+        if memoryView.game == nil { memoryNote.stringValue = L("Find the eight pairs in as few tries as you can.") }
+        let help = text(L("A game with 8 to 10 tries pays 10 coins. Each extra try pays 1 less."), 11, wrap: 340)
+        help.textColor = .secondaryLabelColor
+        return page(column([memoryHud, memoryView, button, memoryNote, help], gap: 8))
+    }
+
+    private func startMemory() {
+        memoryTired = startTired()
+        memoryView.game = MemoryGame.make(roll)
+        memoryNote.stringValue = memoryTired ? L("No energy, so this game pays half.") : L("Find the eight pairs in as few tries as you can.")
+        refreshMemory()
+    }
+
+    private func flipCard(_ index: Int) {
+        guard var game = memoryView.game, !game.finished else { return }
+        let outcome = game.flip(index)
+        memoryView.game = game
+        if outcome == .miss {
+            let timer = Timer(timeInterval: 0.7, repeats: false) { [weak self] _ in self?.memoryView.game?.closeOpen() }
+            RunLoop.main.add(timer, forMode: .common)
+        } else if outcome == .match, game.finished {
+            let paid = pay(MemoryGame.reward(attempts: game.attempts), tired: memoryTired)
+            memoryNote.stringValue = String(format: L("All pairs found in %d tries. +%d 💰"), game.attempts, paid)
+        }
+        refreshMemory()
+    }
+
+    private func refreshMemory() {
+        memoryView.face = avatarImage?(); memoryView.symbols = symbols
+        memoryHud.stringValue = String(format: L("Tries %d   ·   ⚡ %d"), memoryView.game?.attempts ?? 0, store.energy)
+        memoryButton?.title = startTitle(L("New game"))
+    }
+
+    // MARK: Sudoku
+
+    private func sudokuPage() -> NSView {
+        sudokuView.widthAnchor.constraint(equalToConstant: 276).isActive = true
+        sudokuView.heightAnchor.constraint(equalToConstant: 276).isActive = true
+        sudokuView.onSelect = { [weak self] index in
+            guard let self = self, let puzzle = self.sudokuView.puzzle, puzzle.cells[index] == nil else { return }
+            self.sudokuView.selected = index
+        }
+        palette = (0..<6).map { value in ActionButton("") { [weak self] in self?.placePicture(value) } }
+        let button = ActionButton("") { [weak self] in self?.startSudoku() }
+        sudokuButton = button
+        if sudokuView.puzzle == nil { sudokuNote.stringValue = L("Fill the grid so no picture repeats.") }
+        let help = text(L("Every row, column and box holds each picture once. A clean solve pays 8 coins; each mistake costs 2."), 11, wrap: 360)
+        help.textColor = .secondaryLabelColor
+        return page(column([sudokuTitle, sudokuView, row(palette, gap: 6), button, sudokuNote, help], gap: 7))
+    }
+
+    private func startSudoku() {
+        sudokuTired = startTired()
+        sudokuView.puzzle = Sudoku6.make(roll); sudokuView.selected = nil
+        sudokuNote.stringValue = sudokuTired ? L("No energy, so this game pays half.") : L("Pick an empty square, then pick what goes there.")
+        refreshSudoku()
+    }
+
+    private func placePicture(_ value: Int) {
+        guard var puzzle = sudokuView.puzzle, !puzzle.solved else { return }
+        guard let index = sudokuView.selected else { sudokuNote.stringValue = L("Pick an empty square first."); return }
+        let right = puzzle.place(value, at: index)
+        sudokuView.puzzle = puzzle
+        if !right {
+            sudokuNote.stringValue = String(format: L("That does not go there. Mistakes: %d"), puzzle.mistakes)
+        } else if puzzle.solved {
+            sudokuView.selected = nil
+            let paid = pay(Sudoku6.reward(mistakes: puzzle.mistakes), tired: sudokuTired)
+            sudokuNote.stringValue = String(format: L("Solved with %d mistakes. +%d 💰"), puzzle.mistakes, paid)
+        } else {
+            sudokuView.selected = nil; sudokuNote.stringValue = " "
+        }
+        refreshSudoku()
+    }
+
+    private func refreshSudoku() {
+        let pictures = symbols
+        sudokuView.symbols = pictures
+        let active = sudokuView.puzzle.map { !$0.solved } ?? false
+        for (value, button) in palette.enumerated() {
+            button.title = pictures.indices.contains(value) ? pictures[value] : "?"
+            button.isEnabled = active
+        }
+        sudokuTitle.stringValue = L(PetTheme.sudoku(avatarName?() ?? ""))
+        if let index = Self.names.firstIndex(of: "Sudoku") { picker?.setLabel(sudokuTitle.stringValue, forSegment: index) }
+        sudokuButton?.title = startTitle(L("New puzzle"))
     }
 
     // MARK: Fishing

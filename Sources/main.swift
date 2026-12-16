@@ -158,6 +158,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc func openPlay() {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
+        playWindow.avatarName = { [weak self] in self?.avatarChoice ?? "" }
         playWindow.history = { [weak self] count in
             guard let self = self else { return [] }
             let names = DateFormatter(); names.locale = Locale(identifier: Lang.zh ? "zh_CN" : "en_US_POSIX"); names.dateFormat = "EEE"
@@ -400,6 +401,8 @@ final class App: NSObject, NSApplicationDelegate {
     func showAvatar() {
         pet.avatar = avatarChoice == "photo" ? NSImage(contentsOf: avatarFile) : nil
         pet.character = Avatar(rawValue: avatarChoice) ?? .cat
+        // The games use the avatar and its pictures, so they follow a change at once.
+        playWindow.refresh()
     }
 
     @objc func pickAvatar(_ sender: NSMenuItem) {

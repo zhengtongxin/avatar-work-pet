@@ -147,6 +147,160 @@ struct MinerRound {
     }
 }
 
+enum Shuffle {
+    /// 0..<n in random order. `roll(k)` returns 0..<k.
+    static func indexes(_ n: Int, _ roll: (Int) -> Int) -> [Int] {
+        var order = Array(0..<n)
+        for i in stride(from: n - 1, to: 0, by: -1) { order.swapAt(i, roll(i + 1)) }
+        return order
+    }
+}
+
+/// A 6 by 6 picture sudoku: every row, column and 2-by-3 box holds each of six pictures once.
+struct Sudoku6 {
+    var solution: [Int]
+    var given: [Bool]
+    var cells: [Int?]
+    var mistakes = 0
+
+    var solved: Bool { !cells.contains(where: { $0 == nil }) }
+    static func reward(mistakes: Int) -> Int { max(1, 8 - 2 * mistakes) }
+
+    static func fits(_ cells: [Int?], _ index: Int, _ value: Int) -> Bool {
+        let r = index / 6, c = index % 6
+        for k in 0..<6 where cells[r * 6 + k] == value || cells[k * 6 + c] == value { return false }
+        let top = r / 2 * 2, left = c / 3 * 3
+        for rr in top..<(top + 2) { for cc in left..<(left + 3) where cells[rr * 6 + cc] == value { return false } }
+        return true
+    }
+
+    /// Number of ways to finish the grid, counted up to `limit`.
+    static func count(_ cells: [Int?], limit: Int) -> Int {
+        var work = cells
+        func solve() -> Int {
+            guard let index = work.firstIndex(where: { $0 == nil }) else { return 1 }
+            var total = 0
+            for value in 0..<6 where fits(work, index, value) {
+                work[index] = value; total += solve(); work[index] = nil
+                if total >= limit { break }
+            }
+            return total
+        }
+        return solve()
+    }
+
+    /// A shuffled valid grid with squares removed while it still has exactly one answer.
+    static func make(_ roll: (Int) -> Int, blanks: Int = 20) -> Sudoku6 {
+        let pictures = Shuffle.indexes(6, roll)
+        var rows: [Int] = []
+        for band in Shuffle.indexes(3, roll) { rows += roll(2) == 1 ? [band * 2 + 1, band * 2] : [band * 2, band * 2 + 1] }
+        var columns: [Int] = []
+        for stack in Shuffle.indexes(2, roll) { columns += Shuffle.indexes(3, roll).map { stack * 3 + $0 } }
+        var solution = [Int](repeating: 0, count: 36)
+        for r in 0..<6 {
+            for c in 0..<6 {
+                let row = rows[r], column = columns[c]
+                solution[r * 6 + c] = pictures[(3 * (row % 2) + row / 2 + column) % 6]
+            }
+        }
+        var cells: [Int?] = solution.map { Optional($0) }
+        var removed = 0
+        for index in Shuffle.indexes(36, roll) {
+            if removed >= blanks { break }
+            let kept = cells[index]; cells[index] = nil
+            if count(cells, limit: 2) == 1 { removed += 1 } else { cells[index] = kept }
+        }
+        return Sudoku6(solution: solution, given: cells.map { $0 != nil }, cells: cells)
+    }
+
+    /// Fills an empty square if the picture is right; a wrong pick counts as a mistake.
+    mutating func place(_ value: Int, at index: Int) -> Bool {
+        guard cells.indices.contains(index), cells[index] == nil else { return false }
+        if solution[index] == value { cells[index] = value; return true }
+        mistakes += 1
+        return false
+    }
+}
+
+/// Sixteen cards, eight pairs.
+struct MemoryGame {
+    enum Outcome { case ignored, first, match, miss }
+    var cards: [Int]
+    var matched: Set<Int> = []
+    /// Face-up cards that are not matched yet; two at most.
+    var open: [Int] = []
+    var attempts = 0
+
+    var finished: Bool { matched.count == cards.count }
+    /// 10 coins for a nearly perfect game, less for each extra try.
+    static func reward(attempts: Int) -> Int { max(1, min(10, 18 - attempts)) }
+
+    static func make(_ roll: (Int) -> Int) -> MemoryGame { MemoryGame(cards: Shuffle.indexes(16, roll).map { $0 / 2 }) }
+
+    mutating func flip(_ index: Int) -> Outcome {
+        guard cards.indices.contains(index), !matched.contains(index), !open.contains(index), open.count < 2 else { return .ignored }
+        open.append(index)
+        guard open.count == 2 else { return .first }
+        attempts += 1
+        if cards[open[0]] == cards[open[1]] { matched.formUnion(open); open = []; return .match }
+        return .miss
+    }
+
+    mutating func closeOpen() { if open.count == 2 { open = [] } }
+}
+
+struct SnakeGame {
+    enum Direction { case up, down, left, right }
+    static let columns = 15, rows = 13
+    /// Cell numbers, head first.
+    var body: [Int]
+    var direction = Direction.right, pending = Direction.right
+    var food: Int
+    var eaten = 0
+    var over = false
+
+    /// Every 2 bites pay 1 coin, up to 12.
+    static func reward(eaten: Int) -> Int { min(12, eaten / 2) }
+
+    static func make(_ roll: (Int) -> Int) -> SnakeGame {
+        let row = rows / 2 * columns
+        var game = SnakeGame(body: [row + 7, row + 6, row + 5], food: 0)
+        game.placeFood(roll)
+        return game
+    }
+
+    private mutating func placeFood(_ roll: (Int) -> Int) {
+        let free = (0..<(Self.columns * Self.rows)).filter { !body.contains($0) }
+        if free.isEmpty { over = true } else { food = free[roll(free.count)] }
+    }
+
+    /// A snake cannot turn straight back on itself.
+    mutating func turn(_ to: Direction) {
+        switch (direction, to) {
+        case (.up, .down), (.down, .up), (.left, .right), (.right, .left): return
+        default: pending = to
+        }
+    }
+
+    mutating func step(_ roll: (Int) -> Int) {
+        guard !over, let head = body.first else { return }
+        direction = pending
+        var x = head % Self.columns, y = head / Self.columns
+        switch direction {
+        case .up: y -= 1
+        case .down: y += 1
+        case .left: x -= 1
+        case .right: x += 1
+        }
+        guard x >= 0, x < Self.columns, y >= 0, y < Self.rows else { over = true; return }
+        let next = y * Self.columns + x, grows = next == food
+        // The tail moves away this step unless the snake grows, so its square is free.
+        if (grows ? body : Array(body.dropLast())).contains(next) { over = true; return }
+        body.insert(next, at: 0)
+        if grows { eaten += 1; placeFood(roll) } else { body.removeLast() }
+    }
+}
+
 enum WeekStats {
     /// Days in a row with at least one entry, ending today. A day that has not started yet does not break it.
     static func streak(_ values: [Int]) -> Int {
