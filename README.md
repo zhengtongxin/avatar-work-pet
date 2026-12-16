@@ -31,9 +31,10 @@ Click the **🪙 coin count** on the avatar. The games open right under the card
 
 ![Play, attached to the card](docs/play.jpg)
 
-- **Coins:** logging water, a walk or a toilet break earns 1 coin, at most once every 20 minutes for each and 15 a day. Extra clicks earn nothing.
-- **Pet:** spend coins on snacks to level up your pet, or on a bow, hat or crown.
-- **Fishing:** cast, wait for the bite, then reel in. Collect all nine catches.
+- **Energy:** logging water, a walk or a toilet break gives 1 energy, at most once every 20 minutes for each and 15 a day. You also start each day with 5.
+- **Mine:** a 30-second dig costs 1 energy. Drop the swinging claw on gold and diamonds; rocks only waste time. This is the main way to earn coins.
+- **Fishing:** a cast costs 1 energy. Wait for the bite, reel in, then sell your catch for coins.
+- **Pet:** spend coins on snacks to level up your pet, or save up for a bow, hat or crown.
 - **Fortune:** draw one fortune a day.
 - **2048:** the classic number puzzle. New best tiles pay coins.
 - **Week:** your last 7 days of toilet breaks, walks and water, and your water streak.

@@ -23,33 +23,50 @@ import Foundation
         let name = "AvatarWorkPet.GameTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!; defer { defaults.removePersistentDomain(forName: name) }
         let store = GameStore(defaults: defaults); var day = "2026-12-15"; store.today = { day }
-        precondition(store.bait == 10 && !store.feed(0))
+        precondition(store.energy == 5 && !store.feed(0))
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        precondition(store.recordActivity(2, now: t0) && store.coins == 1 && store.bait == 11)
-        // Clicking again straight away earns nothing.
+        // Logging gives energy, never coins.
+        precondition(store.recordActivity(2, now: t0) && store.energy == 6 && store.coins == 0)
         for _ in 0..<10 { precondition(!store.recordActivity(2, now: t0.addingTimeInterval(60))) }
-        precondition(store.coins == 1 && store.bait == 11 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 1140)
-        precondition(store.recordActivity(1, now: t0.addingTimeInterval(60)) && store.coins == 2)
-        precondition(store.recordActivity(2, now: t0.addingTimeInterval(1200)) && store.coins == 3)
-        // Undo takes the coin back, and logging again right away restores it without a gain.
-        store.undoActivity(2); precondition(store.coins == 2 && store.bait == 12 && store.earnedToday == 2)
-        store.undoActivity(2); precondition(store.coins == 2)
-        precondition(store.recordActivity(2, now: t0.addingTimeInterval(1210)) && store.coins == 3)
+        precondition(store.energy == 6 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 1140)
+        precondition(store.recordActivity(1, now: t0.addingTimeInterval(60)) && store.energy == 7)
+        store.undoActivity(1); precondition(store.energy == 6 && store.earnedToday == 1)
+        store.undoActivity(1); precondition(store.energy == 6)
         for step in 1...40 { store.recordActivity(step % 3, now: t0.addingTimeInterval(1210 + Double(step) * 1300)) }
-        precondition(store.coins == 15 && store.bait == 25 && store.earnedToday == 15)
-        precondition(store.feed(0) && store.coins == 10 && store.xp == 10)
+        precondition(store.earnedToday == 15 && store.energy == 20 && store.coins == 0)
+        // Fish pay only when sold.
+        store.catchFish(Fishing.all[4]); store.catchFish(Fishing.all[0])
+        precondition(store.coins == 0 && store.fish["🦀"] == 1 && store.basketValue == 6)
+        precondition(store.sellFish() == 6 && store.coins == 6 && store.sellFish() == 0 && store.fish["🦀"] == 1)
+        store.coins = 20
+        precondition(store.feed(0) && store.coins == 5 && store.xp == 10)
         precondition(!store.chooseAccessory(0) && store.wearing == nil)
-        store.coins = 40
+        store.coins = 160
         precondition(store.chooseAccessory(0) && store.coins == 10 && store.wearing == "🎀")
         precondition(store.chooseAccessory(0) && store.wearing == nil && store.coins == 10 && store.chooseAccessory(0) && store.wearing == "🎀")
-        precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 12)
-        store.catchFish(Fishing.all[4]); precondition(store.fish["🦀"] == 1 && store.coins == 15)
-        store.board = fresh; precondition(GameStore(defaults: defaults).board == fresh)
-        precondition(store.tileReached(64) == 0 && store.tileReached(128) == 3 && store.tileReached(128) == 0 && store.tileReached(2048) == 20 && store.coins == 38)
+        precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 10 && store.energy == 21)
+        precondition(store.tileReached(64) == 0 && store.tileReached(128) == 3 && store.tileReached(128) == 0 && store.tileReached(2048) == 20 && store.coins == 33)
         precondition(WeekStats.streak([]) == 0 && WeekStats.streak([1, 0, 2, 3]) == 2 && WeekStats.streak([1, 2, 0]) == 2 && WeekStats.streak([1, 0, 0]) == 0)
-        store.coins = 15
+        store.board = fresh; precondition(GameStore(defaults: defaults).board == fresh)
         day = "2026-12-16"
-        precondition(store.bait == 10 && store.fortune == nil && store.earnedToday == 0 && store.coins == 15)
-        print("Game rules, 2048 moves and daily limits passed.")
+        precondition(store.energy == 5 && store.fortune == nil && store.earnedToday == 0 && store.coins == 33)
+
+        // Miner: a find straight below the claw comes up and pays; a miss pays nothing; the clock ends the dig.
+        var dig = MinerRound(items: [MinerRound.Item(kind: .gold, x: 180, y: 200, radius: 15, value: 3, speed: 115)])
+        dig.fire(); precondition(dig.hook == .out)
+        for _ in 0..<90 { dig.step(1.0 / 30) }
+        precondition(dig.earned == 3 && dig.collected == 1 && dig.items.isEmpty && dig.hook == .swinging)
+        dig.fire(); for _ in 0..<90 { dig.step(1.0 / 30) }
+        precondition(dig.earned == 3 && dig.hook == .swinging && !dig.finished)
+        for _ in 0..<900 { dig.step(1.0 / 30) }
+        precondition(dig.finished); dig.fire(); precondition(dig.hook == .swinging)
+        var seed = 7
+        let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
+        precondition(made.items.count == 9)
+        for (a, one) in made.items.enumerated() {
+            precondition(one.x >= 30 && one.x <= 330 && one.y >= 115 && one.y <= 276)
+            for other in made.items[(a + 1)...] { precondition(hypot(one.x - other.x, one.y - other.y) >= one.radius + other.radius) }
+        }
+        print("Game rules, miner, 2048 moves and daily limits passed.")
     }
 }

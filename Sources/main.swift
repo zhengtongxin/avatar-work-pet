@@ -57,9 +57,9 @@ final class App: NSObject, NSApplicationDelegate {
             self.activity.record(index); self.pet.nudge = nil
             let earned = self.gameStore.recordActivity(index), wait = self.gameStore.wait(for: index)
             self.refresh()
-            if earned { self.pet.flash(String(format: L("🪙 +1  ·  %d coins"), self.gameStore.coins)) }
-            else if wait > 0 { self.pet.flash(String(format: L("🪙 Next coin in %d min"), (wait + 59) / 60)) }
-            else { self.pet.flash(L("🪙 Daily coin limit reached")) }
+            if earned { self.pet.flash(String(format: L("⚡ +1  ·  %d energy to play"), self.gameStore.energy)) }
+            else if wait > 0 { self.pet.flash(String(format: L("⚡ Next energy in %d min"), (wait + 59) / 60)) }
+            else { self.pet.flash(L("⚡ Daily energy limit reached")) }
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.gameStore.undoActivity(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
@@ -282,7 +282,7 @@ final class App: NSObject, NSApplicationDelegate {
     func welcome() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert(); a.messageText = L("Meet your work pet")
-        a.informativeText = L("Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to earn coins, then click the coins to play.")
+        a.informativeText = L("Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to get energy, then click the coins to dig for gold and raise your pet.")
         a.addButton(withTitle: L("Set Salary…")); a.addButton(withTitle: L("Later"))
         a.window.level = .modalPanel
         if a.runModal() == .alertFirstButtonReturn { moyu.show() }

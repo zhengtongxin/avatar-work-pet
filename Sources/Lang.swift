@@ -223,7 +223,30 @@ enum Lang {
         "Not every day needs a headline.": "不是每一天都需要大新闻。",
         "Stretch your shoulders; they have carried a lot.": "活动一下肩膀，它们辛苦了。",
         "Write it down before you forget it.": "趁还记得，先写下来。",
-        "An early night is today's best plan.": "今晚早点睡，就是最好的安排。"
+        "An early night is today's best plan.": "今晚早点睡，就是最好的安排。",
+        "Mine": "挖矿",
+        "Earn coins by digging in the mine and selling fish. Both use energy, which you get by logging water, walks and toilet breaks.": "金币靠挖矿和卖鱼来赚，这两样都要花体力。记录喝水、走动和上厕所可以得到体力。",
+        "Each cast uses 1 energy. A catch pays only when you sell it.": "每次甩竿花 1 点体力。钓到的鱼要卖掉才有金币。",
+        "No energy left. Log water or a walk to get more.": "体力用完了。记录喝水或走动可以补充体力。",
+        "You caught a %@! It sells for %d coins.": "钓到了%@！能卖 %d 金币。",
+        "You pulled up an old boot. It is worth nothing.": "钓上来一只旧靴子，不值钱。",
+        "Cast  ·  ⚡ 1  (you have %d)": "甩竿  ·  ⚡ 1（剩 %d）",
+        "Sell catch  ·  %d coins": "卖鱼  ·  %d 金币",
+        "Sold! +%d coins": "卖掉了！金币 +%d",
+        "One draw a day. The first draw gives 1 energy.": "每天抽一次，第一次抽送 1 点体力。",
+        "The claw swings by itself. Drop it at the right moment.": "钩子会自己摆动，看准时机放下去。",
+        "A dig lasts 30 seconds and uses 1 energy. Big gold is worth more but comes up slowly. Rocks are worth nothing.": "每次挖矿 30 秒，花 1 点体力。大金块更值钱，但拉上来很慢。石头不值钱。",
+        "Click the mine or press Space to drop the claw.": "点一下矿区或按空格键放钩。",
+        "+%d coins": "金币 +%d",
+        "Just a rock.": "只是块石头。",
+        "Time is up. You dug up %d coins.": "时间到！这次挖到 %d 金币。",
+        "⏱ %d s   ·   🪙 +%d   ·   ⚡ %d": "⏱ %d 秒   ·   🪙 +%d   ·   ⚡ %d",
+        "Start digging  ·  ⚡ 1": "开始挖矿  ·  ⚡ 1",
+        "Digging…": "挖矿中…",
+        "⚡ +1  ·  %d energy to play": "⚡ +1  ·  现有 %d 点体力",
+        "⚡ Next energy in %d min": "⚡ %d 分钟后再得体力",
+        "⚡ Daily energy limit reached": "⚡ 今天的体力已拿满",
+        "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to get energy, then click the coins to dig for gold and raise your pet.": "输入你的月薪（新币），宠物会显示你今天已经赚了多少。数据只保存在这台 Mac 上。\n\n点击头像可以最小化。右键点它，或点菜单栏的爪子图标，可以找到其他功能。\n\n记录喝水和走动可以得到体力，点金币就能去挖矿赚钱、养宠物。"
     ]
 }
 

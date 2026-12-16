@@ -44,6 +44,59 @@ private func page(_ content: NSView) -> NSView {
     return view
 }
 
+/// The mine: sky and the pet on top, finds in the ground, a claw on a rope.
+private final class MinerView: NSView {
+    var round: MinerRound? { didSet { needsDisplay = true } }
+    var miner: NSImage?
+    var onFire: (() -> Void)?
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self); onFire?() }
+
+    /// Space or the down arrow drops the claw.
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 49 || event.keyCode == 125 { onFire?() } else { super.keyDown(with: event) }
+    }
+
+    private func fill(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) { NSColor(srgbRed: r, green: g, blue: b, alpha: 1).setFill() }
+
+    private func draw(_ item: MinerRound.Item, at point: NSPoint) {
+        let r = CGFloat(item.radius), box = NSRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)
+        switch item.kind {
+        case .gold:
+            fill(0.93, 0.70, 0.16); NSBezierPath(ovalIn: box).fill()
+            fill(1.0, 0.87, 0.42); NSBezierPath(ovalIn: NSRect(x: box.minX + r * 0.35, y: box.minY + r * 0.3, width: r * 0.7, height: r * 0.5)).fill()
+        case .rock:
+            fill(0.55, 0.52, 0.49); NSBezierPath(roundedRect: box, xRadius: r * 0.7, yRadius: r * 0.6).fill()
+            fill(0.66, 0.63, 0.60); NSBezierPath(ovalIn: NSRect(x: box.minX + r * 0.4, y: box.minY + r * 0.35, width: r * 0.6, height: r * 0.4)).fill()
+        case .diamond:
+            let centred = NSMutableParagraphStyle(); centred.alignment = .center
+            NSAttributedString(string: "💎", attributes: [.font: NSFont.systemFont(ofSize: r * 1.9), .paragraphStyle: centred])
+                .draw(in: NSRect(x: point.x - r * 1.6, y: point.y - r * 1.25, width: r * 3.2, height: r * 2.6))
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).addClip()
+        let ground = CGFloat(MinerRound.pivotY) + 22
+        fill(0.80, 0.91, 0.96); NSBezierPath(rect: NSRect(x: 0, y: 0, width: bounds.width, height: ground)).fill()
+        fill(0.74, 0.60, 0.44); NSBezierPath(rect: NSRect(x: 0, y: ground, width: bounds.width, height: bounds.height - ground)).fill()
+        fill(0.47, 0.66, 0.40); NSBezierPath(rect: NSRect(x: 0, y: ground - 4, width: bounds.width, height: 7)).fill()
+        let pivot = NSPoint(x: CGFloat(MinerRound.pivotX), y: CGFloat(MinerRound.pivotY))
+        miner?.draw(in: NSRect(x: pivot.x - 21, y: pivot.y - 38, width: 42, height: 42), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        guard let round = round else { return }
+        for item in round.items { draw(item, at: NSPoint(x: item.x, y: item.y)) }
+        let tip = NSPoint(x: round.tip.x, y: round.tip.y)
+        let rope = NSBezierPath(); rope.move(to: pivot); rope.line(to: tip); rope.lineWidth = 2
+        NSColor(srgbRed: 0.33, green: 0.27, blue: 0.22, alpha: 1).setStroke(); rope.stroke()
+        if let held = round.held {
+            let reach = CGFloat(held.radius)
+            draw(held, at: NSPoint(x: tip.x + CGFloat(sin(round.angle)) * reach, y: tip.y + CGFloat(cos(round.angle)) * reach))
+        }
+        fill(0.33, 0.27, 0.22); NSBezierPath(ovalIn: NSRect(x: tip.x - 5, y: tip.y - 5, width: 10, height: 10)).fill()
+    }
+}
+
 /// Seven days of toilet, walk and water counts as grouped bars.
 private final class WeekView: NSView {
     var days: [(label: String, counts: [Int])] = [] { didSet { needsDisplay = true } }
@@ -129,7 +182,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var content: NSView?
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
-    private static let names = ["Pet", "Fishing", "Fortune", "2048", "Week"]
+    private static let names = ["Pet", "Mine", "Fishing", "Fortune", "2048", "Week"]
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
@@ -141,6 +194,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var fishTimer: Timer?
     private let pond = text("🎣", 56), fishNote = text("", 13), collection = text("", 17, wrap: 360)
     private var fishButton: NSButton?
+    private var sellButton: NSButton?
+
+    private let mine = MinerView(), mineNote = text("", 13), mineHud = text("", 13, .medium)
+    private var mineButton: NSButton?
+    private var mineTimer: Timer?
 
     private let fortuneIcon = text("🥠", 56), fortuneTitle = text("", 18, .bold), fortuneLine = text("", 13, wrap: 320)
     private var fortuneButton: NSButton?
@@ -167,13 +225,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     /// Forgets the built views so they are made again in the current language.
-    func reset() { popover?.close(); popover = nil; content = nil }
+    func reset() { mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
         let frame = NSRect(x: 0, y: 0, width: 420, height: 492)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [petPage(), fishingPage(), fortunePage(), puzzlePage(), weekPage()]
+        let pages = [petPage(), minePage(), fishingPage(), fortunePage(), puzzlePage(), weekPage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
@@ -205,7 +263,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshFishing(); refreshFortune(); refreshPuzzle(); refreshWeek()
+        refreshPet(); refreshMine(); refreshFishing(); refreshFortune(); refreshPuzzle(); refreshWeek()
     }
 
     // MARK: Pet
@@ -218,7 +276,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         xpBar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         snackButtons = PetCare.snacks.indices.map { index in ActionButton("") { [weak self] in self?.feed(index) } }
         accessoryButtons = PetCare.accessories.indices.map { index in ActionButton("") { [weak self] in self?.dress(index) } }
-        let help = text(L("Log water, walks and toilet breaks to earn coins: one per activity every 20 minutes, up to 15 a day. Fishing and your daily fortune pay too."), 11, wrap: 340)
+        let help = text(L("Earn coins by digging in the mine and selling fish. Both use energy, which you get by logging water, walks and toilet breaks."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
         return page(column([hat, face, levelLabel, xpBar, coinLabel, text(L("SNACKS"), 11, .semibold), row(snackButtons),
                             text(L("ACCESSORIES"), 11, .semibold), row(accessoryButtons), petNote, help], gap: 8))
@@ -258,6 +316,58 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
     }
 
+    // MARK: Mine
+
+    private func minePage() -> NSView {
+        mine.widthAnchor.constraint(equalToConstant: CGFloat(MinerRound.width)).isActive = true
+        mine.heightAnchor.constraint(equalToConstant: CGFloat(MinerRound.height)).isActive = true
+        mine.onFire = { [weak self] in self?.mine.round?.fire() }
+        let button = ActionButton("") { [weak self] in self?.startDig() }
+        button.controlSize = .large; mineButton = button
+        if mineTimer == nil { mineNote.stringValue = L("The claw swings by itself. Drop it at the right moment.") }
+        let help = text(L("A dig lasts 30 seconds and uses 1 energy. Big gold is worth more but comes up slowly. Rocks are worth nothing."), 11, wrap: 340)
+        help.textColor = .secondaryLabelColor
+        return page(column([mineHud, mine, button, mineNote, help], gap: 8))
+    }
+
+    private func startDig() {
+        guard mineTimer == nil else { return }
+        guard store.energy > 0 else { mineNote.stringValue = L("No energy left. Log water or a walk to get more."); return }
+        store.energy -= 1
+        mine.miner = avatarImage?()
+        mine.round = MinerRound.make(roll)
+        mineNote.stringValue = L("Click the mine or press Space to drop the claw.")
+        mine.window?.makeFirstResponder(mine)
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.digTick() }
+        RunLoop.main.add(timer, forMode: .common); mineTimer = timer
+        refreshMine()
+    }
+
+    private func digTick() {
+        guard var round = mine.round else { return }
+        let before = round.collected, earned = round.earned
+        round.step(1.0 / 30)
+        mine.round = round
+        if round.collected > before {
+            mineNote.stringValue = round.lastValue > 0 ? String(format: L("+%d coins"), round.lastValue) : L("Just a rock.")
+            // Coins are paid as each find comes up, so closing the games mid-dig loses nothing.
+            if round.earned > earned { store.coins += round.earned - earned }
+        }
+        if round.finished {
+            mineTimer?.invalidate(); mineTimer = nil
+            mineNote.stringValue = String(format: L("Time is up. You dug up %d coins."), round.earned)
+        }
+        refreshMine()
+    }
+
+    private func refreshMine() {
+        let round = mine.round
+        let left = round.map { max(0, Int(($0.time >= MinerRound.duration ? 0 : MinerRound.duration - $0.time).rounded(.up))) } ?? Int(MinerRound.duration)
+        mineHud.stringValue = String(format: L("⏱ %d s   ·   🪙 +%d   ·   ⚡ %d"), left, round?.earned ?? 0, store.energy)
+        mineButton?.title = mineTimer == nil ? L("Start digging  ·  ⚡ 1") : L("Digging…")
+        mineButton?.isEnabled = mineTimer == nil
+    }
+
     // MARK: Fishing
 
     private func fishingPage() -> NSView {
@@ -271,9 +381,16 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if cast == .idle { fishNote.stringValue = L("Cast your line and wait for a bite.") }
         let button = ActionButton("") { [weak self] in self?.fishTapped() }
         button.controlSize = .large; fishButton = button
-        let help = text(L("10 bait a day. Each coin you earn from logging adds 1 bait."), 11, wrap: 340)
+        let sell = ActionButton("") { [weak self] in
+            guard let self = self else { return }
+            let paid = self.store.sellFish()
+            self.fishNote.stringValue = String(format: L("Sold! +%d coins"), paid)
+            self.refreshFishing()
+        }
+        sellButton = sell
+        let help = text(L("Each cast uses 1 energy. A catch pays only when you sell it."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
-        return page(column([water, fishNote, button, text(L("COLLECTION"), 11, .semibold), collection, help]))
+        return page(column([water, fishNote, row([button, sell]), text(L("COLLECTION"), 11, .semibold), collection, help]))
     }
 
     private func after(_ seconds: TimeInterval, _ block: @escaping () -> Void) {
@@ -285,8 +402,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func fishTapped() {
         switch cast {
         case .idle:
-            guard store.bait > 0 else { fishNote.stringValue = L("No bait left today. Log water or a walk to get more."); return }
-            store.bait -= 1; cast = .waiting
+            guard store.energy > 0 else { fishNote.stringValue = L("No energy left. Log water or a walk to get more."); return }
+            store.energy -= 1; cast = .waiting
             pond.stringValue = "🎣"; fishNote.stringValue = L("Waiting for a bite…")
             after(Double.random(in: 1.5...4)) { [weak self] in self?.bite() }
         case .waiting:
@@ -297,7 +414,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let caught = Fishing.pick(Int.random(in: 0..<Fishing.total))
             store.catchFish(caught)
             pond.stringValue = caught.icon
-            fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! +%d coins"), L(caught.name), caught.coins) : L("You pulled up an old boot. No coins.")
+            fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), caught.coins) : L("You pulled up an old boot. It is worth nothing.")
         }
         refreshFishing()
     }
@@ -313,7 +430,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func refreshFishing() {
-        fishButton?.title = cast == .idle ? String(format: L("Cast  ·  %d bait"), store.bait) : cast == .waiting ? L("Reel in") : L("Reel in!")
+        fishButton?.title = cast == .idle ? String(format: L("Cast  ·  ⚡ 1  (you have %d)"), store.energy) : cast == .waiting ? L("Reel in") : L("Reel in!")
+        let value = store.basketValue
+        sellButton?.title = String(format: L("Sell catch  ·  %d coins"), value)
+        sellButton?.isEnabled = value > 0 || !store.basket.isEmpty
         let caught = store.fish
         collection.stringValue = Fishing.all.map { fish in
             let count = caught[fish.icon] ?? 0
@@ -343,7 +463,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         } else {
             fortuneIcon.stringValue = "🥠"
             fortuneTitle.stringValue = L("What does today hold?")
-            fortuneLine.stringValue = L("One draw a day. The first draw gives 2 coins.")
+            fortuneLine.stringValue = L("One draw a day. The first draw gives 1 energy.")
             fortuneButton?.title = L("Draw today's fortune"); fortuneButton?.isEnabled = true
         }
     }

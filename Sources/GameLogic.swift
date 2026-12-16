@@ -4,12 +4,12 @@ import Foundation
 enum PetCare {
     struct Snack { let name: String; let icon: String; let cost: Int; let xp: Int }
     struct Accessory { let name: String; let icon: String; let cost: Int }
-    static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 5, xp: 10),
-                         Snack(name: "Milk", icon: "🥛", cost: 10, xp: 25),
-                         Snack(name: "Cake", icon: "🍰", cost: 20, xp: 60)]
-    static let accessories = [Accessory(name: "Bow", icon: "🎀", cost: 30),
-                              Accessory(name: "Hat", icon: "🎩", cost: 60),
-                              Accessory(name: "Crown", icon: "👑", cost: 120)]
+    static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10),
+                         Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25),
+                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60)]
+    static let accessories = [Accessory(name: "Bow", icon: "🎀", cost: 150),
+                              Accessory(name: "Hat", icon: "🎩", cost: 300),
+                              Accessory(name: "Crown", icon: "👑", cost: 600)]
     static func level(xp: Int) -> Int { Int((Double(max(0, xp)) / 25).squareRoot()) + 1 }
     /// XP at which a level starts.
     static func xp(forLevel level: Int) -> Int { 25 * (level - 1) * (level - 1) }
@@ -20,14 +20,14 @@ struct Fish { let icon: String; let name: String; let weight: Int; let coins: In
 enum Fishing {
     /// Common first, rare last.
     static let all = [Fish(icon: "🥾", name: "Old boot", weight: 14, coins: 0),
-                      Fish(icon: "🐟", name: "Sardine", weight: 30, coins: 1),
-                      Fish(icon: "🐠", name: "Clownfish", weight: 20, coins: 2),
-                      Fish(icon: "🦐", name: "Shrimp", weight: 14, coins: 2),
-                      Fish(icon: "🦀", name: "Crab", weight: 9, coins: 3),
-                      Fish(icon: "🐡", name: "Pufferfish", weight: 6, coins: 4),
-                      Fish(icon: "🐙", name: "Octopus", weight: 4, coins: 6),
-                      Fish(icon: "🦑", name: "Squid", weight: 2, coins: 8),
-                      Fish(icon: "🐳", name: "Whale", weight: 1, coins: 15)]
+                      Fish(icon: "🐟", name: "Sardine", weight: 30, coins: 2),
+                      Fish(icon: "🐠", name: "Clownfish", weight: 20, coins: 4),
+                      Fish(icon: "🦐", name: "Shrimp", weight: 14, coins: 4),
+                      Fish(icon: "🦀", name: "Crab", weight: 9, coins: 6),
+                      Fish(icon: "🐡", name: "Pufferfish", weight: 6, coins: 8),
+                      Fish(icon: "🐙", name: "Octopus", weight: 4, coins: 12),
+                      Fish(icon: "🦑", name: "Squid", weight: 2, coins: 16),
+                      Fish(icon: "🐳", name: "Whale", weight: 1, coins: 30)]
     static var total: Int { all.reduce(0) { $0 + $1.weight } }
     /// `roll` is 0..<total.
     static func pick(_ roll: Int) -> Fish {
@@ -76,6 +76,73 @@ enum Fortune {
         (3, "Stretch your shoulders; they have carried a lot."),
         (3, "Write it down before you forget it."),
         (3, "An early night is today's best plan.")]
+}
+
+/// One 30-second dig: a claw swings from the top, drops when fired, and pulls up whatever it hits.
+/// Heavier finds come up more slowly, so a dig only has time for a few grabs.
+struct MinerRound {
+    enum Kind { case gold, rock, diamond }
+    struct Item { let kind: Kind; var x: Double; var y: Double; let radius: Double; let value: Int; let speed: Double }
+    enum Hook { case swinging, out, back }
+
+    static let width = 360.0, height = 300.0, pivotX = 180.0, pivotY = 40.0, rest = 26.0, duration = 30.0
+
+    var items: [Item]
+    var time = 0.0, phase = 0.0
+    /// Radians from straight down; positive is to the right.
+    var angle = 0.0
+    var hook = Hook.swinging
+    var length = MinerRound.rest
+    var held: Item?
+    var earned = 0, collected = 0, lastValue = 0
+
+    init(items: [Item]) { self.items = items }
+
+    var tip: (x: Double, y: Double) { (Self.pivotX + sin(angle) * length, Self.pivotY + cos(angle) * length) }
+    /// The clock stops new drops, but a find already on the claw still comes up.
+    var finished: Bool { time >= Self.duration && hook == .swinging }
+
+    mutating func fire() { if hook == .swinging, time < Self.duration { hook = .out } }
+
+    mutating func step(_ dt: Double) {
+        time += dt
+        switch hook {
+        case .swinging:
+            phase += dt; angle = 1.2 * sin(phase * 2.4)
+        case .out:
+            length += 300 * dt
+            let end = tip
+            if let index = items.firstIndex(where: { hypot($0.x - end.x, $0.y - end.y) <= $0.radius + 4 }) {
+                held = items.remove(at: index); hook = .back
+            } else if end.x < 4 || end.x > Self.width - 4 || end.y > Self.height - 4 {
+                hook = .back
+            }
+        case .back:
+            length -= (held?.speed ?? 340) * dt
+            if length <= Self.rest {
+                length = Self.rest
+                if let item = held { earned += item.value; lastValue = item.value; collected += 1 }
+                held = nil; hook = .swinging
+            }
+        }
+    }
+
+    /// `roll(n)` returns 0..<n. Mostly small gold and rocks; big gold and diamonds are rare.
+    static func make(_ roll: (Int) -> Int) -> MinerRound {
+        let kinds: [(kind: Kind, radius: Double, value: Int, speed: Double, weight: Int)] = [
+            (.rock, 17, 0, 75, 30), (.gold, 10, 1, 180, 30), (.gold, 15, 3, 115, 22), (.gold, 23, 7, 60, 10), (.diamond, 10, 10, 200, 8)]
+        var items: [Item] = []
+        var tries = 0
+        while items.count < 9, tries < 200 {
+            tries += 1
+            var pick = roll(100), chosen = kinds[0]
+            for kind in kinds { if pick < kind.weight { chosen = kind; break }; pick -= kind.weight }
+            let x = 30 + Double(roll(301)), y = 115 + Double(roll(161))
+            if items.contains(where: { hypot($0.x - x, $0.y - y) < $0.radius + chosen.radius + 8 }) { continue }
+            items.append(Item(kind: chosen.kind, x: x, y: y, radius: chosen.radius, value: chosen.value, speed: chosen.speed))
+        }
+        return MinerRound(items: items)
+    }
 }
 
 enum WeekStats {
@@ -223,14 +290,21 @@ final class GameStore {
         }
         set { d.set(today(), forKey: "game.day"); d.set(newValue, forKey: "game.daily") }
     }
-    var bait: Int {
-        get { daily["bait"] ?? 10 }
-        set { var values = daily; values["bait"] = max(0, newValue); daily = values }
+    /// Spent on digs and casts. 5 a day, plus what logging earns.
+    var energy: Int {
+        get { daily["energy"] ?? 5 }
+        set { var values = daily; values["energy"] = max(0, newValue); daily = values; onChange?() }
     }
+    /// Fish caught but not sold yet.
+    var basket: [String: Int] {
+        get { d.dictionary(forKey: "game.basket") as? [String: Int] ?? [:] }
+        set { d.set(newValue, forKey: "game.basket") }
+    }
+    var basketValue: Int { Fishing.all.reduce(0) { $0 + $1.coins * (basket[$1.icon] ?? 0) } }
     var earnedToday: Int { daily["earned"] ?? 0 }
     var fortune: Int? { daily["fortune"] }
 
-    /// Seconds between coins for the same activity.
+    /// Seconds between energy for the same activity.
     static let cooldown = 20 * 60
 
     /// Seconds until logging this activity can earn again; 0 when it can.
@@ -238,8 +312,8 @@ final class GameStore {
         max(0, (daily["last\(index)"] ?? 0) + Self.cooldown - Int(now.timeIntervalSince1970))
     }
 
-    /// A logged toilet break, walk or water earns 1 coin and 1 bait, but only once every
-    /// 20 minutes per activity and 15 times a day, so extra clicks earn nothing.
+    /// A logged toilet break, walk or water earns 1 energy, but only once every 20 minutes
+    /// per activity and 15 times a day, so extra clicks earn nothing. Coins come from playing.
     @discardableResult func recordActivity(_ index: Int, now: Date = Date()) -> Bool {
         var values = daily
         let earned = values["earned"] ?? 0
@@ -248,23 +322,23 @@ final class GameStore {
             return false
         }
         values["earned"] = earned + 1
-        values["bait"] = (values["bait"] ?? 10) + 1
+        values["energy"] = (values["energy"] ?? 5) + 1
         values["last\(index)"] = Int(now.timeIntervalSince1970)
         values["paid\(index)"] = 1
         daily = values
-        coins += 1
+        onChange?()
         return true
     }
 
-    /// Taking a log back also takes back the coin and bait it earned.
+    /// Taking a log back also takes back the energy it earned.
     func undoActivity(_ index: Int) {
         var values = daily
         guard values["paid\(index)"] == 1 else { return }
         values["paid\(index)"] = 0; values["last\(index)"] = 0
         values["earned"] = max(0, (values["earned"] ?? 1) - 1)
-        values["bait"] = max(0, (values["bait"] ?? 11) - 1)
+        values["energy"] = max(0, (values["energy"] ?? 6) - 1)
         daily = values
-        coins -= 1
+        onChange?()
     }
 
     func feed(_ index: Int) -> Bool {
@@ -283,16 +357,25 @@ final class GameStore {
         return true
     }
 
+    /// A catch goes into the collection and the basket. It pays only when sold.
     func catchFish(_ caught: Fish) {
         var all = fish; all[caught.icon, default: 0] += 1; fish = all
-        coins += caught.coins
+        var unsold = basket; unsold[caught.icon, default: 0] += 1; basket = unsold
     }
 
-    /// One draw a day; the first draw pays 2 coins.
+    /// Sells everything in the basket. Returns the coins paid.
+    @discardableResult func sellFish() -> Int {
+        let paid = basketValue
+        basket = [:]
+        if paid > 0 { coins += paid }
+        return paid
+    }
+
+    /// One draw a day; the first draw gives 1 energy.
     func drawFortune(_ roll: Int) -> Int {
         if let drawn = fortune { return drawn }
-        var values = daily; values["fortune"] = roll; daily = values
-        coins += 2
+        var values = daily; values["fortune"] = roll; values["energy"] = (values["energy"] ?? 5) + 1; daily = values
+        onChange?()
         return roll
     }
 }
