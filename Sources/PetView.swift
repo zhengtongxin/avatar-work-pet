@@ -33,6 +33,8 @@ final class PetView: NSView {
     var coins = 0 { didSet { if coins != oldValue { needsLayout = true; needsDisplay = true } } }
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
+    /// A hungry pet shows a plate and mostly naps.
+    var hungry = false { didSet { if hungry != oldValue { needsDisplay = true } } }
     enum Motion: CaseIterable {
         case pop, wiggle, wave, hop, flop, stretch, spin, sip, trot, potty
         /// The set of drawn frames that shows this move, if the avatar has one.
@@ -146,7 +148,10 @@ final class PetView: NSView {
         setAccessibilityRole(.group)
         // Every few seconds the pet does something small by itself; now and then it lies down for a nap.
         let moves: [Motion] = [.wiggle, .wiggle, .wiggle, .wave, .wave, .hop, .hop, .stretch, .stretch, .flop]
-        let timer = Timer(timeInterval: 8, repeats: true) { [weak self] _ in self?.play(moves.randomElement() ?? .wiggle) }
+        let timer = Timer(timeInterval: 8, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.play(self.hungry && Bool.random() ? .flop : moves.randomElement() ?? .wiggle)
+        }
         RunLoop.main.add(timer, forMode: .common); idle = timer
         // It says hello shortly after it appears.
         let hello = Timer(timeInterval: 1.2, repeats: false) { [weak self] _ in self?.play(.wave) }
@@ -423,6 +428,10 @@ final class PetView: NSView {
                 .draw(at: NSPoint(x: Self.avatarBox.maxX - 20, y: Self.avatarBox.minY - 2 - lift))
         }
         if avatar != nil { drawRing() }
+        if hungry {
+            NSAttributedString(string: "🍽️", attributes: [.font: NSFont.systemFont(ofSize: 15)])
+                .draw(at: NSPoint(x: Self.avatarBox.minX - 3, y: Self.avatarBox.minY - 5))
+        }
     }
 
     /// The day's progress around the avatar.

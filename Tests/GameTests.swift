@@ -52,6 +52,18 @@ import Foundation
         store.catchFish(Fishing.all[1]); precondition(store.sellFish() == 2)
         store.coins = 20
         precondition(store.feed(0) && store.coins == 5 && store.xp == 10)
+        // The biscuit keeps the pet full for 6 hours, and a full pet earns a fifth more.
+        precondition(store.isFull() && store.fullSeconds() > 5 * 3600 && store.fullSeconds() <= 6 * 3600)
+        precondition(store.withBonus(10) == 12 && store.withBonus(4) == 4 && !store.isFull(now: Date().addingTimeInterval(7 * 3600)))
+        precondition(store.withBonus(10, now: Date().addingTimeInterval(7 * 3600)) == 10)
+        defaults.removeObject(forKey: "game.fedUntil")
+        precondition(!store.isFull() && store.startEnergy == 5)
+        // Levels: more energy each morning and fewer old boots.
+        precondition(PetCare.perk(level: 1) == 0 && PetCare.perk(level: 3) == 2 && PetCare.perk(level: 9) == 5)
+        precondition(Fishing.pick(3, level: 6).icon == "🥾" && Fishing.pick(4, level: 6).icon == "🐟" && Fishing.pick(99, level: 6).icon == "🐳")
+        var sum = 0
+        for roll in 0..<100 { sum += Fishing.pick(roll, level: 6).weight > 0 ? 1 : 0 }
+        precondition(sum == 100)
         precondition(!store.chooseAccessory(0) && store.wearing == nil)
         store.coins = 160
         precondition(store.chooseAccessory(0) && store.coins == 10 && store.wearing == "🎀")

@@ -35,7 +35,7 @@ Click the **💰 coin count** on the avatar. The games open right under the card
 - **Energy:** logging water, a walk or a toilet break gives 1 energy, at most once every 30 minutes and 15 a day. You also start each day with 5.
 - **Mine:** a 30-second dig costs 1 energy. With no energy you can still dig, for half the coins. Drop the swinging claw on gold and diamonds; rocks only waste time. This is the main way to earn coins.
 - **Fishing:** a cast costs 1 energy; with none, the catch sells for half. Wait for the bite, reel in, then sell your catch for coins.
-- **Pet:** spend coins on snacks to level up your pet, or save up for a bow, hat or crown.
+- **Pet:** snacks keep your pet full (6, 12 or 24 hours) and level it up. A full pet makes every game pay 20% more; a hungry one shows 🍽️ and naps. Each level up to 6 gives 1 more energy every morning and better luck at the pond. Save up for a bow, hat or crown.
 - **Snake, Match and Mewdoku:** three more ways to earn coins. Every game follows your avatar: a cat plays Mewdoku with fish and yarn, a shiba plays Dogdoku with bones and balls.
 - **2048:** the classic number puzzle. New best tiles pay coins.
 - **Week:** your last 7 days of toilet breaks, walks and water, and your water streak.

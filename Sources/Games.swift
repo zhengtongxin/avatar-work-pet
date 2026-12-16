@@ -431,6 +431,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let mine = MinerView(), mineNote = text("", 13), mineHud = text("", 13, .medium)
     private var mineButton: NSButton?
     private var mineTimer: Timer?
+    private let fullLabel = text("", 12, .medium, wrap: 360), perkLabel = text("", 11, wrap: 360)
 
     /// The chosen avatar's name, which sets the pictures the games use.
     var avatarName: (() -> String)?
@@ -524,7 +525,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         accessoryButtons = PetCare.accessories.indices.map { index in ActionButton("") { [weak self] in self?.dress(index) } }
         let help = text(L("Earn coins by digging in the mine and selling fish. Both use energy, which you get by logging water, walks and toilet breaks."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
-        return page(column([hat, face, levelLabel, xpBar, coinLabel, text(L("SNACKS"), 11, .semibold), row(snackButtons),
+        fullLabel.alignment = .center; perkLabel.alignment = .center; perkLabel.textColor = .secondaryLabelColor
+        return page(column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold), row(snackButtons),
                             text(L("ACCESSORIES"), 11, .semibold), row(accessoryButtons), petNote, help], gap: 8))
     }
 
@@ -532,7 +534,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let snack = PetCare.snacks[index], before = PetCare.level(xp: store.xp)
         if store.feed(index) {
             let level = PetCare.level(xp: store.xp)
-            petNote.stringValue = level > before ? String(format: L("Level up! Your pet is now level %d."), level) : String(format: L("Yum! +%d XP"), snack.xp)
+            petNote.stringValue = level > before ? String(format: L("Level up! Your pet is now level %d."), level) : String(format: L("Yum! +%d XP, full for %d more hours"), snack.xp, snack.hours)
         } else { petNote.stringValue = L("Not enough coins yet.") }
         refreshPet()
     }
@@ -549,6 +551,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let floor = PetCare.xp(forLevel: level), next = PetCare.xp(forLevel: level + 1)
         levelLabel.stringValue = String(format: L("Level %d"), level)
         xpBar.value = Double(xp - floor) / Double(max(1, next - floor))
+        let hours = (store.fullSeconds() + 3599) / 3600
+        fullLabel.stringValue = hours > 0 ? String(format: L("😋 Full for %d h  ·  every game pays 20%% more"), hours) : L("🍽️ Hungry  ·  feed me and every game pays 20% more")
+        let perk = PetCare.perk(level: level)
+        perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each morning and luckier fishing, per level.")
+            : String(format: L("Level bonus: +%d energy each morning, luckier fishing"), perk)
         coinLabel.stringValue = String(format: L("💰 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]
@@ -599,11 +606,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if round.collected > before {
             mineNote.stringValue = round.lastValue > 0 ? String(format: L("+%d 💰"), round.lastValue) : L("Just a rock.")
             // Coins are paid as each find comes up, so closing the games mid-dig loses nothing.
-            if round.earned > earned { store.coins += round.earned - earned }
+            // A full pet adds its bonus to the round total.
+            let gain = store.withBonus(round.earned) - store.withBonus(earned)
+            if gain > 0 { store.coins += gain }
         }
         if round.finished {
             mineTimer?.invalidate(); mineTimer = nil
-            mineNote.stringValue = String(format: L("Time is up. You dug up %d coins."), round.earned)
+            mineNote.stringValue = String(format: L("Time is up. You dug up %d coins."), store.withBonus(round.earned))
         }
         refreshMine()
     }
@@ -627,7 +636,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func pay(_ coins: Int, tired: Bool) -> Int {
-        let paid = tired ? coins / 2 : coins
+        let paid = store.withBonus(tired ? coins / 2 : coins)
         if paid > 0 { store.coins += paid }
         return paid
     }
@@ -829,7 +838,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             showPond(.away("💨")); fishNote.stringValue = L("Too early! It swam away.")
         case .bite:
             fishTimer?.invalidate(); cast = .idle
-            let caught = Fishing.pick(Int.random(in: 0..<Fishing.total))
+            let caught = Fishing.pick(Int.random(in: 0..<Fishing.total), level: store.level)
             store.catchFish(caught, half: tiredCast)
             showPond(.caught(caught.icon))
             fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), tiredCast ? caught.coins / 2 : caught.coins) : L("You pulled up an old boot. It is worth nothing.")
@@ -849,7 +858,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func refreshFishing() {
         fishButton?.title = cast == .idle ? (store.energy > 0 ? String(format: L("Cast  ·  ⚡ 1  (you have %d)"), store.energy) : L("Cast  ·  no energy, half price")) : cast == .waiting ? L("Reel in") : L("Reel in!")
-        let value = store.basketValue
+        let value = store.sellValue()
         sellButton?.title = String(format: L("Sell catch  ·  %d coins"), value)
         sellButton?.isEnabled = value > 0 || !store.basket.isEmpty
         let unsold = store.basket

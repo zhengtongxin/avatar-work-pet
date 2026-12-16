@@ -288,7 +288,12 @@ enum Lang {
         "Frogdoku": "呱呱数独",
         "Pengdoku": "企鹅数独",
         "Capydoku": "卡皮数独",
-        "Petdoku": "宠物数独"
+        "Petdoku": "宠物数独",
+        "Yum! +%d XP, full for %d more hours": "好吃！+%d 经验，再饱 %d 小时",
+        "😋 Full for %d h  ·  every game pays 20%% more": "😋 还能饱 %d 小时  ·  所有游戏金币 +20%%",
+        "🍽️ Hungry  ·  feed me and every game pays 20% more": "🍽️ 饿了  ·  喂饱我，所有游戏金币 +20%",
+        "From level 2: 1 more energy each morning and luckier fishing, per level.": "从 2 级起：每升一级，每天早上多 1 点体力，钓鱼运气更好。",
+        "Level bonus: +%d energy each morning, luckier fishing": "等级奖励：每天早上 +%d 体力，钓鱼运气更好"
     ]
 }
 

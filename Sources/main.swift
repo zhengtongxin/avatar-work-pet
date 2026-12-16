@@ -63,7 +63,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.gameStore.undoActivity(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
-        pet.accessory = gameStore.wearing; pet.coins = gameStore.coins
+        pet.accessory = gameStore.wearing; pet.coins = gameStore.coins; pet.hungry = !gameStore.isFull()
         pet.onCoins = { [weak self] in self?.openPlay() }
         pet.onFortune = { [weak self] in
             guard let self = self, self.gameStore.fortune == nil else { return }
@@ -74,7 +74,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         gameStore.onChange = { [weak self] in
             guard let self = self else { return }
-            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.playWindow.refresh()
+            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
         }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
@@ -247,6 +247,7 @@ final class App: NSObject, NSApplicationDelegate {
             remind(atWork: (2...6).contains(time.weekday ?? 0) && (9..<18).contains(time.hour ?? 0))
             return
         }
+        pet.hungry = !gameStore.isFull()
         pet.earnings = hidden ? "••••••" : String(format: "S$%.2f", s.earned)
         pet.status = s.status; pet.progress = s.progress
         pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)

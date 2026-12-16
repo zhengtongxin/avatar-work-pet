@@ -2,15 +2,20 @@ import Foundation
 
 /// Raising the pet: coins buy snacks (XP) and accessories.
 enum PetCare {
-    struct Snack { let name: String; let icon: String; let cost: Int; let xp: Int }
+    /// `hours`: how long the snack keeps the pet full.
+    struct Snack { let name: String; let icon: String; let cost: Int; let xp: Int; let hours: Int }
     struct Accessory { let name: String; let icon: String; let cost: Int }
-    static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10),
-                         Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25),
-                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60)]
+    static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10, hours: 6),
+                         Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25, hours: 12),
+                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60, hours: 24)]
     static let accessories = [Accessory(name: "Bow", icon: "🎀", cost: 150),
                               Accessory(name: "Hat", icon: "🎩", cost: 300),
                               Accessory(name: "Crown", icon: "👑", cost: 600)]
     static func level(xp: Int) -> Int { Int((Double(max(0, xp)) / 25).squareRoot()) + 1 }
+    /// Each level up to 6 gives 1 more energy every morning and better luck at the pond.
+    static func perk(level: Int) -> Int { min(5, max(0, level - 1)) }
+    /// A full pet earns a fifth more coins, rounded down.
+    static func boost(_ coins: Int) -> Int { coins * 6 / 5 }
     /// XP at which a level starts.
     static func xp(forLevel level: Int) -> Int { 25 * (level - 1) * (level - 1) }
 }
@@ -29,10 +34,13 @@ enum Fishing {
                       Fish(icon: "🦑", name: "Squid", weight: 2, coins: 16),
                       Fish(icon: "🐳", name: "Whale", weight: 1, coins: 30)]
     static var total: Int { all.reduce(0) { $0 + $1.weight } }
-    /// `roll` is 0..<total.
-    static func pick(_ roll: Int) -> Fish {
+    /// `roll` is 0..<total. Each pet level above 1 turns 2 old boots in 100 into a pufferfish and an octopus.
+    static func pick(_ roll: Int, level: Int = 1) -> Fish {
         var left = roll
-        for fish in all {
+        let luck = PetCare.perk(level: level)
+        for item in all {
+            let weight = item.icon == "🥾" ? item.weight - 2 * luck : item.icon == "🐡" || item.icon == "🐙" ? item.weight + luck : item.weight
+            let fish = Fish(icon: item.icon, name: item.name, weight: weight, coins: item.coins)
             if left < fish.weight { return fish }
             left -= fish.weight
         }
@@ -453,9 +461,26 @@ final class GameStore {
         }
         set { d.set(today(), forKey: "game.day"); d.set(newValue, forKey: "game.daily") }
     }
+    var level: Int { PetCare.level(xp: xp) }
+    /// Energy the day starts with: 5, plus 1 for each pet level above 1, up to 10.
+    var startEnergy: Int { 5 + PetCare.perk(level: level) }
+
+    /// The pet stays full until this moment (seconds since 1970).
+    private var fedUntil: Int {
+        get { d.integer(forKey: "game.fedUntil") }
+        set { d.set(newValue, forKey: "game.fedUntil") }
+    }
+    /// Seconds of fullness left; 0 means hungry.
+    func fullSeconds(now: Date = Date()) -> Int { max(0, fedUntil - Int(now.timeIntervalSince1970)) }
+    func isFull(now: Date = Date()) -> Bool { fullSeconds(now: now) > 0 }
+    /// Coins after the bonus a full pet brings.
+    func withBonus(_ coins: Int, now: Date = Date()) -> Int { isFull(now: now) ? PetCare.boost(coins) : coins }
+    /// What the basket sells for right now.
+    func sellValue(now: Date = Date()) -> Int { withBonus(basketValue, now: now) }
+
     /// Spent on digs and casts. 5 a day, plus what logging earns.
     var energy: Int {
-        get { daily["energy"] ?? 5 }
+        get { daily["energy"] ?? startEnergy }
         set { var values = daily; values["energy"] = max(0, newValue); daily = values; onChange?() }
     }
     /// Fish caught but not sold yet.
@@ -490,7 +515,7 @@ final class GameStore {
             return false
         }
         values["earned"] = earned + 1
-        values["energy"] = (values["energy"] ?? 5) + 1
+        values["energy"] = (values["energy"] ?? startEnergy) + 1
         values["last"] = Int(now.timeIntervalSince1970)
         values["paid\(index)"] = 1
         daily = values
@@ -504,14 +529,17 @@ final class GameStore {
         guard values["paid\(index)"] == 1 else { return }
         values["paid\(index)"] = 0; values["last"] = 0
         values["earned"] = max(0, (values["earned"] ?? 1) - 1)
-        values["energy"] = max(0, (values["energy"] ?? 6) - 1)
+        values["energy"] = max(0, (values["energy"] ?? startEnergy + 1) - 1)
         daily = values
         onChange?()
     }
 
-    func feed(_ index: Int) -> Bool {
+    /// A snack gives XP and keeps the pet full for some hours, up to 48 hours ahead.
+    func feed(_ index: Int, now: Date = Date()) -> Bool {
         let snack = PetCare.snacks[index]
         guard coins >= snack.cost else { return false }
+        let time = Int(now.timeIntervalSince1970)
+        fedUntil = min(time + 48 * 3600, max(fedUntil, time) + snack.hours * 3600)
         xp += snack.xp; coins -= snack.cost
         return true
     }
@@ -534,8 +562,8 @@ final class GameStore {
     }
 
     /// Sells everything in the basket. Returns the coins paid.
-    @discardableResult func sellFish() -> Int {
-        let paid = basketValue
+    @discardableResult func sellFish(now: Date = Date()) -> Int {
+        let paid = sellValue(now: now)
         basket = [:]; basketDiscount = 0
         if paid > 0 { coins += paid }
         return paid
@@ -544,7 +572,7 @@ final class GameStore {
     /// One draw a day; the first draw gives 1 energy.
     func drawFortune(_ roll: Int) -> Int {
         if let drawn = fortune { return drawn }
-        var values = daily; values["fortune"] = roll; values["energy"] = (values["energy"] ?? 5) + 1; daily = values
+        var values = daily; values["fortune"] = roll; values["energy"] = (values["energy"] ?? startEnergy) + 1; daily = values
         onChange?()
         return roll
     }
