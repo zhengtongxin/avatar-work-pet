@@ -65,6 +65,13 @@ final class App: NSObject, NSApplicationDelegate {
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
         pet.accessory = gameStore.wearing; pet.coins = gameStore.coins
         pet.onCoins = { [weak self] in self?.openPlay() }
+        pet.onFortune = { [weak self] in
+            guard let self = self, self.gameStore.fortune == nil else { return }
+            _ = self.gameStore.drawFortune(Int.random(in: 0..<Fortune.lines.count))
+            self.refresh()
+            self.pet.play(.pop)
+            self.pet.flash(String(format: L("⚡ +1  ·  %d energy to play"), self.gameStore.energy))
+        }
         gameStore.onChange = { [weak self] in
             guard let self = self else { return }
             self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.playWindow.refresh()
@@ -218,7 +225,15 @@ final class App: NSObject, NSApplicationDelegate {
         parked = collapse ? nil : (card: window.frame, avatar: old)
     }
 
+    /// Today's fortune as one line, or nil before it is drawn.
+    func fortuneText() -> String? {
+        guard let drawn = gameStore.fortune, Fortune.lines.indices.contains(drawn) else { return nil }
+        let line = Fortune.lines[drawn]
+        return "\(Fortune.items[drawn % Fortune.items.count]) \(L(Fortune.levels[line.level]))  ·  \(L(line.text))"
+    }
+
     func refresh() {
+        pet.fortune = fortuneText()
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
         moyu.refresh()
         let hidden = prefs.bool(forKey: "hideEarnings")

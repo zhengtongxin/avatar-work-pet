@@ -12,7 +12,7 @@ private final class EmojiButton: NSButton {
 }
 
 final class PetView: NSView {
-    static let preferredSize = NSSize(width: 300, height: 172)
+    static let preferredSize = NSSize(width: 300, height: 206)
     static let minimumSize = NSSize(width: 260, height: 150)
     /// Window size when minimized to the avatar.
     static let miniSize = NSSize(width: 44, height: 44)
@@ -25,6 +25,11 @@ final class PetView: NSView {
     private let coinButton = EmojiButton(title: "", target: nil, action: nil)
     /// Called when the coin count is clicked.
     var onCoins: (() -> Void)?
+    private let fortuneButton = EmojiButton(title: "", target: nil, action: nil)
+    /// Called when the fortune button is clicked.
+    var onFortune: (() -> Void)?
+    /// Today's fortune once drawn. It stays under the avatar for the rest of the day.
+    var fortune: String? { didSet { if fortune != oldValue { fortuneButton.isHidden = collapsed || fortune != nil; needsDisplay = true } } }
     var coins = 0 { didSet { if coins != oldValue { needsLayout = true; needsDisplay = true } } }
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
@@ -126,6 +131,10 @@ final class PetView: NSView {
         coinButton.isBordered = false; coinButton.tag = 30
         coinButton.setButtonType(.momentaryPushIn)
         addSubview(coinButton)
+        fortuneButton.target = self; fortuneButton.action = #selector(fortuneClicked)
+        fortuneButton.isBordered = false; fortuneButton.tag = 40
+        fortuneButton.setButtonType(.momentaryPushIn)
+        addSubview(fortuneButton)
         updateEye()
         updateMode()
         updateChips()
@@ -140,6 +149,7 @@ final class PetView: NSView {
 
     @objc private func eyeClicked() { onToggleEarnings?() }
     @objc private func coinsClicked() { onCoins?() }
+    @objc private func fortuneClicked() { onFortune?() }
 
     /// Applies the current language to tooltips and labels.
     func reloadText() { updateEye(); updateMode(); updateChips(); refresh() }
@@ -148,8 +158,8 @@ final class PetView: NSView {
     private func updateMode() {
         for chip in chips { chip.isHidden = collapsed }
         for (row, button) in minus.enumerated() { button.isHidden = collapsed || count(row) == 0 }
-        eye.isHidden = collapsed; coinButton.isHidden = collapsed
-        setAccessibilityChildren(collapsed ? [] : chips + minus + [eye, coinButton])
+        eye.isHidden = collapsed; coinButton.isHidden = collapsed; fortuneButton.isHidden = collapsed || fortune != nil
+        setAccessibilityChildren(collapsed ? [] : chips + minus + [eye, coinButton, fortuneButton])
         setAccessibilityRole(collapsed ? .button : .group)
         toolTip = collapsed ? L("Click to expand. Drag to move. Right-click for options.")
             : L("Click the avatar to minimize. Drag to move. Right-click for more.")
@@ -199,7 +209,7 @@ final class PetView: NSView {
 
     private func chipRect(_ i: Int) -> NSRect {
         let gap: CGFloat = 6, width = (artWidth - 24 - 2 * gap) / 3
-        return NSRect(x: 12 + CGFloat(i) * (width + gap), y: 114, width: width, height: 34)
+        return NSRect(x: 12 + CGFloat(i) * (width + gap), y: 148, width: width, height: 34)
     }
     private func minusRect(_ i: Int) -> NSRect {
         let r = chipRect(i)
@@ -212,6 +222,8 @@ final class PetView: NSView {
         let width = max(38, ("💰 \(coins)" as NSString).size(withAttributes: [.font: font]).width + 14)
         return NSRect(x: Self.avatarBox.midX - width / 2, y: 95, width: width, height: 16)
     }
+    /// The row between the avatar and the counters.
+    private var fortuneRect: NSRect { NSRect(x: 12, y: 113, width: artWidth - 24, height: 30) }
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         needsLayout = true
@@ -231,6 +243,11 @@ final class PetView: NSView {
             .foregroundColor: color(0x635949), .paragraphStyle: style])
         coinButton.toolTip = L("Your coins. Click to play.")
         coinButton.setAccessibilityLabel(String(format: L("%d coins. Click to play."), coins))
+        fortuneButton.frame = NSRect(x: origin.x + fortuneRect.minX * scale, y: origin.y + fortuneRect.minY * scale,
+                                     width: fortuneRect.width * scale, height: fortuneRect.height * scale)
+        fortuneButton.attributedTitle = NSAttributedString(string: "🥠 " + L("Draw today's fortune"), attributes: [
+            .font: NSFont.systemFont(ofSize: 12 * scale, weight: .semibold),
+            .foregroundColor: color(0x494E41), .paragraphStyle: style])
         for (i, chip) in chips.enumerated() {
             let r = chipRect(i), m = minusRect(i)
             // The number moves right to make room once there is something to take off.
@@ -388,6 +405,17 @@ final class PetView: NSView {
         color(0x817160).setStroke(); clock.stroke()
         let hands = NSBezierPath(); hands.move(to: .init(x: 115, y: 94)); hands.line(to: .init(x: 115, y: 97)); hands.line(to: .init(x: 117.5, y: 98)); hands.lineWidth = 1.1; hands.stroke()
         text(countdown, NSRect(x: 126, y: 88, width: artWidth-140, height: 19), 12, .medium, 0x635949, digits: true)
+        }
+        color(0xF2EFE3).withAlphaComponent(glass ? 0.72 : 1).setFill()
+        NSBezierPath(roundedRect: fortuneRect, xRadius: 10, yRadius: 10).fill()
+        if let fortune = fortune {
+            let wrapped = NSMutableParagraphStyle(); wrapped.lineBreakMode = .byWordWrapping; wrapped.alignment = .center
+            let words = NSAttributedString(string: fortune, attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .medium),
+                                                                         .foregroundColor: color(0x635949), .paragraphStyle: wrapped])
+            // One line sits in the middle of the row; two lines fill it.
+            let box = fortuneRect.insetBy(dx: 6, dy: 0)
+            let height = min(box.height, words.boundingRect(with: NSSize(width: box.width, height: 100), options: [.usesLineFragmentOrigin]).height)
+            words.draw(with: NSRect(x: box.minX, y: box.midY - height / 2, width: box.width, height: height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
         for row in 0..<3 {
             color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).withAlphaComponent(glass ? 0.72 : 1).setFill()

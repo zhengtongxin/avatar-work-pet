@@ -271,7 +271,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var content: NSView?
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
-    private static let names = ["Pet", "Mine", "Fishing", "Fortune", "2048", "Week"]
+    private static let names = ["Pet", "Mine", "Fishing", "2048", "Week"]
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
@@ -292,8 +292,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var mineButton: NSButton?
     private var mineTimer: Timer?
 
-    private let fortuneIcon = text("🥠", 56), fortuneTitle = text("", 18, .bold), fortuneLine = text("", 13, wrap: 320)
-    private var fortuneButton: NSButton?
 
     private let grid = GridView(), scoreLabel = text("", 13, .medium)
     private var board = Board2048()
@@ -323,7 +321,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let frame = NSRect(x: 0, y: 0, width: 420, height: 524)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [petPage(), minePage(), fishingPage(), fortunePage(), puzzlePage(), weekPage()]
+        let pages = [petPage(), minePage(), fishingPage(), puzzlePage(), weekPage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
@@ -355,7 +353,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshFortune(); refreshPuzzle(); refreshWeek()
+        refreshPet(); refreshMine(); refreshFishing(); refreshPuzzle(); refreshWeek()
     }
 
     // MARK: Pet
@@ -549,33 +547,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let count = caught[fish.icon] ?? 0
             return count > 0 ? "\(fish.icon)×\(count)" : "❔"
         }.joined(separator: "  ")
-    }
-
-    // MARK: Fortune
-
-    private func fortunePage() -> NSView {
-        let button = ActionButton(L("Draw today's fortune")) { [weak self] in
-            guard let self = self else { return }
-            _ = self.store.drawFortune(Int.random(in: 0..<Fortune.lines.count))
-            self.refreshFortune()
-        }
-        button.controlSize = .large; fortuneButton = button
-        return page(column([fortuneIcon, fortuneTitle, fortuneLine, button], gap: 14))
-    }
-
-    private func refreshFortune() {
-        if let drawn = store.fortune, Fortune.lines.indices.contains(drawn) {
-            let line = Fortune.lines[drawn], item = Fortune.items[drawn % Fortune.items.count]
-            fortuneIcon.stringValue = item
-            fortuneTitle.stringValue = L(Fortune.levels[line.level])
-            fortuneLine.stringValue = String(format: L("%@\nLucky item: %@"), L(line.text), item)
-            fortuneButton?.title = L("Come back tomorrow"); fortuneButton?.isEnabled = false
-        } else {
-            fortuneIcon.stringValue = "🥠"
-            fortuneTitle.stringValue = L("What does today hold?")
-            fortuneLine.stringValue = L("One draw a day. The first draw gives 1 energy.")
-            fortuneButton?.title = L("Draw today's fortune"); fortuneButton?.isEnabled = true
-        }
     }
 
     // MARK: 2048
