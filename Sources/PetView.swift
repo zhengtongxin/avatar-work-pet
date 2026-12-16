@@ -33,7 +33,29 @@ final class PetView: NSView {
     var coins = 0 { didSet { if coins != oldValue { needsLayout = true; needsDisplay = true } } }
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
-    enum Motion { case pop, wiggle }
+    enum Motion: CaseIterable {
+        case pop, wiggle, wave, hop, flop, stretch, spin, sip, trot
+        var seconds: CGFloat {
+            switch self {
+            case .pop: return 0.45
+            case .wiggle, .hop: return 0.9
+            case .spin: return 0.8
+            case .sip, .trot: return 1.2
+            case .wave, .stretch: return 1.4
+            case .flop: return 4
+            }
+        }
+        /// A small picture shown beside the pet while it moves.
+        var glyph: String? {
+            switch self {
+            case .wave: return "👋"
+            case .flop: return "💤"
+            case .sip: return "💧"
+            case .spin: return "✨"
+            default: return nil
+            }
+        }
+    }
     /// Activity to remind about (1 walk, 2 water), or nil.
     var nudge: Int? { didSet { if nudge != oldValue { needsDisplay = true; if nudge != nil { play(.pop) } } } }
     private var motion = Motion.pop
@@ -56,7 +78,7 @@ final class PetView: NSView {
     func play(_ kind: Motion) {
         guard frames == nil, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         motion = kind; phase = 0
-        let length: CGFloat = kind == .pop ? 0.45 : 0.9
+        let length = kind.seconds
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
             guard let self = self else { timer.invalidate(); return }
             self.phase += 1 / (30 * length)
@@ -103,8 +125,13 @@ final class PetView: NSView {
     private func configure() {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        let timer = Timer(timeInterval: 8, repeats: true) { [weak self] _ in self?.play(.wiggle) }
+        // Every few seconds the pet does something small by itself; now and then it lies down for a nap.
+        let moves: [Motion] = [.wiggle, .wiggle, .wiggle, .wave, .wave, .hop, .hop, .stretch, .stretch, .flop]
+        let timer = Timer(timeInterval: 8, repeats: true) { [weak self] _ in self?.play(moves.randomElement() ?? .wiggle) }
         RunLoop.main.add(timer, forMode: .common); idle = timer
+        // It says hello shortly after it appears.
+        let hello = Timer(timeInterval: 1.2, repeats: false) { [weak self] _ in self?.play(.wave) }
+        RunLoop.main.add(hello, forMode: .common)
         for index in 0..<3 {
             let chip = EmojiButton(title: "", target: self, action: #selector(record(_:)))
             chip.isBordered = false
@@ -182,7 +209,7 @@ final class PetView: NSView {
     }
 
     @objc private func record(_ sender: NSButton) {
-        play(.pop); onRecord?(sender.tag)
+        play([Motion.hop, .trot, .sip].indices.contains(sender.tag) ? [Motion.hop, .trot, .sip][sender.tag] : .pop); onRecord?(sender.tag)
     }
 
     // Scale uniformly, then give surplus horizontal room to the text and chips.
@@ -324,11 +351,26 @@ final class PetView: NSView {
     private func drawAvatar() {
         NSGraphicsContext.saveGraphicsState()
         if phase < 1 {
-            let centre = NSPoint(x: Self.avatarBox.midX, y: Self.avatarBox.midY)
-            var move = AffineTransform(translationByX: centre.x, byY: centre.y)
-            if motion == .pop { move.scale(1 + 0.07 * sin(.pi * phase)) }
-            else { move.rotate(byDegrees: 8 * sin(2 * .pi * phase) * (1 - phase)) }
-            move.translate(x: -centre.x, y: -centre.y)
+            let box = Self.avatarBox, p = phase, swell = sin(.pi * p)
+            // Poses that press down or stretch up keep the pet's feet where they are.
+            let grounded = motion == .flop || motion == .stretch
+            let anchor = NSPoint(x: box.midX, y: grounded ? box.maxY : box.midY)
+            var move = AffineTransform(translationByX: anchor.x, byY: anchor.y)
+            switch motion {
+            case .pop: move.scale(1 + 0.07 * swell)
+            case .wiggle: move.rotate(byDegrees: 8 * sin(2 * .pi * p) * (1 - p))
+            case .wave: move.rotate(byDegrees: 10 * sin(6 * .pi * p) * swell)
+            case .hop: move.translate(x: 0, y: -8 * abs(sin(2 * .pi * p)))
+            case .flop:
+                // Down quickly, a slow breath while lying flat, then back up.
+                let down = min(1, p / 0.1, (1 - p) / 0.1)
+                move.scale(x: 1 + 0.12 * down, y: 1 - (0.36 + 0.03 * sin(8 * .pi * p)) * down)
+            case .stretch: move.scale(x: 1 - 0.07 * swell, y: 1 + 0.15 * swell)
+            case .spin: move.rotate(byDegrees: 360 * p * p * (3 - 2 * p))
+            case .sip: move.rotate(byDegrees: -14 * swell)
+            case .trot: move.translate(x: 6 * sin(4 * .pi * p), y: -3 * abs(sin(4 * .pi * p))); move.rotate(byDegrees: 5 * sin(4 * .pi * p))
+            }
+            move.translate(x: -anchor.x, y: -anchor.y)
             (move as NSAffineTransform).concat()
         }
         if let image = avatar, image.size.width > 0, image.size.height > 0 {
@@ -346,6 +388,11 @@ final class PetView: NSView {
                 .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY - 3, width: Self.avatarBox.width, height: 32))
         }
         NSGraphicsContext.restoreGraphicsState()
+        if phase < 1, let glyph = motion.glyph {
+            let shown = min(1, 5 * sin(.pi * phase)), lift = motion == .flop ? 6 * phase : 2 * sin(8 * .pi * phase)
+            NSAttributedString(string: glyph, attributes: [.font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.black.withAlphaComponent(shown)])
+                .draw(at: NSPoint(x: Self.avatarBox.maxX - 20, y: Self.avatarBox.minY - 2 - lift))
+        }
         let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
         let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
         color(0xE6DECF).setStroke(); track.stroke()

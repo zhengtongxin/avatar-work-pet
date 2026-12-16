@@ -254,7 +254,7 @@ final class App: NSObject, NSApplicationDelegate {
         // The moment work ends, the pet celebrates and shows the day's total.
         if lastStatus == "At work", s.status == "Work ended" {
             pet.party = true; partyUntil = Date().addingTimeInterval(90)
-            pet.play(.pop)
+            pet.play(.spin)
             pet.flash(hidden ? L("🎉 Done for today!") : String(format: L("🎉 Done! S$%.2f today"), s.earned), seconds: 20)
         }
         lastStatus = s.status
