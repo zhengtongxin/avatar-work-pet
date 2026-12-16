@@ -11,7 +11,7 @@ done
 xcrun lipo -create build/pet-arm64 build/pet-x86_64 -output "$app/Contents/MacOS/AvatarWorkPet"
 cp Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
-rm -rf "$app/Contents/Resources/Avatars" && cp -R Resources/Avatars "$app/Contents/Resources/Avatars"
+rm -rf "$app/Contents/Resources/Avatars" "$app/Contents/Resources/Frames" && cp -R Resources/Frames "$app/Contents/Resources/Frames"
 codesign --force --sign - "$app"
 printf 'Built %s\n' "$app"
 if [[ ${1:-} == --zip ]]; then

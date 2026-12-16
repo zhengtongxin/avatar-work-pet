@@ -1,6 +1,6 @@
 import AppKit
 
-/// Built-in avatars, all original vector artwork on the same 86-point circle.
+/// Built-in avatars on the same 86-point circle.
 /// Coordinates are top-left based: the circle spans (12, 18) to (98, 104).
 enum Avatar: String, CaseIterable {
     case cat, shiba, panda, rabbit, bear, frog, penguin, capybara
@@ -21,23 +21,39 @@ enum Avatar: String, CaseIterable {
         }
     }
 
-    /// Painted picture from the app bundle. The vector drawing below is the fallback.
-    private static var art: [String: NSImage] = [:]
-    private var picture: NSImage? {
-        if let image = Self.art[rawValue] { return image }
-        guard let url = Bundle.main.url(forResource: rawValue, withExtension: "png", subdirectory: "Avatars"),
+    /// How long each frame of an action shows, in milliseconds.
+    static let timing: [String: [Int]] = [
+        "idle": [800],
+        "hello": [180, 160, 170, 170, 180],
+        "sleep": [260, 400, 1100, 1100, 350],
+        "stretch": [170, 250, 450, 220],
+        "jump": [140, 120, 160, 130, 160],
+        "shake": [100, 130, 130, 130, 100],
+        "toilet": [110, 110, 150, 120, 110, 110, 110, 150, 120, 110],
+        "run": [110, 110, 110, 110, 110, 110, 110, 110],
+        "drink": [150, 180, 260, 300, 170],
+        "offwork": [110, 110, 110, 110, 110, 110, 110, 110]]
+
+    /// Hand-drawn action frames from the app bundle, 256 pixels square with the pet standing near the bottom.
+    private static var frames: [String: NSImage] = [:]
+    func frame(_ action: String, _ index: Int) -> NSImage? {
+        let key = "\(rawValue)/\(action)/\(index)"
+        if let image = Self.frames[key] { return image }
+        guard let url = Bundle.main.url(forResource: String(format: "%02d", index), withExtension: "png", subdirectory: "Frames/\(rawValue)/\(action)"),
               let image = NSImage(contentsOf: url) else { return nil }
-        Self.art[rawValue] = image
+        Self.frames[key] = image
         return image
     }
 
-    /// Draws into the current flipped context.
-    func draw() {
-        if let image = picture {
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(ovalIn: Self.box).addClip()
-            image.draw(in: Self.box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-            NSGraphicsContext.restoreGraphicsState()
+    /// Draws into the current flipped context. The pet may reach a little outside the circle when it jumps or waves.
+    /// Without the bundled frames it falls back to the vector drawing below.
+    func draw(action: String = "idle", index: Int = 0) {
+        if let image = frame(action, index) ?? frame("idle", 0) {
+            color(background).setFill(); NSBezierPath(ovalIn: Self.box).fill()
+            // The middle 200 pixels of the frame cover the circle.
+            let point = Self.box.width / 200
+            let rect = NSRect(x: Self.box.minX - 28 * point, y: Self.box.minY - 25 * point, width: 256 * point, height: 256 * point)
+            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             return
         }
         NSGraphicsContext.saveGraphicsState()

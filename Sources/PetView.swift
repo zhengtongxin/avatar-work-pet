@@ -34,11 +34,26 @@ final class PetView: NSView {
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
     enum Motion: CaseIterable {
-        case pop, wiggle, wave, hop, flop, stretch, spin, sip, trot
+        case pop, wiggle, wave, hop, flop, stretch, spin, sip, trot, potty
+        /// The set of drawn frames that shows this move, if the avatar has one.
+        var action: String? {
+            switch self {
+            case .pop: return nil
+            case .wiggle: return "shake"
+            case .wave: return "hello"
+            case .hop: return "jump"
+            case .flop: return "sleep"
+            case .stretch: return "stretch"
+            case .spin: return "offwork"
+            case .sip: return "drink"
+            case .trot: return "run"
+            case .potty: return "toilet"
+            }
+        }
         var seconds: CGFloat {
             switch self {
             case .pop: return 0.45
-            case .wiggle, .hop: return 0.9
+            case .wiggle, .hop, .potty: return 0.9
             case .spin: return 0.8
             case .sip, .trot: return 1.2
             case .wave, .stretch: return 1.4
@@ -59,6 +74,7 @@ final class PetView: NSView {
     /// Activity to remind about (1 walk, 2 water), or nil.
     var nudge: Int? { didSet { if nudge != oldValue { needsDisplay = true; if nudge != nil { play(.pop) } } } }
     private var motion = Motion.pop
+    private var clip: (action: String, times: [Int])?
     /// 0...1 through the current motion; 1 means at rest.
     private var phase: CGFloat = 1
     private var frames: Timer?
@@ -78,7 +94,10 @@ final class PetView: NSView {
     func play(_ kind: Motion) {
         guard frames == nil, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         motion = kind; phase = 0
-        let length = kind.seconds
+        // Built-in avatars play their drawn frames; a photo is moved as one picture.
+        clip = nil
+        if avatar == nil, let action = kind.action, let times = Avatar.timing[action], character.frame(action, 0) != nil { clip = (action, times) }
+        let length = clip.map { CGFloat($0.times.reduce(0, +)) / 1000 } ?? kind.seconds
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
             guard let self = self else { timer.invalidate(); return }
             self.phase += 1 / (30 * length)
@@ -211,7 +230,7 @@ final class PetView: NSView {
     @objc private func record(_ sender: NSButton) {
         // A tap answers at once, even in the middle of a nap.
         frames?.invalidate(); frames = nil
-        play([Motion.hop, .trot, .sip].indices.contains(sender.tag) ? [Motion.hop, .trot, .sip][sender.tag] : .pop); onRecord?(sender.tag)
+        play([Motion.potty, .trot, .sip].indices.contains(sender.tag) ? [Motion.potty, .trot, .sip][sender.tag] : .pop); onRecord?(sender.tag)
     }
 
     // Scale uniformly, then give surplus horizontal room to the text and chips.
@@ -352,7 +371,9 @@ final class PetView: NSView {
 
     private func drawAvatar() {
         NSGraphicsContext.saveGraphicsState()
-        if phase < 1 {
+        let playing = phase < 1 ? clip : nil
+        if avatar == nil { drawRing() }
+        if phase < 1, playing == nil {
             let box = Self.avatarBox, p = phase, swell = sin(.pi * p)
             // Poses that press down or stretch up keep the pet's feet where they are.
             let grounded = motion == .flop || motion == .stretch
@@ -362,7 +383,7 @@ final class PetView: NSView {
             case .pop: move.scale(1 + 0.07 * swell)
             case .wiggle: move.rotate(byDegrees: 8 * sin(2 * .pi * p) * (1 - p))
             case .wave: move.rotate(byDegrees: 10 * sin(6 * .pi * p) * swell)
-            case .hop: move.translate(x: 0, y: -8 * abs(sin(2 * .pi * p)))
+            case .hop, .potty: move.translate(x: 0, y: -8 * abs(sin(2 * .pi * p)))
             case .flop:
                 // Down quickly, a slow breath while lying flat, then back up.
                 let down = min(1, p / 0.1, (1 - p) / 0.1)
@@ -383,18 +404,29 @@ final class PetView: NSView {
             let crop = NSRect(x: (image.size.width-side)/2, y: (image.size.height-side)/2, width: side, height: side)
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
+        } else if let playing = playing {
+            // Find the frame for this moment.
+            var left = Int(phase * CGFloat(playing.times.reduce(0, +))), index = 0
+            while index < playing.times.count - 1, left >= playing.times[index] { left -= playing.times[index]; index += 1 }
+            character.draw(action: playing.action, index: index)
         } else { character.draw() }
-        if let worn = accessory {
+        // The hat comes off while the pet is moving about.
+        if let worn = accessory, playing == nil {
             let centred = NSMutableParagraphStyle(); centred.alignment = .center
             NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 25), .paragraphStyle: centred])
                 .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY - 3, width: Self.avatarBox.width, height: 32))
         }
         NSGraphicsContext.restoreGraphicsState()
-        if phase < 1, let glyph = motion.glyph {
+        if phase < 1, playing == nil, let glyph = motion.glyph {
             let shown = min(1, 5 * sin(.pi * phase)), lift = motion == .flop ? 6 * phase : 2 * sin(8 * .pi * phase)
             NSAttributedString(string: glyph, attributes: [.font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.black.withAlphaComponent(shown)])
                 .draw(at: NSPoint(x: Self.avatarBox.maxX - 20, y: Self.avatarBox.minY - 2 - lift))
         }
+        if avatar != nil { drawRing() }
+    }
+
+    /// The day's progress around the avatar.
+    private func drawRing() {
         let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
         let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
         color(0xE6DECF).setStroke(); track.stroke()
