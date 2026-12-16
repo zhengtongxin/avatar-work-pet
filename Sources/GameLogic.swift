@@ -230,14 +230,41 @@ final class GameStore {
     var earnedToday: Int { daily["earned"] ?? 0 }
     var fortune: Int? { daily["fortune"] }
 
-    /// A logged toilet break, walk or water: 1 bait, and 1 coin for the first 15 of the day.
-    func recordActivity() {
+    /// Seconds between coins for the same activity.
+    static let cooldown = 20 * 60
+
+    /// Seconds until logging this activity can earn again; 0 when it can.
+    func wait(for index: Int, now: Date = Date()) -> Int {
+        max(0, (daily["last\(index)"] ?? 0) + Self.cooldown - Int(now.timeIntervalSince1970))
+    }
+
+    /// A logged toilet break, walk or water earns 1 coin and 1 bait, but only once every
+    /// 20 minutes per activity and 15 times a day, so extra clicks earn nothing.
+    @discardableResult func recordActivity(_ index: Int, now: Date = Date()) -> Bool {
         var values = daily
         let earned = values["earned"] ?? 0
+        guard earned < 15, wait(for: index, now: now) == 0 else {
+            values["paid\(index)"] = 0; daily = values
+            return false
+        }
+        values["earned"] = earned + 1
         values["bait"] = (values["bait"] ?? 10) + 1
-        if earned < 15 { values["earned"] = earned + 1 }
+        values["last\(index)"] = Int(now.timeIntervalSince1970)
+        values["paid\(index)"] = 1
         daily = values
-        if earned < 15 { coins += 1 }
+        coins += 1
+        return true
+    }
+
+    /// Taking a log back also takes back the coin and bait it earned.
+    func undoActivity(_ index: Int) {
+        var values = daily
+        guard values["paid\(index)"] == 1 else { return }
+        values["paid\(index)"] = 0; values["last\(index)"] = 0
+        values["earned"] = max(0, (values["earned"] ?? 1) - 1)
+        values["bait"] = max(0, (values["bait"] ?? 11) - 1)
+        daily = values
+        coins -= 1
     }
 
     func feed(_ index: Int) -> Bool {

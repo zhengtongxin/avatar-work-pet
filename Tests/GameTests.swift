@@ -24,8 +24,19 @@ import Foundation
         let defaults = UserDefaults(suiteName: name)!; defer { defaults.removePersistentDomain(forName: name) }
         let store = GameStore(defaults: defaults); var day = "2026-12-15"; store.today = { day }
         precondition(store.bait == 10 && !store.feed(0))
-        for _ in 0..<20 { store.recordActivity() }
-        precondition(store.coins == 15 && store.bait == 30 && store.earnedToday == 15)
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        precondition(store.recordActivity(2, now: t0) && store.coins == 1 && store.bait == 11)
+        // Clicking again straight away earns nothing.
+        for _ in 0..<10 { precondition(!store.recordActivity(2, now: t0.addingTimeInterval(60))) }
+        precondition(store.coins == 1 && store.bait == 11 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 1140)
+        precondition(store.recordActivity(1, now: t0.addingTimeInterval(60)) && store.coins == 2)
+        precondition(store.recordActivity(2, now: t0.addingTimeInterval(1200)) && store.coins == 3)
+        // Undo takes the coin back, and logging again right away restores it without a gain.
+        store.undoActivity(2); precondition(store.coins == 2 && store.bait == 12 && store.earnedToday == 2)
+        store.undoActivity(2); precondition(store.coins == 2)
+        precondition(store.recordActivity(2, now: t0.addingTimeInterval(1210)) && store.coins == 3)
+        for step in 1...40 { store.recordActivity(step % 3, now: t0.addingTimeInterval(1210 + Double(step) * 1300)) }
+        precondition(store.coins == 15 && store.bait == 25 && store.earnedToday == 15)
         precondition(store.feed(0) && store.coins == 10 && store.xp == 10)
         precondition(!store.chooseAccessory(0) && store.wearing == nil)
         store.coins = 40

@@ -65,7 +65,7 @@ private final class WeekView: NSView {
                 NSBezierPath(roundedRect: NSRect(x: left + CGFloat(k) * (bar + 2), y: base - height, width: bar, height: height), xRadius: 3, yRadius: 3).fill()
             }
             let today = i == days.count - 1
-            NSAttributedString(string: today ? "Today" : day.label, attributes: [
+            NSAttributedString(string: today ? L("Today") : day.label, attributes: [
                 .font: NSFont.systemFont(ofSize: 10, weight: today ? .bold : .regular),
                 .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centred])
                 .draw(in: NSRect(x: CGFloat(i) * slot, y: base + 5, width: slot, height: 14))
@@ -118,15 +118,16 @@ private final class GridView: NSView {
     }
 }
 
-/// The Play window: raise the pet, go fishing, draw a daily fortune, play 2048.
+/// Play, shown in a popover attached to the pet: raise the pet, go fishing, draw a daily fortune, play 2048.
 final class GameWindow: NSObject, NSTabViewDelegate {
     private let store: GameStore
     /// Supplies the avatar currently shown on the card.
     var avatarImage: (() -> NSImage?)?
     /// Supplies the last `n` days of counts, oldest first.
     var history: ((Int) -> [(label: String, counts: [Int])])?
-    private var window: NSWindow?
-    private let tabs = NSTabView()
+    private var popover: NSPopover?
+    private var content: NSView?
+    private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
     private static let names = ["Pet", "Fishing", "Fortune", "2048", "Week"]
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
@@ -138,7 +139,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private enum Cast { case idle, waiting, bite }
     private var cast = Cast.idle
     private var fishTimer: Timer?
-    private let pond = text("🎣", 56), fishNote = text("Cast your line and wait for a bite.", 13), collection = text("", 17, wrap: 360)
+    private let pond = text("🎣", 56), fishNote = text("", 13), collection = text("", 17, wrap: 360)
     private var fishButton: NSButton?
 
     private let fortuneIcon = text("🥠", 56), fortuneTitle = text("", 18, .bold), fortuneLine = text("", 13, wrap: 320)
@@ -150,39 +151,45 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     init(store: GameStore) { self.store = store }
 
-    func show() {
-        if window == nil { build() }
+    /// Opens the games in a popover attached to the pet, or closes it when it is already open.
+    func show(from view: NSView, rect: NSRect) {
+        if let open = popover, open.isShown { open.close(); return }
+        if content == nil { build() }
         refresh()
+        guard let content = content else { return }
+        let pop = NSPopover(); pop.behavior = .transient; pop.appearance = NSAppearance(named: .aqua)
+        let controller = NSViewController(); controller.view = content
+        pop.contentViewController = controller; pop.contentSize = content.frame.size
+        popover = pop
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        pop.show(relativeTo: rect, of: view, preferredEdge: .maxY)
         focusGrid()
     }
 
+    /// Forgets the built views so they are made again in the current language.
+    func reset() { popover?.close(); popover = nil; content = nil }
+
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 420, height: 530)
-        let w = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.title = "Play"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .aqua)
-        w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isMovableByWindowBackground = true
+        let frame = NSRect(x: 0, y: 0, width: 420, height: 492)
         board = store.board ?? Board2048.fresh(roll)
+        tabs = NSTabView()
         let pages = [petPage(), fishingPage(), fortunePage(), puzzlePage(), weekPage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
         }
         tabs.tabViewType = .noTabsNoBorder
-        let control = NSSegmentedControl(labels: Self.names, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
+        let control = NSSegmentedControl(labels: Self.names.map { L($0) }, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
         let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
         control.selectedSegment = start; tabs.selectTabViewItem(at: start)
         picker = control; tabs.delegate = self
-        let glass = NSVisualEffectView(frame: frame); glass.material = .popover; glass.blendingMode = .behindWindow; glass.state = .active
-        for view in [control, tabs] as [NSView] { glass.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false }
+        let root = NSView(frame: frame)
+        for view in [control, tabs] as [NSView] { root.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            control.topAnchor.constraint(equalTo: glass.topAnchor, constant: 36), control.centerXAnchor.constraint(equalTo: glass.centerXAnchor),
-            tabs.topAnchor.constraint(equalTo: control.bottomAnchor, constant: 10), tabs.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
-            tabs.trailingAnchor.constraint(equalTo: glass.trailingAnchor), tabs.bottomAnchor.constraint(equalTo: glass.bottomAnchor)])
-        w.contentView = glass
-        w.center(); _ = w.setFrameAutosaveName("PlayWindowPositionV2")
-        window = w
+            control.topAnchor.constraint(equalTo: root.topAnchor, constant: 14), control.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            tabs.topAnchor.constraint(equalTo: control.bottomAnchor, constant: 10), tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor), tabs.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
+        content = root
     }
 
     @objc private func pick(_ sender: NSSegmentedControl) { tabs.selectTabViewItem(at: sender.selectedSegment) }
@@ -193,11 +200,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func focusGrid() {
-        if tabs.selectedTabViewItem?.identifier as? String == "2048" { window?.makeFirstResponder(grid) }
+        if tabs.selectedTabViewItem?.identifier as? String == "2048" { grid.window?.makeFirstResponder(grid) }
     }
 
     func refresh() {
-        guard window != nil else { return }
+        guard content != nil else { return }
         refreshPet(); refreshFishing(); refreshFortune(); refreshPuzzle(); refreshWeek()
     }
 
@@ -211,23 +218,23 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         xpBar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         snackButtons = PetCare.snacks.indices.map { index in ActionButton("") { [weak self] in self?.feed(index) } }
         accessoryButtons = PetCare.accessories.indices.map { index in ActionButton("") { [weak self] in self?.dress(index) } }
-        let help = text("Earn coins by logging water, walks and toilet breaks (up to 15 a day), by fishing and from your daily fortune.", 11, wrap: 340)
+        let help = text(L("Log water, walks and toilet breaks to earn coins: one per activity every 20 minutes, up to 15 a day. Fishing and your daily fortune pay too."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
-        return page(column([hat, face, levelLabel, xpBar, coinLabel, text("SNACKS", 11, .semibold), row(snackButtons),
-                            text("ACCESSORIES", 11, .semibold), row(accessoryButtons), petNote, help], gap: 8))
+        return page(column([hat, face, levelLabel, xpBar, coinLabel, text(L("SNACKS"), 11, .semibold), row(snackButtons),
+                            text(L("ACCESSORIES"), 11, .semibold), row(accessoryButtons), petNote, help], gap: 8))
     }
 
     private func feed(_ index: Int) {
         let snack = PetCare.snacks[index], before = PetCare.level(xp: store.xp)
         if store.feed(index) {
             let level = PetCare.level(xp: store.xp)
-            petNote.stringValue = level > before ? "Level up! Your pet is now level \(level)." : "Yum! +\(snack.xp) XP"
-        } else { petNote.stringValue = "Not enough coins yet." }
+            petNote.stringValue = level > before ? String(format: L("Level up! Your pet is now level %d."), level) : String(format: L("Yum! +%d XP"), snack.xp)
+        } else { petNote.stringValue = L("Not enough coins yet.") }
         refreshPet()
     }
 
     private func dress(_ index: Int) {
-        petNote.stringValue = store.chooseAccessory(index) ? " " : "Not enough coins yet."
+        petNote.stringValue = store.chooseAccessory(index) ? " " : L("Not enough coins yet.")
         refreshPet()
     }
 
@@ -236,17 +243,17 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         face.image = avatarImage?()
         let xp = store.xp, level = PetCare.level(xp: xp)
         let floor = PetCare.xp(forLevel: level), next = PetCare.xp(forLevel: level + 1)
-        levelLabel.stringValue = "Level \(level)"
+        levelLabel.stringValue = String(format: L("Level %d"), level)
         xpBar.value = Double(xp - floor) / Double(max(1, next - floor))
-        coinLabel.stringValue = "🪙 \(store.coins) coins  ·  \(next - xp) XP to level \(level + 1)"
+        coinLabel.stringValue = String(format: L("🪙 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]
-            button.title = "\(snack.icon) \(snack.name) · \(snack.cost)"
+            button.title = "\(snack.icon) \(L(snack.name)) · \(snack.cost)"
             button.isEnabled = store.coins >= snack.cost
         }
         for (index, button) in accessoryButtons.enumerated() {
             let item = PetCare.accessories[index], owned = store.owned.contains(item.icon)
-            button.title = owned ? (store.wearing == item.icon ? "Take off \(item.icon)" : "Wear \(item.icon)") : "\(item.icon) \(item.name) · \(item.cost)"
+            button.title = owned ? String(format: store.wearing == item.icon ? L("Take off %@") : L("Wear %@"), item.icon) : "\(item.icon) \(L(item.name)) · \(item.cost)"
             button.isEnabled = owned || store.coins >= item.cost
         }
     }
@@ -261,11 +268,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let inner = NSView(); water.contentView = inner
         inner.addSubview(pond); pond.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([pond.centerXAnchor.constraint(equalTo: inner.centerXAnchor), pond.centerYAnchor.constraint(equalTo: inner.centerYAnchor)])
-        let button = ActionButton("Cast") { [weak self] in self?.fishTapped() }
+        if cast == .idle { fishNote.stringValue = L("Cast your line and wait for a bite.") }
+        let button = ActionButton("") { [weak self] in self?.fishTapped() }
         button.controlSize = .large; fishButton = button
-        let help = text("10 bait a day. Every logged water, walk or toilet break adds 1 bait.", 11, wrap: 340)
+        let help = text(L("10 bait a day. Each coin you earn from logging adds 1 bait."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
-        return page(column([water, fishNote, button, text("COLLECTION", 11, .semibold), collection, help]))
+        return page(column([water, fishNote, button, text(L("COLLECTION"), 11, .semibold), collection, help]))
     }
 
     private func after(_ seconds: TimeInterval, _ block: @escaping () -> Void) {
@@ -277,35 +285,35 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func fishTapped() {
         switch cast {
         case .idle:
-            guard store.bait > 0 else { fishNote.stringValue = "No bait left today. Log water or a walk to get more."; return }
+            guard store.bait > 0 else { fishNote.stringValue = L("No bait left today. Log water or a walk to get more."); return }
             store.bait -= 1; cast = .waiting
-            pond.stringValue = "🎣"; fishNote.stringValue = "Waiting for a bite…"
+            pond.stringValue = "🎣"; fishNote.stringValue = L("Waiting for a bite…")
             after(Double.random(in: 1.5...4)) { [weak self] in self?.bite() }
         case .waiting:
             fishTimer?.invalidate(); cast = .idle
-            pond.stringValue = "💨"; fishNote.stringValue = "Too early! It swam away."
+            pond.stringValue = "💨"; fishNote.stringValue = L("Too early! It swam away.")
         case .bite:
             fishTimer?.invalidate(); cast = .idle
             let caught = Fishing.pick(Int.random(in: 0..<Fishing.total))
             store.catchFish(caught)
             pond.stringValue = caught.icon
-            fishNote.stringValue = caught.coins > 0 ? "You caught a \(caught.name)! +\(caught.coins) coins" : "You pulled up an old boot. No coins."
+            fishNote.stringValue = caught.coins > 0 ? String(format: L("You caught a %@! +%d coins"), L(caught.name), caught.coins) : L("You pulled up an old boot. No coins.")
         }
         refreshFishing()
     }
 
     private func bite() {
-        cast = .bite; pond.stringValue = "❗️"; fishNote.stringValue = "A bite! Reel it in!"
+        cast = .bite; pond.stringValue = "❗️"; fishNote.stringValue = L("A bite! Reel it in!")
         refreshFishing()
         after(1.4) { [weak self] in
             guard let self = self, self.cast == .bite else { return }
-            self.cast = .idle; self.pond.stringValue = "🌊"; self.fishNote.stringValue = "Too slow. It got away."
+            self.cast = .idle; self.pond.stringValue = "🌊"; self.fishNote.stringValue = L("Too slow. It got away.")
             self.refreshFishing()
         }
     }
 
     private func refreshFishing() {
-        fishButton?.title = cast == .idle ? "Cast  ·  \(store.bait) bait" : cast == .waiting ? "Reel in" : "Reel in!"
+        fishButton?.title = cast == .idle ? String(format: L("Cast  ·  %d bait"), store.bait) : cast == .waiting ? L("Reel in") : L("Reel in!")
         let caught = store.fish
         collection.stringValue = Fishing.all.map { fish in
             let count = caught[fish.icon] ?? 0
@@ -316,7 +324,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Fortune
 
     private func fortunePage() -> NSView {
-        let button = ActionButton("Draw today's fortune") { [weak self] in
+        let button = ActionButton(L("Draw today's fortune")) { [weak self] in
             guard let self = self else { return }
             _ = self.store.drawFortune(Int.random(in: 0..<Fortune.lines.count))
             self.refreshFortune()
@@ -329,14 +337,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if let drawn = store.fortune, Fortune.lines.indices.contains(drawn) {
             let line = Fortune.lines[drawn], item = Fortune.items[drawn % Fortune.items.count]
             fortuneIcon.stringValue = item
-            fortuneTitle.stringValue = Fortune.levels[line.level]
-            fortuneLine.stringValue = "\(line.text)\nLucky item: \(item)"
-            fortuneButton?.title = "Come back tomorrow"; fortuneButton?.isEnabled = false
+            fortuneTitle.stringValue = L(Fortune.levels[line.level])
+            fortuneLine.stringValue = String(format: L("%@\nLucky item: %@"), L(line.text), item)
+            fortuneButton?.title = L("Come back tomorrow"); fortuneButton?.isEnabled = false
         } else {
             fortuneIcon.stringValue = "🥠"
-            fortuneTitle.stringValue = "What does today hold?"
-            fortuneLine.stringValue = "One draw a day. The first draw gives 2 coins."
-            fortuneButton?.title = "Draw today's fortune"; fortuneButton?.isEnabled = true
+            fortuneTitle.stringValue = L("What does today hold?")
+            fortuneLine.stringValue = L("One draw a day. The first draw gives 2 coins.")
+            fortuneButton?.title = L("Draw today's fortune"); fortuneButton?.isEnabled = true
         }
     }
 
@@ -348,11 +356,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         grid.onMove = { [weak self] move in self?.play(move) }
         let arrows: [(String, Board2048.Move)] = [("←", .left), ("↑", .up), ("↓", .down), ("→", .right)]
         let buttons: [NSView] = arrows.map { arrow in ActionButton(arrow.0) { [weak self] in self?.play(arrow.1) } }
-        let restart = ActionButton("New Game") { [weak self] in
+        let restart = ActionButton(L("New Game")) { [weak self] in
             guard let self = self else { return }
             self.board = Board2048.fresh(self.roll); self.store.board = self.board; self.puzzleNote.stringValue = " "; self.refreshPuzzle(); self.focusGrid()
         }
-        let help = text("Arrow keys or W A S D. Join equal tiles to reach 2048.", 11, wrap: 340)
+        let help = text(L("Arrow keys or W A S D. Join equal tiles to reach 2048."), 11, wrap: 340)
         help.textColor = .secondaryLabelColor
         return page(column([scoreLabel, grid, row(buttons + [restart]), puzzleNote, help], gap: 8))
     }
@@ -364,13 +372,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         board = next; store.board = next
         if next.score > store.best { store.best = next.score }
         let top = next.cells.max() ?? 0, paid = store.tileReached(top)
-        if paid > 0 { puzzleNote.stringValue = "New best tile: \(top)! +\(paid) coins" }
+        if paid > 0 { puzzleNote.stringValue = String(format: L("New best tile: %d! +%d coins"), top, paid) }
         refreshPuzzle()
     }
 
     private func refreshPuzzle() {
         grid.board = board
-        scoreLabel.stringValue = "Score \(board.score)  ·  Best \(max(store.best, board.score))" + ((board.cells.max() ?? 0) >= 2048 ? "  ·  You made 2048!" : board.isOver ? "  ·  Game over" : "")
+        scoreLabel.stringValue = String(format: L("Score %d  ·  Best %d"), board.score, max(store.best, board.score)) + ((board.cells.max() ?? 0) >= 2048 ? L("  ·  You made 2048!") : board.isOver ? L("  ·  Game over") : "")
     }
 
     // MARK: Week
@@ -381,10 +389,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let legend = NSMutableAttributedString()
         for (k, name) in ["Toilet", "Walk", "Water"].enumerated() {
             legend.append(NSAttributedString(string: "●", attributes: [.foregroundColor: WeekView.colors[k], .font: NSFont.systemFont(ofSize: 12)]))
-            legend.append(NSAttributedString(string: " \(name)     ", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 12)]))
+            legend.append(NSAttributedString(string: " \(L(name))     ", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 12)]))
         }
         let key = text("", 12); key.attributedStringValue = legend
-        return page(column([text("LAST 7 DAYS", 11, .semibold), week, key, weekTotals, weekStreak], gap: 12))
+        return page(column([text(L("LAST 7 DAYS"), 11, .semibold), week, key, weekTotals, weekStreak], gap: 12))
     }
 
     private func refreshWeek() {
@@ -394,6 +402,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let totals = (0..<3).map { k in days.reduce(0) { $0 + ($1.counts.indices.contains(k) ? $1.counts[k] : 0) } }
         weekTotals.stringValue = "🚽 \(totals[0])   ·   🚶 \(totals[1])   ·   💧 \(totals[2])"
         let streak = WeekStats.streak(all.map { $0.counts.indices.contains(2) ? $0.counts[2] : 0 })
-        weekStreak.stringValue = streak == 0 ? "Log some water today to start a streak." : "Water streak: \(streak) day\(streak == 1 ? "" : "s") in a row"
+        weekStreak.stringValue = streak == 0 ? L("Log some water today to start a streak.") : streak == 1 ? L("Water streak: 1 day") : String(format: L("Water streak: %d days in a row"), streak)
     }
 }

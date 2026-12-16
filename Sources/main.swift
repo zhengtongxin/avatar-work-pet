@@ -20,6 +20,7 @@ final class App: NSObject, NSApplicationDelegate {
     let gameStore = GameStore()
     lazy var playWindow = GameWindow(store: gameStore)
     var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0
+    var lastStatus: String?, partyUntil: Date?
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
     let avatarFile = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -53,20 +54,26 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
-            let before = self.gameStore.coins
-            self.activity.record(index); self.gameStore.recordActivity(); self.pet.nudge = nil; self.refresh()
-            if self.gameStore.coins > before { self.pet.flash("🪙 +1  ·  \(self.gameStore.coins) coins") }
+            self.activity.record(index); self.pet.nudge = nil
+            let earned = self.gameStore.recordActivity(index), wait = self.gameStore.wait(for: index)
+            self.refresh()
+            if earned { self.pet.flash(String(format: L("🪙 +1  ·  %d coins"), self.gameStore.coins)) }
+            else if wait > 0 { self.pet.flash(String(format: L("🪙 Next coin in %d min"), (wait + 59) / 60)) }
+            else { self.pet.flash(L("🪙 Daily coin limit reached")) }
         }
-        pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.refresh() }
+        pet.onUndo = { [weak self] index in self?.activity.undo(index); self?.gameStore.undoActivity(index); self?.refresh() }
         pet.onToggleEarnings = { [weak self] in self?.toggleEarnings() }
-        pet.accessory = gameStore.wearing
-        gameStore.onChange = { [weak self] in self?.pet.accessory = self?.gameStore.wearing; self?.playWindow.refresh() }
+        pet.accessory = gameStore.wearing; pet.coins = gameStore.coins
+        pet.onCoins = { [weak self] in self?.openPlay() }
+        gameStore.onChange = { [weak self] in
+            guard let self = self else { return }
+            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.playWindow.refresh()
+        }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
         moyu.onChange = { [weak self] in self?.refresh() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "Avatar Work Pet")
-        statusItem.button?.toolTip = "Avatar Work Pet — salary, activities and window controls"
         statusItem.menu = makeMenu()
         showAvatar()
         refresh()
@@ -85,34 +92,40 @@ final class App: NSObject, NSApplicationDelegate {
 
     func makeMenu() -> NSMenu {
         let menu = NSMenu(); menu.delegate = self
-        menu.addItem(withTitle: "Hide Pet", action: #selector(togglePet), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Salary Dashboard…", action: #selector(openMoyu), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Play…", action: #selector(openPlay), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Hide Pet"), action: #selector(togglePet), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Salary Dashboard…"), action: #selector(openMoyu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Play…"), action: #selector(openPlay), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let avatars = NSMenu(); avatars.delegate = self
         for avatar in Avatar.allCases {
-            let item = avatars.addItem(withTitle: avatar.title, action: #selector(pickAvatar(_:)), keyEquivalent: "")
+            let item = avatars.addItem(withTitle: L(avatar.title), action: #selector(pickAvatar(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = avatar.rawValue; item.image = avatar.thumbnail
         }
         avatars.addItem(.separator())
-        let photo = avatars.addItem(withTitle: "My Photo", action: #selector(pickAvatar(_:)), keyEquivalent: "")
+        let photo = avatars.addItem(withTitle: L("My Photo"), action: #selector(pickAvatar(_:)), keyEquivalent: "")
         photo.target = self; photo.representedObject = "photo"
-        avatars.addItem(withTitle: "Choose Photo…", action: #selector(choose), keyEquivalent: "").target = self
-        avatars.addItem(withTitle: "Delete My Photo", action: #selector(deletePhoto), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Avatar", action: nil, keyEquivalent: "").submenu = avatars
+        avatars.addItem(withTitle: L("Choose Photo…"), action: #selector(choose), keyEquivalent: "").target = self
+        avatars.addItem(withTitle: L("Delete My Photo"), action: #selector(deletePhoto), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Avatar"), action: nil, keyEquivalent: "").submenu = avatars
         let reminders = NSMenu(); reminders.delegate = self
         for (title, minutes) in [("Off", 0), ("Every 30 minutes", 30), ("Every hour", 60), ("Every 90 minutes", 90)] {
-            let item = reminders.addItem(withTitle: title, action: #selector(setReminder(_:)), keyEquivalent: "")
+            let item = reminders.addItem(withTitle: L(title), action: #selector(setReminder(_:)), keyEquivalent: "")
             item.target = self; item.tag = minutes
         }
-        menu.addItem(withTitle: "Water & Walk Reminders", action: nil, keyEquivalent: "").submenu = reminders
+        menu.addItem(withTitle: L("Water & Walk Reminders"), action: nil, keyEquivalent: "").submenu = reminders
+        let languages = NSMenu(); languages.delegate = self
+        for (title, code) in [(L("Same as This Mac"), "auto"), ("English", "en"), ("中文", "zh")] {
+            let item = languages.addItem(withTitle: title, action: #selector(setLanguage(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = code
+        }
+        menu.addItem(withTitle: "Language · 语言", action: nil, keyEquivalent: "").submenu = languages
         if #available(macOS 13.0, *) {
-            menu.addItem(withTitle: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "").target = self
+            menu.addItem(withTitle: L("Start at Login"), action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Check for Updates…", action: #selector(updateClicked), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "About Avatar Work Pet", action: #selector(about), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Quit Avatar Work Pet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
+        menu.addItem(withTitle: L("Check for Updates…"), action: #selector(updateClicked), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("About Avatar Work Pet"), action: #selector(about), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Quit Avatar Work Pet"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
         return menu
     }
 
@@ -130,7 +143,7 @@ final class App: NSObject, NSApplicationDelegate {
         do {
             if service.status == .enabled { try service.unregister(); return }
             guard Bundle.main.bundlePath.contains("/Applications/") else {
-                alert("Move Avatar Work Pet to your Applications folder first, then open it from there."); return
+                alert(L("Move Avatar Work Pet to your Applications folder first, then open it from there.")); return
             }
             try service.register()
             if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
@@ -140,13 +153,23 @@ final class App: NSObject, NSApplicationDelegate {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
         playWindow.history = { [weak self] count in
             guard let self = self else { return [] }
-            let names = DateFormatter(); names.locale = Locale(identifier: "en_US_POSIX"); names.dateFormat = "EEE"
+            let names = DateFormatter(); names.locale = Locale(identifier: Lang.zh ? "zh_CN" : "en_US_POSIX"); names.dateFormat = "EEE"
             return (0..<count).reversed().map { back -> (label: String, counts: [Int]) in
                 let date = Calendar.current.date(byAdding: .day, value: -back, to: Date()) ?? Date()
                 return (label: names.string(from: date), counts: self.activity.counts(on: date))
             }
         }
-        playWindow.show()
+        if !window.isVisible { window.orderFrontRegardless() }
+        playWindow.show(from: pet, rect: pet.bounds)
+    }
+
+    @objc func setLanguage(_ sender: NSMenuItem) {
+        let code = sender.representedObject as? String
+        Lang.choice = code == "auto" ? nil : code
+        // Everything that holds text is made again in the new language.
+        pet.menu = makeMenu(); statusItem.menu = makeMenu()
+        pet.reloadText(); moyu.reset(); playWindow.reset()
+        refresh()
     }
     @objc func openMoyu() { moyu.show() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
@@ -202,7 +225,7 @@ final class App: NSObject, NSApplicationDelegate {
         pet.earningsHidden = hidden
         guard let s = moyu.snapshot else {
             pet.earnings = "S$ —"; pet.status = "Not set up"; pet.progress = 0
-            pet.countdown = "Right-click to set salary"
+            pet.countdown = L("Right-click to set salary")
             // Without a salary there are no work hours yet, so assume weekdays 9 to 6.
             let time = Calendar.current.dateComponents([.weekday, .hour], from: Date())
             remind(atWork: (2...6).contains(time.weekday ?? 0) && (9..<18).contains(time.hour ?? 0))
@@ -212,6 +235,14 @@ final class App: NSObject, NSApplicationDelegate {
         pet.status = s.status; pet.progress = s.progress
         pet.countdown = countdown(s.status, toEnd: s.remaining, shift: moyu.shiftSeconds)
         remind(atWork: s.status == "At work")
+        // The moment work ends, the pet celebrates and shows the day's total.
+        if lastStatus == "At work", s.status == "Work ended" {
+            pet.party = true; partyUntil = Date().addingTimeInterval(90)
+            pet.play(.pop)
+            pet.flash(hidden ? L("🎉 Done for today!") : String(format: L("🎉 Done! S$%.2f today"), s.earned), seconds: 20)
+        }
+        lastStatus = s.status
+        if let until = partyUntil, Date() > until { pet.party = false; partyUntil = nil }
     }
 
     /// Alternates a water and a walk reminder on the pet itself; nothing pops up over other apps.
@@ -234,10 +265,10 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func countdown(_ status: String, toEnd: Int, shift: Int) -> String {
-        if status == "Weekend" || status == "Public holiday" { return "Enjoy your day off" }
-        if toEnd <= 0 { return "Done for today" }
+        if status == "Weekend" || status == "Public holiday" { return L("Enjoy your day off") }
+        if toEnd <= 0 { return L("Done for today") }
         let early = status == "Before work", t = early ? max(0, toEnd - shift) : toEnd
-        return String(format: early ? "Work starts in %02d:%02d:%02d" : "Work ends in %02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
+        return String(format: early ? L("Work starts in %02d:%02d:%02d") : L("Work ends in %02d:%02d:%02d"), t / 3600, t / 60 % 60, t % 60)
     }
 
     /// Brings the pet back when the display it was on is unplugged.
@@ -250,9 +281,9 @@ final class App: NSObject, NSApplicationDelegate {
 
     func welcome() {
         NSApp.activate(ignoringOtherApps: true)
-        let a = NSAlert(); a.messageText = "Meet your work pet"
-        a.informativeText = "Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the cat to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to earn coins for the games under Play."
-        a.addButton(withTitle: "Set Salary…"); a.addButton(withTitle: "Later")
+        let a = NSAlert(); a.messageText = L("Meet your work pet")
+        a.informativeText = L("Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to earn coins, then click the coins to play.")
+        a.addButton(withTitle: L("Set Salary…")); a.addButton(withTitle: L("Later"))
         a.window.level = .modalPanel
         if a.runModal() == .alertFirstButtonReturn { moyu.show() }
     }
@@ -277,7 +308,7 @@ final class App: NSObject, NSApplicationDelegate {
         update = Updates.isNewer(latest, than: Updates.current) ? latest : nil
         statusItem.length = update == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
         statusItem.button?.imagePosition = .imageLeading
-        statusItem.button?.title = update == nil ? "" : " Update"
+        statusItem.button?.title = update == nil ? "" : L(" Update")
     }
 
     @objc func updateClicked() {
@@ -285,19 +316,19 @@ final class App: NSObject, NSApplicationDelegate {
         Updates.check { [weak self] latest in
             guard let self = self else { return }
             NSApp.activate(ignoringOtherApps: true)
-            guard let latest = latest else { self.alert("Couldn’t check for updates. Check your internet connection and try again."); return }
+            guard let latest = latest else { self.alert(L("Couldn’t check for updates. Check your internet connection and try again.")); return }
             self.found(latest)
-            if let new = self.update { self.offerUpdate(new) } else { self.alert("You have the latest version (\(Updates.current)).") }
+            if let new = self.update { self.offerUpdate(new) } else { self.alert(String(format: L("You have the latest version (%@)."), Updates.current)) }
         }
     }
 
     func offerUpdate(_ new: String) {
         NSApp.activate(ignoringOtherApps: true)
-        let a = NSAlert(); a.messageText = "Version \(new) is ready"
-        a.informativeText = "You have \(Updates.current). Update Now downloads it, replaces this app and opens it again. Your salary, counts and avatar are kept."
+        let a = NSAlert(); a.messageText = String(format: L("Version %@ is ready"), new)
+        a.informativeText = String(format: L("You have %@. Update Now downloads it, replaces this app and opens it again. Your salary, counts and avatar are kept."), Updates.current)
         // No Return shortcut: this can appear while someone is typing.
-        a.addButton(withTitle: "Update Now").keyEquivalent = ""
-        a.addButton(withTitle: "Later")
+        a.addButton(withTitle: L("Update Now")).keyEquivalent = ""
+        a.addButton(withTitle: L("Later"))
         a.window.level = .modalPanel
         if a.runModal() == .alertFirstButtonReturn { installUpdate() }
     }
@@ -306,7 +337,7 @@ final class App: NSObject, NSApplicationDelegate {
     func installUpdate() {
         let app = Bundle.main.bundleURL, files = FileManager.default
         guard app.pathExtension == "app", files.isWritableFile(atPath: app.deletingLastPathComponent().path) else { manualUpdate(); return }
-        statusItem.button?.title = " Updating…"
+        statusItem.button?.title = L(" Updating…")
         let work = files.temporaryDirectory.appendingPathComponent("AvatarWorkPetUpdate-\(UUID().uuidString)")
         // URLSession follows the Mac's proxy settings, so this also works on office networks.
         URLSession.shared.downloadTask(with: Updates.download) { [weak self] file, response, _ in
@@ -328,7 +359,7 @@ final class App: NSObject, NSApplicationDelegate {
                 let swap = Process(); swap.executableURL = URL(fileURLWithPath: "/bin/zsh")
                 swap.arguments = ["-c", "sleep 2; rm -rf \"$2\" && mv \"$1/Avatar Work Pet.app\" \"$2\"; open \"$2\"; rm -rf \"$1\"", "zsh", work.path, app.path]
                 guard ready, (try? swap.run()) != nil else {
-                    self.statusItem.button?.title = " Update"; self.manualUpdate(); return
+                    self.statusItem.button?.title = L(" Update"); self.manualUpdate(); return
                 }
                 NSApp.terminate(nil)
             }
@@ -337,10 +368,10 @@ final class App: NSObject, NSApplicationDelegate {
 
     func manualUpdate() {
         NSApp.activate(ignoringOtherApps: true)
-        let a = NSAlert(); a.messageText = "Couldn’t update automatically"
-        a.informativeText = "Check your internet connection and try again. Or copy the command, paste it in Terminal and press Return."
-        a.addButton(withTitle: "Copy Terminal Command").keyEquivalent = ""
-        a.addButton(withTitle: "Later")
+        let a = NSAlert(); a.messageText = L("Couldn’t update automatically")
+        a.informativeText = L("Check your internet connection and try again. Or copy the command, paste it in Terminal and press Return.")
+        a.addButton(withTitle: L("Copy Terminal Command")).keyEquivalent = ""
+        a.addButton(withTitle: L("Later"))
         a.window.level = .modalPanel
         guard a.runModal() == .alertFirstButtonReturn else { return }
         NSPasteboard.general.clearContents()
@@ -371,7 +402,7 @@ final class App: NSObject, NSApplicationDelegate {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil), let type = CGImageSourceGetType(src),
               [UTType.png.identifier, UTType.jpeg.identifier].contains(type as String),
               let image = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary),
-              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { alert("Choose a readable PNG or JPEG image."); return }
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { alert(L("Choose a readable PNG or JPEG image.")); return }
         do {
             try FileManager.default.createDirectory(at: avatarFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try png.write(to: avatarFile, options: .atomic)
@@ -391,6 +422,9 @@ final class App: NSObject, NSApplicationDelegate {
 
 extension App: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items where item.action == #selector(setLanguage(_:)) {
+            item.state = item.representedObject as? String == (Lang.choice ?? "auto") ? .on : .off
+        }
         for item in menu.items where item.action == #selector(setReminder(_:)) {
             item.state = item.tag == prefs.integer(forKey: "reminderMinutes") ? .on : .off
         }
@@ -398,9 +432,9 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
             item.state = item.representedObject as? String == avatarChoice ? .on : .off
             if item.representedObject as? String == "photo" { item.isHidden = !hasPhoto }
         }
-        menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { "Update to Version \($0)…" } ?? "Check for Updates…"
+        menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { String(format: L("Update to Version %@…"), $0) } ?? L("Check for Updates…")
         menu.items.first(where: { $0.action == #selector(deletePhoto) })?.isHidden = !hasPhoto
-        menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? "Hide Pet" : "Show Pet"
+        menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? L("Hide Pet") : L("Show Pet")
         if #available(macOS 13.0, *) {
             menu.items.first(where: { $0.action == #selector(toggleLogin) })?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         }

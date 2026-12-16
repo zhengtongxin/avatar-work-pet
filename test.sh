@@ -12,5 +12,5 @@ run_suite game-tests Sources/GameLogic.swift Tests/GameTests.swift
 run_suite update-tests Sources/Updates.swift Tests/UpdateTests.swift
 run_suite payroll-tests Sources/{SGHolidays,Payroll}.swift Tests/PayrollTests.swift
 if [[ ${1:-} == --desktop ]]; then
-    run_suite desktop-smoke Sources/{SGHolidays,Payroll,MoyuWindow,Avatars,PetView}.swift Tests/DesktopSmoke.swift
+    run_suite desktop-smoke Sources/{Lang,SGHolidays,Payroll,MoyuWindow,Avatars,PetView}.swift Tests/DesktopSmoke.swift
 fi

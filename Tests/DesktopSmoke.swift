@@ -12,12 +12,12 @@ enum DesktopSmoke {
         pet.onUndo = { [weak pet] row in pet?.counts[row] -= 1 }
         let petControls = pet.subviews.compactMap { $0 as? NSButton }
         let buttons = petControls.filter { $0.tag < 3 }, minus = petControls.filter { (10...12).contains($0.tag) }
-        let eye = petControls.first { $0.tag == 20 }!
+        let eye = petControls.first { $0.tag == 20 }!, coin = petControls.first { $0.tag == 30 }!
         precondition(minus.count == 3 && minus.allSatisfy { $0.isHidden })
         precondition(buttons.count == 3)
         for size in [PetView.minimumSize, PetView.preferredSize, NSSize(width: 620, height: 390)] {
             pet.setFrameSize(size); pet.layoutSubtreeIfNeeded()
-            precondition((buttons + [eye]).allSatisfy { !$0.frame.isEmpty && pet.bounds.contains($0.frame) })
+            precondition((buttons + [eye, coin]).allSatisfy { !$0.frame.isEmpty && pet.bounds.contains($0.frame) })
         }
         for row in 0..<3 { buttons[row].performClick(nil) }
         precondition(pet.counts == [1, 1, 1])
@@ -33,6 +33,22 @@ enum DesktopSmoke {
         precondition(pet.counts == [0, 1, 9] && minus[0].isHidden)
         var eyeClicks = 0; pet.onToggleEarnings = { eyeClicks += 1 }
         eye.performClick(nil); precondition(eyeClicks == 1)
+        var coinClicks = 0; pet.onCoins = { coinClicks += 1 }
+        pet.coins = 12345; pet.layoutSubtreeIfNeeded()
+        coin.performClick(nil); precondition(coinClicks == 1 && pet.bounds.contains(coin.frame))
+        // Every piece of text has a Chinese version, with the same placeholders in the same order.
+        for (english, chinese) in Lang.chinese {
+            func marks(_ s: String) -> [String] {
+                var found: [String] = [], rest = Substring(s)
+                while let at = rest.range(of: "%") {
+                    let tail = rest[at.upperBound...]
+                    let end = tail.firstIndex { "@dfs%".contains($0) } ?? tail.endIndex
+                    if end < tail.endIndex { let mark = String(tail[tail.startIndex...end]); if mark != "%" { found.append(mark) }; rest = tail[tail.index(after: end)...] } else { break }
+                }
+                return found
+            }
+            precondition(!chinese.isEmpty && marks(english) == marks(chinese), "Placeholders differ: \(english)")
+        }
         for avatar in Avatar.allCases { precondition(avatar.thumbnail.tiffRepresentation != nil) }
         pet.collapsed = true; precondition(petControls.allSatisfy { $0.isHidden })
         pet.collapsed = false; precondition(buttons.allSatisfy { !$0.isHidden })

@@ -16,12 +16,18 @@ final class PetView: NSView {
     static let minimumSize = NSSize(width: 260, height: 150)
     /// Window size when minimized to the avatar.
     static let miniSize = NSSize(width: 44, height: 44)
-    private let labels = ["Toilet", "Walk", "Water"]
+    private var labels: [String] { [L("Toilet"), L("Walk"), L("Water")] }
     private let glyphs = ["🚽", "🚶", "💧"]
     private var chips: [EmojiButton] = []
     private var minus: [EmojiButton] = []
     private let eye = EmojiButton(title: "", target: nil, action: nil)
     var onToggleEarnings: (() -> Void)?
+    private let coinButton = EmojiButton(title: "", target: nil, action: nil)
+    /// Called when the coin count is clicked.
+    var onCoins: (() -> Void)?
+    var coins = 0 { didSet { if coins != oldValue { needsLayout = true; needsDisplay = true } } }
+    /// Shows 🎉 on the minimized avatar after work ends.
+    var party = false { didSet { if party != oldValue { needsDisplay = true } } }
     enum Motion { case pop, wiggle }
     /// Activity to remind about (1 walk, 2 water), or nil.
     var nudge: Int? { didSet { if nudge != oldValue { needsDisplay = true; if nudge != nil { play(.pop) } } } }
@@ -33,11 +39,11 @@ final class PetView: NSView {
     private var toast: String?
     private var toastTimer: Timer?
 
-    /// Shows a short message in place of the countdown for two seconds.
-    func flash(_ message: String) {
+    /// Shows a short message in place of the countdown.
+    func flash(_ message: String, seconds: TimeInterval = 2) {
         toast = message; needsDisplay = true
         toastTimer?.invalidate()
-        let timer = Timer(timeInterval: 2, repeats: false) { [weak self] _ in self?.toast = nil; self?.needsDisplay = true }
+        let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in self?.toast = nil; self?.needsDisplay = true }
         RunLoop.main.add(timer, forMode: .common); toastTimer = timer
     }
 
@@ -116,6 +122,10 @@ final class PetView: NSView {
         eye.imageScaling = .scaleProportionallyUpOrDown
         eye.contentTintColor = color(0x978B79)
         addSubview(eye)
+        coinButton.target = self; coinButton.action = #selector(coinsClicked)
+        coinButton.isBordered = false; coinButton.tag = 30
+        coinButton.setButtonType(.momentaryPushIn)
+        addSubview(coinButton)
         updateEye()
         updateMode()
         updateChips()
@@ -124,21 +134,25 @@ final class PetView: NSView {
 
     private func updateEye() {
         eye.image = NSImage(systemSymbolName: earningsHidden ? "eye.slash" : "eye", accessibilityDescription: nil)
-        eye.toolTip = earningsHidden ? "Show earnings" : "Hide earnings"
-        eye.setAccessibilityLabel(earningsHidden ? "Show earnings" : "Hide earnings")
+        eye.toolTip = earningsHidden ? L("Show earnings") : L("Hide earnings")
+        eye.setAccessibilityLabel(earningsHidden ? L("Show earnings") : L("Hide earnings"))
     }
 
     @objc private func eyeClicked() { onToggleEarnings?() }
+    @objc private func coinsClicked() { onCoins?() }
+
+    /// Applies the current language to tooltips and labels.
+    func reloadText() { updateEye(); updateMode(); updateChips(); refresh() }
     @objc private func takeOff(_ sender: NSButton) { onUndo?(sender.tag - 10) }
 
     private func updateMode() {
         for chip in chips { chip.isHidden = collapsed }
         for (row, button) in minus.enumerated() { button.isHidden = collapsed || count(row) == 0 }
-        eye.isHidden = collapsed
-        setAccessibilityChildren(collapsed ? [] : chips + minus + [eye])
+        eye.isHidden = collapsed; coinButton.isHidden = collapsed
+        setAccessibilityChildren(collapsed ? [] : chips + minus + [eye, coinButton])
         setAccessibilityRole(collapsed ? .button : .group)
-        toolTip = collapsed ? "Click to expand. Drag to move. Right-click for options."
-            : "Click the avatar to minimize. Drag to move. Right-click for more."
+        toolTip = collapsed ? L("Click to expand. Drag to move. Right-click for options.")
+            : L("Click the avatar to minimize. Drag to move. Right-click for more.")
         needsLayout = true
         needsDisplay = true
     }
@@ -146,12 +160,12 @@ final class PetView: NSView {
     private func updateChips() {
         for (row, chip) in chips.enumerated() {
             let n = count(row)
-            chip.toolTip = "\(labels[row]): \(n) today. Click to add one."
+            chip.toolTip = String(format: L("%@: %d today. Click to add one."), labels[row], n)
             minus[row].isHidden = collapsed || n == 0
-            minus[row].toolTip = "Take one off \(labels[row])"
-            minus[row].setAccessibilityLabel("Take one off \(labels[row])")
-            chip.setAccessibilityLabel("\(labels[row]), \(n) today")
-            chip.setAccessibilityHelp("Record one more for today.")
+            minus[row].toolTip = String(format: L("Take one off %@"), labels[row])
+            minus[row].setAccessibilityLabel(String(format: L("Take one off %@"), labels[row]))
+            chip.setAccessibilityLabel(String(format: L("%@, %d today"), labels[row], n))
+            chip.setAccessibilityHelp(L("Record one more for today."))
         }
         needsLayout = true
         needsDisplay = true
@@ -192,6 +206,12 @@ final class PetView: NSView {
         return NSRect(x: r.minX + 6, y: r.minY + 7, width: 20, height: 20)
     }
     private var eyeRect: NSRect { NSRect(x: artWidth - 37, y: 48, width: 21, height: 18) }
+    /// A small pill on the bottom edge of the avatar.
+    private var coinRect: NSRect {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        let width = max(38, ("🪙 \(coins)" as NSString).size(withAttributes: [.font: font]).width + 14)
+        return NSRect(x: Self.avatarBox.midX - width / 2, y: 95, width: width, height: 16)
+    }
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         needsLayout = true
@@ -203,6 +223,14 @@ final class PetView: NSView {
         eye.frame = NSRect(x: origin.x + eyeRect.minX * scale, y: origin.y + eyeRect.minY * scale,
                            width: eyeRect.width * scale, height: eyeRect.height * scale)
         let style = NSMutableParagraphStyle(); style.alignment = .center
+        let pill = coinRect
+        coinButton.frame = NSRect(x: origin.x + pill.minX * scale, y: origin.y + pill.minY * scale,
+                                  width: pill.width * scale, height: pill.height * scale)
+        coinButton.attributedTitle = NSAttributedString(string: "🪙 \(coins)", attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold),
+            .foregroundColor: color(0x635949), .paragraphStyle: style])
+        coinButton.toolTip = L("Your coins. Click to play.")
+        coinButton.setAccessibilityLabel(String(format: L("%d coins. Click to play."), coins))
         for (i, chip) in chips.enumerated() {
             let r = chipRect(i), m = minusRect(i)
             // The number moves right to make room once there is something to take off.
@@ -323,11 +351,11 @@ final class PetView: NSView {
             ctx.translateBy(x: -box.minX, y: -box.minY)
             oval(box.minX, box.minY, box.width, box.height, 0xFFFBF3)
             drawAvatar()
-            if let n = nudge, glyphs.indices.contains(n) {
+            if let icon = party ? "🎉" : nudge.flatMap({ glyphs.indices.contains($0) ? glyphs[$0] : nil }) {
                 let badge = NSRect(x: box.maxX - 40, y: box.maxY - 40, width: 40, height: 40)
                 NSColor.white.setFill(); NSBezierPath(ovalIn: badge).fill()
                 let centred = NSMutableParagraphStyle(); centred.alignment = .center
-                NSAttributedString(string: glyphs[n], attributes: [.font: NSFont.systemFont(ofSize: 24), .paragraphStyle: centred]).draw(in: badge.insetBy(dx: 0, dy: 5))
+                NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: 24), .paragraphStyle: centred]).draw(in: badge.insetBy(dx: 0, dy: 5))
             }
             return
         }
@@ -338,7 +366,10 @@ final class PetView: NSView {
         ctx.translateBy(x: origin.x, y: origin.y)
         ctx.scaleBy(x: scale, y: scale)
         drawAvatar()
-        text("Earned today", NSRect(x: 109, y: 22, width: 72, height: 17), 11, .semibold, 0x726958)
+        let coinPill = NSBezierPath(roundedRect: coinRect, xRadius: 8, yRadius: 8)
+        color(0xFFFBF3).setFill(); coinPill.fill(); color(0xDCCFB9).setStroke(); coinPill.lineWidth = 1; coinPill.stroke()
+        let status = L(self.status)
+        text(L("Earned today"), NSRect(x: 109, y: 22, width: 72, height: 17), 11, .semibold, 0x726958)
         let badgeWidth = min(102, max(44, (status as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium)]).width + 25))
         let badgeX = artWidth - 16 - badgeWidth
         let tag = NSBezierPath(roundedRect: NSRect(x: badgeX, y: 18, width: badgeWidth, height: 19), xRadius: 9.5, yRadius: 9.5)
@@ -350,7 +381,7 @@ final class PetView: NSView {
             let ring = NSBezierPath(roundedRect: chipRect(n).insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
             ring.lineWidth = 1.5; color(0x5D826D).setStroke(); ring.stroke()
         }
-        if let message = toast ?? nudge.map({ $0 == 2 ? "💧 Time for some water" : "🚶 Time for a short walk" }) {
+        if let message = toast ?? nudge.map({ $0 == 2 ? L("💧 Time for some water") : L("🚶 Time for a short walk") }) {
             text(message, NSRect(x: 109, y: 88, width: artWidth-123, height: 19), 12, .semibold, 0x466250)
         } else {
         let clock = NSBezierPath(ovalIn: NSRect(x: 110, y: 91.5, width: 10, height: 10)); clock.lineWidth = 1.2
