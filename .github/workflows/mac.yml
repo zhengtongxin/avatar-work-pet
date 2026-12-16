@@ -12,6 +12,8 @@ jobs:
       - run: ./build.sh
       - run: test -f 'build/Avatar Work Pet.app/Contents/Resources/Avatars/cat.png'
       - run: ./test.sh --desktop
+      - run: .ui/run.sh
+        timeout-minutes: 6
 
   # Built with the macOS 26 SDK so the card gets Liquid Glass there; it still runs on macOS 12.
   # Publishes a release when main has a version in Info.plist that is not out yet.
