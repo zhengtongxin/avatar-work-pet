@@ -50,13 +50,10 @@ enum PetTheme {
         "cat": ["🐟", "🧶", "🥛", "🐭", "🐾", "🎀"], "shiba": ["🦴", "🎾", "🥩", "🏠", "🐾", "🧦"],
         "panda": ["🎋", "🍃", "🥟", "🍎", "🐾", "⛰️"], "rabbit": ["🥕", "🥬", "🌼", "🍓", "🐾", "🌙"],
         "bear": ["🍯", "🐝", "🍇", "🐟", "🐾", "🌲"], "frog": ["🪰", "🌸", "🌧️", "🍃", "🐾", "💧"],
-        "penguin": ["🐟", "🧊", "❄️", "🦐", "🐾", "🧣"], "capybara": ["🍊", "🌿", "♨️", "🍉", "🐾", "🌾"],
-        "snorlax": ["🍙", "🍎", "💤", "🍯", "🌳", "🍇"], "cinnamoroll": ["☁️", "☕️", "🎀", "🧁", "🫖", "⭐️"],
-        "kirby": ["🌟", "🍅", "🍭", "🗡️", "🌈", "🍰"]]
+        "penguin": ["🐟", "🧊", "❄️", "🦐", "🐾", "🧣"], "capybara": ["🍊", "🌿", "♨️", "🍉", "🐾", "🌾"]]
     /// Each avatar has its own name for sudoku.
     static let sudokus = ["cat": "Mewdoku", "shiba": "Dogdoku", "panda": "Pandoku", "rabbit": "Bundoku",
-                          "bear": "Beardoku", "frog": "Frogdoku", "penguin": "Pengdoku", "capybara": "Capydoku",
-                          "snorlax": "Snordoku", "cinnamoroll": "Cinnadoku", "kirby": "Kirbydoku"]
+                          "bear": "Beardoku", "frog": "Frogdoku", "penguin": "Pengdoku", "capybara": "Capydoku"]
     /// Avatars from the art repository bring their own name and pictures.
     static func sudoku(_ avatar: String) -> String {
         let info = AvatarStore.shared.info(avatar)

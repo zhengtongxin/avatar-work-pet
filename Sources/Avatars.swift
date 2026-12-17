@@ -20,11 +20,8 @@ struct Avatar: Equatable {
     static let frog = Avatar(id: "frog")
     static let penguin = Avatar(id: "penguin")
     static let capybara = Avatar(id: "capybara")
-    static let snorlax = Avatar(id: "snorlax")
-    static let cinnamoroll = Avatar(id: "cinnamoroll")
-    static let kirby = Avatar(id: "kirby")
     /// Avatars whose frames ship inside the app.
-    static let bundled: [Avatar] = [.cat, .snorlax, .cinnamoroll, .kirby]
+    static let bundled: [Avatar] = [.cat]
     /// Built-in avatars first, then the ones from the art repository.
     static var allCases: [Avatar] {
         bundled + AvatarStore.shared.remote.filter { info in !bundled.contains { $0.rawValue == info.id } }.map { Avatar(id: $0.id) }
@@ -46,9 +43,6 @@ struct Avatar: Equatable {
         case .frog: return 0xFBEBBE
         case .penguin: return 0xCFE4F2
         case .capybara: return 0xDDE9D2
-        case .snorlax: return 0xDFEBD9
-        case .cinnamoroll: return 0xDBECFA
-        case .kirby: return 0xFFF0C9
         default: return info?.colour ?? 0xEDE7DC
         }
     }
@@ -109,9 +103,6 @@ struct Avatar: Equatable {
         case .frog: frog()
         case .penguin: penguin()
         case .capybara: capybara()
-        case .snorlax: drawSnorlax()
-        case .cinnamoroll: drawCinnamoroll()
-        case .kirby: drawKirby()
         default: break
         }
         NSGraphicsContext.restoreGraphicsState()
@@ -187,42 +178,6 @@ struct Avatar: Equatable {
     private func unclip() { NSGraphicsContext.restoreGraphicsState() }
 
     // MARK: Characters (soft, round, small faces set low)
-
-    private func drawKirby() {
-        let pink = 0xFFA6C9, red = 0xCE3056, ink = 0x353353
-        oval(25, 80, 31, 16, red, -12); oval(55, 80, 31, 16, red, 12)
-        oval(14, 54, 22, 19, pink, -24); oval(74, 54, 22, 19, pink, 24)
-        oval(25, 32, 60, 57, pink)
-        for x: CGFloat in [44, 60] {
-            oval(x, 49, 6, 14, ink); oval(x + 1, 57, 4, 5, 0x548FD9)
-            oval(x + 1, 50, 4, 5, 0xFFFFFF)
-        }
-        oval(34, 63, 10, 5, 0xF683AB); oval(66, 63, 10, 5, 0xF683AB)
-        smile(55, 65, 8, ink)
-    }
-
-    private func drawSnorlax() {
-        let teal = 0x35666B, cream = 0xFAE9BD, ink = 0x394B4B
-        poly([(27, 49), (29, 28), (43, 39)], teal)
-        poly([(67, 39), (81, 28), (83, 49)], teal)
-        oval(18, 35, 74, 77, teal)
-        oval(34, 47, 26, 25, cream, -12)
-        oval(50, 47, 26, 25, cream, 12)
-        oval(28, 66, 54, 41, cream)
-        smile(42, 56, 9, ink); smile(68, 56, 9, ink)
-        smile(55, 63, 12, ink)
-        oval(23, 90, 18, 12, cream); oval(69, 90, 18, 12, cream)
-    }
-
-    private func drawCinnamoroll() {
-        let white = 0xFFFEFC, blue = 0x448FB4
-        torso(white, white, white)
-        oval(9, 43, 22, 46, white, 26); oval(79, 43, 22, 46, white, -26)
-        oval(22, 38, 66, 48, white)
-        oval(38, 61, 5, 7, blue); oval(67, 61, 5, 7, blue)
-        blush(69, 0xF7BED5)
-        smile(52, 69, 6, blue); smile(58, 69, 6, blue)
-    }
 
     private func cat() {
         torso(0xF7B978, 0xFFE7C6, 0xFFE7C6)
