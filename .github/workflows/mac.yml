@@ -9,16 +9,39 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: ./build.sh
+      - name: Select an Xcode with the macOS 26 SDK for Liquid Glass
+        run: |
+          for xcode in /Applications/Xcode*.app; do
+            export DEVELOPER_DIR="$xcode/Contents/Developer"
+            sdk=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null) || continue
+            if [[ ${sdk%%.*} -ge 26 ]]; then
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              echo "Building with $xcode (SDK $sdk)"; exit 0
+            fi
+          done
+          echo 'No macOS 26 SDK found' >&2; exit 1
+      - run: ./build.sh --zip
       - run: test -f 'build/Avatar Work Pet.app/Contents/Resources/Frames/cat/idle/00.png'
       - run: ./test.sh --desktop
+      - name: Check universal binary and archive
+        run: |
+          lipo -verify_arch arm64 x86_64 'build/Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet'
+          codesign --verify --strict 'build/Avatar Work Pet.app'
+          unzip -tq build/Avatar-Work-Pet.zip
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: mac-release-${{ github.sha }}
+          path: build/Avatar-Work-Pet.zip
+          if-no-files-found: error
+          retention-days: 7
 
   # Built with the macOS 26 SDK so the card gets Liquid Glass there; it still runs on macOS 12.
   # Publishes a release when main has a version in Info.plist that is not out yet.
   release:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency: release
     permissions:
@@ -27,11 +50,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-release-${{ github.sha }}
+          path: build
       - name: Publish new version
         run: |
-          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+          version=$(python3 -c 'import plistlib; print(plistlib.load(open("Info.plist", "rb"))["CFBundleShortVersionString"])')
           if gh release view "v$version" >/dev/null 2>&1; then
             echo "v$version is already published"; exit 0
           fi
-          ./build.sh --zip
           gh release create "v$version" build/Avatar-Work-Pet.zip --target "$GITHUB_SHA" --title "Avatar Work Pet $version" --generate-notes
