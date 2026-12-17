@@ -59,16 +59,17 @@ enum Fishing {
 enum Fortune {
     static let levels = ["Great luck", "Good luck", "Small luck", "Steady day"]
     static let items = ["☕️", "🍀", "🎧", "🍊", "🧋", "🌂", "📎", "🍫"]
+    /// Lines must suit any working hours: no clock times, no morning, afternoon or lunch. A test checks this.
     static let lines: [(level: Int, text: String)] = [
         (0, "Your hardest task turns out easier than it looks."),
         (0, "Someone notices your good work today."),
-        (0, "A lucky break arrives before lunch."),
+        (0, "A lucky break arrives sooner than you expect."),
         (0, "Today the meetings end early."),
         (1, "A small win is waiting in your inbox."),
         (1, "Your coffee tastes better than usual today."),
         (1, "A good idea shows up when you stand up and stretch."),
         (1, "You finish one thing you kept putting off."),
-        (2, "Go slowly; the afternoon is kinder than the morning."),
+        (2, "Go slowly; the second half of your day is kinder than the first."),
         (2, "Drink water first, decide second."),
         (2, "One short walk fixes more than you expect."),
         (2, "Save your energy for the thing that matters."),
@@ -79,13 +80,13 @@ enum Fortune {
         (0, "The thing you were dreading gets cancelled."),
         (0, "You say the right thing at the right moment."),
         (0, "Something you lost turns up where you least expect it."),
-        (0, "Lunch is exactly what you were craving."),
+        (0, "Your next meal is exactly what you were craving."),
         (1, "A message you were waiting for arrives."),
         (1, "Your first try works today."),
         (1, "A colleague saves you ten minutes."),
         (1, "You leave one small thing better than you found it."),
         (2, "Do the boring task first; the rest feels lighter."),
-        (2, "A snack at four makes the last hour easy."),
+        (2, "A snack before your last hour makes it easy."),
         (2, "Ask the question you think is too simple."),
         (2, "Close three tabs and breathe."),
         (3, "Not every day needs a headline."),

@@ -729,8 +729,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let hours = (store.fullSeconds() + 3599) / 3600
         fullLabel.stringValue = hours > 0 ? String(format: L("😋 Full for %d h  ·  every game pays 20%% more"), hours) : L("🍽️ Hungry  ·  feed me and every game pays 20% more")
         let perk = PetCare.perk(level: level)
-        perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each morning and luckier fishing, per level.")
-            : String(format: L("Level bonus: +%d energy each morning, luckier fishing"), perk)
+        perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each day and luckier fishing, per level.")
+            : String(format: L("Level bonus: +%d energy each day, luckier fishing"), perk)
         coinLabel.stringValue = String(format: L("💰 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]

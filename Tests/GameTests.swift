@@ -19,6 +19,14 @@ import Foundation
         precondition(PetCare.xp(forLevel: 3) == 100)
         precondition(Fishing.pick(0).icon == "🥾" && Fishing.pick(Fishing.total - 1).icon == "🐳" && Fishing.total == 100)
         precondition(Fortune.lines.allSatisfy { Fortune.levels.indices.contains($0.level) })
+        // Fortunes must fit any schedule: no digits, clock times or parts of the day.
+        let fixed = ["one o", "two o", "three", "four", "five", "six", "seven", "eight", "nine", "ten ", "eleven", "twelve", "noon", "midnight",
+                     "morning", "afternoon", "evening", "lunch", "dinner", "breakfast", "o'clock", " am", " pm", "monday", "friday", "weekend"]
+        for line in Fortune.lines {
+            let text = line.text.lowercased()
+            precondition(!text.contains(where: { $0.isNumber }), line.text)
+            for word in fixed { precondition(!text.contains(word), line.text) }
+        }
 
         let name = "AvatarWorkPet.GameTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!; defer { defaults.removePersistentDomain(forName: name) }
