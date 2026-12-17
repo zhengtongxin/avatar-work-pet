@@ -121,7 +121,7 @@ final class PetView: NSView {
 
     /// Short avatar animation. Redraws only while it plays, so the pet costs nothing at rest.
     func play(_ kind: Motion, activityTap: Bool = false) {
-        guard frames == nil, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard frames == nil, window?.isVisible == true else { return }
         motion = kind; phase = 0
         // Built-in avatars play their drawn frames; a photo is moved as one picture.
         clip = nil
