@@ -79,10 +79,26 @@ final class PetView: NSView {
     }
     /// Activity to remind about (1 walk, 2 water), or nil.
     var nudge: Int? { didSet { if nudge != oldValue { needsDisplay = true; if nudge != nil { play(.pop) } } } }
+    /// Repeat whole cycles for activity taps; keep each drawn frame (or photo pose) at its original speed.
+    struct Playback {
+        let cycle: TimeInterval
+        let cycles: Int
+
+        init(cycle: TimeInterval, activityTap: Bool) {
+            self.cycle = cycle
+            cycles = activityTap ? max(1, Int((4.5 / cycle).rounded())) : 1
+        }
+
+        func phase(at elapsed: TimeInterval) -> CGFloat {
+            guard elapsed < cycle * Double(cycles) else { return 1 }
+            return CGFloat(elapsed.truncatingRemainder(dividingBy: cycle) / cycle)
+        }
+    }
     private var motion = Motion.pop
     private var clip: (action: String, times: [Int])?
-    /// 0...1 through the current motion; 1 means at rest.
+    /// 0..<1 through one cycle; 1 means at rest.
     private var phase: CGFloat = 1
+    var activeMotion: Motion? { phase < 1 ? motion : nil }
     private var frames: Timer?
     private var idle: Timer?
     private var toast: String?
@@ -97,20 +113,27 @@ final class PetView: NSView {
     }
 
     /// Plays a move right away, even in the middle of another.
-    func react(_ kind: Motion) { frames?.invalidate(); frames = nil; phase = 1; play(kind) }
+    func react(_ kind: Motion, activityTap: Bool = false) {
+        frames?.invalidate(); frames = nil; phase = 1
+        needsDisplay = true
+        play(kind, activityTap: activityTap)
+    }
 
     /// Short avatar animation. Redraws only while it plays, so the pet costs nothing at rest.
-    func play(_ kind: Motion) {
+    func play(_ kind: Motion, activityTap: Bool = false) {
         guard frames == nil, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         motion = kind; phase = 0
         // Built-in avatars play their drawn frames; a photo is moved as one picture.
         clip = nil
         if avatar == nil, let action = kind.action, let times = Avatar.timing[action], character.frame(action, 0) != nil { clip = (action, times) }
-        let length = clip.map { CGFloat($0.times.reduce(0, +)) / 1000 } ?? kind.seconds
+        let length = clip.map { Double($0.times.reduce(0, +)) / 1000 } ?? Double(kind.seconds)
+        let playback = Playback(cycle: length, activityTap: activityTap)
+        let start = ProcessInfo.processInfo.systemUptime
+        needsDisplay = true
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
             guard let self = self else { timer.invalidate(); return }
-            self.phase += 1 / (30 * length)
-            if self.phase >= 1 { self.phase = 1; timer.invalidate(); self.frames = nil }
+            self.phase = playback.phase(at: ProcessInfo.processInfo.systemUptime - start)
+            if self.phase == 1 { timer.invalidate(); self.frames = nil }
             self.needsDisplay = true
         }
         RunLoop.main.add(timer, forMode: .common); frames = timer
@@ -241,8 +264,10 @@ final class PetView: NSView {
 
     @objc private func record(_ sender: NSButton) {
         // A tap answers at once, even in the middle of a nap.
-        frames?.invalidate(); frames = nil
-        play([Motion.potty, .trot, .sip].indices.contains(sender.tag) ? [Motion.potty, .trot, .sip][sender.tag] : .pop); onRecord?(sender.tag)
+        let activities: [Motion] = [.potty, .trot, .sip]
+        guard activities.indices.contains(sender.tag) else { return }
+        react(activities[sender.tag], activityTap: true)
+        onRecord?(sender.tag)
     }
 
     // Scale uniformly, then give surplus horizontal room to the text and chips.

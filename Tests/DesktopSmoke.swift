@@ -7,6 +7,21 @@ enum DesktopSmoke {
     static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
+        // Drawn sprites and custom photos both repeat complete cycles, not slowed-down frames.
+        let activities: [PetView.Motion] = [.potty, .trot, .sip]
+        for motion in activities {
+            let spriteSeconds = Double(Avatar.timing[motion.action!]!.reduce(0, +)) / 1000
+            for cycle in [spriteSeconds, Double(motion.seconds)] {
+                let playback = PetView.Playback(cycle: cycle, activityTap: true)
+                let end = cycle * Double(playback.cycles)
+                precondition((4...5).contains(end))
+                for i in 0..<playback.cycles {
+                    precondition(abs(playback.phase(at: (Double(i) + 0.25) * cycle) - 0.25) < 0.00001)
+                }
+                precondition(playback.phase(at: end - 0.001) < 1 && playback.phase(at: end) == 1)
+                precondition(PetView.Playback(cycle: cycle, activityTap: false).phase(at: cycle) == 1)
+            }
+        }
         let pet = PetView(frame: NSRect(origin: .zero, size: PetView.preferredSize))
         pet.onRecord = { [weak pet] row in pet?.counts[row] += 1 }
         pet.onUndo = { [weak pet] row in pet?.counts[row] -= 1 }
@@ -19,8 +34,22 @@ enum DesktopSmoke {
             pet.setFrameSize(size); pet.layoutSubtreeIfNeeded()
             precondition((buttons + [eye, coin]).allSatisfy { !$0.frame.isEmpty && pet.bounds.contains($0.frame) })
         }
-        for row in 0..<3 { buttons[row].performClick(nil) }
+        let petWindow = NSWindow(contentRect: pet.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        petWindow.contentView = pet; petWindow.orderFrontRegardless()
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for row in 0..<3 {
+            buttons[row].performClick(nil)
+            precondition(pet.activeMotion == (reduced ? nil : activities[row]))
+        }
+        if !reduced {
+            // Give the actual view timer time to loop, then finish. Other moves cannot interrupt it.
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            pet.play(.wave); precondition(pet.activeMotion == .sip)
+            RunLoop.main.run(until: Date().addingTimeInterval(3.2))
+            precondition(pet.activeMotion == nil)
+        }
         precondition(pet.counts == [1, 1, 1])
+        petWindow.orderOut(nil)
         for size in [PetView.minimumSize, PetView.preferredSize, NSSize(width: 620, height: 390)] {
             let avatar = PetView.avatarFrame(in: size)
             precondition(NSRect(origin: .zero, size: size).contains(avatar) && avatar.width == avatar.height)
