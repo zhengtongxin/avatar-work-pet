@@ -635,7 +635,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let memoryView = MemoryView(), memoryHud = text("", 13, .medium), memoryNote = text("", 13)
     private var memoryButton: NSButton?, memoryTired = false
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
-    private var gomokuButton: NSButton?, gomokuTired = false
+    private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
+    private let hubEnergy = text("", 12), taskReset = text("", 11)
     private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
     private var sudokuButton: NSButton?, sudokuTired = false, palette: [NSButton] = []
 
@@ -1012,7 +1013,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         let strip = row([intro, gotIt], gap: 8)
         strip.isHidden = UserDefaults.standard.bool(forKey: "game.guided"); guide = strip
-        return page(column([strip, hubHud, hubToday, row(Array(tiles[0..<4]), gap: 8), row(Array(tiles[4..<8]), gap: 8), row([lucky, tasks], gap: 8), help], gap: 10))
+        return page(column([strip, hubHud, hubToday, row(Array(tiles[0..<4]), gap: 8), row(Array(tiles[4..<8]), gap: 8), row([lucky, tasks], gap: 8), hubEnergy, help], gap: 10))
     }
 
     private func refreshHub() {
@@ -1024,6 +1025,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
         if store.bestTile >= 128 { notes[7] = String(format: L("best tile %d"), store.bestTile) }
+        let wait = store.wait(for: 0)
+        hubEnergy.textColor = NSColor(srgbRed: 0.72, green: 0.40, blue: 0.10, alpha: 1)
+        hubEnergy.stringValue = store.energy > 0 ? "" : wait > 0 ? String(format: L("Out of energy. Log water, a walk or a break in %d min for more, or play now for half coins."), (wait + 59) / 60)
+            : L("Out of energy. Log water, a walk or a break on the card for more, or play now for half coins.")
+        hubEnergy.isHidden = store.energy > 0
         hubToday.stringValue = String(format: L("Today: %d games played, %d coins earned"), store.taskProgress(2, logs: []), store.taskProgress(6, logs: []))
         for (index, tile) in tiles.enumerated() {
             let name = Self.games[index]
@@ -1065,12 +1071,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 guard let self = self else { return }
                 let paid = self.store.claimBadge(badge.id)
                 if paid > 0 { self.taskNote.stringValue = String(format: L("Badge: %@! +%d 💰"), L(badge.name), paid); self.onCheer?(nil); self.refresh() }
-                else if !self.store.badgeClaimed(badge.id) { self.taskNote.stringValue = String(format: L("%@: %@ (+%d 💰)"), L(badge.name), L(badge.need), badge.coins) }
+                else if !self.store.badgeClaimed(badge.id) {
+                    self.taskNote.stringValue = String(format: L("%@: %@ (+%d 💰)"), L(badge.name), L(badge.need), badge.coins) + (self.store.badgeProgress(badge.id).map { "  \($0.have)/\($0.need)" } ?? "")
+                }
             }
             return view
         }
         let half = badgeViews.count / 2
-        return page(column(rows + [text(L("BADGES"), 11, .semibold), row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4), taskNote], gap: 7))
+        return page(column(rows + [text(L("BADGES"), 11, .semibold), row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4), taskNote, taskReset], gap: 7))
     }
 
     private func claim(_ place: Int) {
@@ -1103,8 +1111,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         for (view, badge) in zip(badgeViews, GameStore.badges) {
             view.icon = badge.icon; view.name = L(badge.name)
             view.state = store.badgeClaimed(badge.id) ? .done : store.badgeEarned(badge.id) ? .ready : .locked
-            view.toolTip = String(format: L("%@ (+%d 💰)"), L(badge.need), badge.coins)
+            let progress = store.badgeClaimed(badge.id) ? nil : store.badgeProgress(badge.id)
+            view.toolTip = String(format: L("%@ (+%d 💰)"), L(badge.need), badge.coins) + (progress.map { "  \($0.have)/\($0.need)" } ?? "")
         }
+        let now = Date(), midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86400)
+        let hours = Int(midnight.timeIntervalSince(now)) / 3600 + 1
+        taskReset.textColor = .secondaryLabelColor
+        taskReset.stringValue = String(format: L("New tasks and check-in in about %d h. Finishing all four tasks gives 6 💰 and ⚡ 1."), hours)
         let collected = list.filter { store.taskClaimed($0) }.count
         hubTasks?.title = String(format: L("Today's tasks: %d of 4 collected"), collected) + (store.giftWaiting(logs: logs) ? "  🎁" : "")
     }
@@ -1187,12 +1200,20 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let button = ActionButton("") { [weak self] in self?.startGomoku() }
         gomokuButton = button
         if gomokuView.game == nil { gomokuNote.stringValue = L("Get five in a row before your rival does.") }
-        let help = text(L("You move first. A win pays 8 coins, a full board pays 2, a loss pays nothing."), 11, wrap: 360)
+        let level = NSSegmentedControl(labels: [L("Easy rival  ·  win 5 💰"), L("Smart rival  ·  win 8 💰")], trackingMode: .selectOne, target: self, action: #selector(pickRival(_:)))
+        level.controlSize = .small; level.selectedSegment = UserDefaults.standard.bool(forKey: "game.gomokuEasy") ? 0 : 1
+        rivalPicker = level
+        let help = text(L("You move first. A full board pays 2, a loss pays nothing. The rival can only be changed between games."), 11, wrap: 360)
         help.textColor = .secondaryLabelColor
-        return page(column([gomokuHud, gomokuView, button, gomokuNote, help], gap: 7))
+        return page(column([gomokuHud, level, gomokuView, button, gomokuNote, help], gap: 6))
+    }
+
+    @objc private func pickRival(_ sender: NSSegmentedControl) {
+        UserDefaults.standard.set(sender.selectedSegment == 0, forKey: "game.gomokuEasy")
     }
 
     private func startGomoku() {
+        gomokuEasy = UserDefaults.standard.bool(forKey: "game.gomokuEasy")
         gomokuTired = startTired()
         gomokuView.game = Gomoku()
         gomokuNote.stringValue = gomokuTired ? L("No energy, so this game pays half.") : L("Your move. Click where your stone goes.")
@@ -1206,7 +1227,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         gomokuNote.stringValue = L("Your rival is thinking…")
         // The rival answers after a short pause.
         let timer = Timer(timeInterval: 0.35, repeats: false) { [weak self] _ in
-            guard let self = self, var game = self.gomokuView.game, game.winner == 0, game.moves % 2 == 1, let move = game.bestMove(self.roll) else { return }
+            guard let self = self, var game = self.gomokuView.game, game.winner == 0, game.moves % 2 == 1, let move = game.bestMove(self.roll, easy: self.gomokuEasy) else { return }
             game.place(move, 2)
             self.gomokuView.game = game
             if game.winner != 0 { self.endGomoku(game) } else { self.gomokuNote.stringValue = L("Your move.") }
@@ -1217,7 +1238,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func endGomoku(_ game: Gomoku) {
         switch game.winner {
         case 1:
-            gomokuNote.stringValue = String(format: L("Five in a row! You win. +%d 💰"), pay(Gomoku.reward, tired: gomokuTired))
+            gomokuNote.stringValue = String(format: L("Five in a row! You win. +%d 💰"), pay(gomokuEasy ? Gomoku.easyReward : Gomoku.reward, tired: gomokuTired))
             store.setRecord("gomokuWon", store.record("gomokuWon") + 1)
             onCheer?(nil)
         case 2:
@@ -1233,6 +1254,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         gomokuHud.stringValue = String(format: L("Won %d   ·   Lost %d   ·   ⚡ %d"), store.record("gomokuWon"), store.record("gomokuLost"), store.energy)
         let playing = gomokuView.game.map { $0.winner == 0 && $0.moves > 0 } ?? false
         gomokuButton?.title = startTitle(playing ? L("Restart") : L("New game"))
+        // The rival is fixed once the first stone is down.
+        rivalPicker?.isEnabled = !playing
     }
 
     // MARK: Sudoku
@@ -1372,7 +1395,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let caught = Fishing.best((0..<draws).map { _ in Int.random(in: 0..<Fishing.total) }, level: store.level)
             store.catchFish(caught, half: tiredCast)
             showPond(.caught(caught.icon))
-            fishNote.stringValue = (draws == 3 ? L("⚡ Lightning reel! ") : draws == 2 ? L("Quick reel! ") : "")
+            let reaction = Date().timeIntervalSince(biteTime), millis = Int((reaction * 1000).rounded())
+            let fastest = store.record("reel")
+            if fastest == 0 || millis < fastest { store.setRecord("reel", millis) }
+            fishNote.stringValue = String(format: L("%.2f s  ·  "), reaction) + (draws == 3 ? L("⚡ Lightning reel! ") : draws == 2 ? L("Quick reel! ") : "")
                 + (caught.coins > 0 ? String(format: L("You caught a %@! It sells for %d coins."), L(caught.name), tiredCast ? caught.coins / 2 : caught.coins) : L("You pulled up an old boot. It is worth nothing."))
         }
         refreshFishing()

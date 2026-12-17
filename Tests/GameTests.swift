@@ -189,6 +189,9 @@ import Foundation
         precondition(AvatarCatalog.parse(Data("nonsense".utf8)).isEmpty && !AvatarCatalog.validID("A") && !AvatarCatalog.validID("a/b") && AvatarCatalog.validID("red-panda2"))
         precondition(AvatarCatalog.files(timing: ["idle": [800], "hello": [1, 2]]) == ["hello/00.png", "hello/01.png", "idle/00.png"])
         precondition(AvatarCatalog.isPNG(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0])) && !AvatarCatalog.isPNG(Data("<html>".utf8)))
+        // The easy rival still wins and blocks, and the badge counter reports progress.
+        precondition(duel.bestMove(roll, easy: true).map { [13 * 5 + 2, 13 * 5 + 7].contains($0) } == true && five.bestMove(roll, easy: true) == nil)
+        precondition([13 * 6 + 4, 13 * 6 + 8].contains(three.bestMove(roll, easy: true) ?? -1) && Gomoku.easyReward < Gomoku.reward)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)
@@ -232,7 +235,7 @@ import Foundation
         // Badges: earned by play, collected once.
         precondition(Set(GameStore.badges.map { $0.id }).count == 12 && PetCare.accessories.count == 6)
         defaults.removeObject(forKey: "game.badges")
-        store.setRecord("snake", 14); precondition(!store.badgeEarned("snake"))
+        store.setRecord("snake", 14); precondition(!store.badgeEarned("snake") && store.badgeProgress("snake")?.have == 14 && store.badgeProgress("whale") == nil)
         store.setRecord("snake", 15); let pocket = store.coins
         precondition(store.badgeReady("snake") && store.giftWaiting(logs: []) && store.claimBadge("snake") == 15 && store.claimBadge("snake") == 0 && store.coins == pocket + 15)
         store.setRecord("match", 0); precondition(!store.badgeEarned("match"))

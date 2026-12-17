@@ -441,7 +441,14 @@ enum Lang {
         "Copy Today's Summary": "复制今日战绩",
         "Sounds": "音效",
         "Copied. Paste it to a friend.": "已复制，发给朋友吧。",
-        "Avatar Work Pet today: 🚽 %d  🚶 %d  💧 %d  ·  💰 %d coins  ·  pet level %d  ·  🔥 %d-day streak": "Avatar Work Pet 今日战绩：🚽 %d  🚶 %d  💧 %d  ·  💰 %d 金币  ·  宠物 %d 级  ·  🔥 连续签到 %d 天"
+        "Avatar Work Pet today: 🚽 %d  🚶 %d  💧 %d  ·  💰 %d coins  ·  pet level %d  ·  🔥 %d-day streak": "Avatar Work Pet 今日战绩：🚽 %d  🚶 %d  💧 %d  ·  💰 %d 金币  ·  宠物 %d 级  ·  🔥 连续签到 %d 天",
+        "%.2f s  ·  ": "%.2f 秒  ·  ",
+        "Easy rival  ·  win 5 💰": "简单对手  ·  赢 5 💰",
+        "Smart rival  ·  win 8 💰": "聪明对手  ·  赢 8 💰",
+        "You move first. A full board pays 2, a loss pays nothing. The rival can only be changed between games.": "你先下。下满平局得 2 个金币，输了没有。对手只能在两局之间更换。",
+        "Out of energy. Log water, a walk or a break in %d min for more, or play now for half coins.": "体力用完了。%d 分钟后记录喝水、走动或上厕所可以再得体力，也可以现在玩，金币减半。",
+        "Out of energy. Log water, a walk or a break on the card for more, or play now for half coins.": "体力用完了。在卡片上记录喝水、走动或上厕所可以再得体力，也可以现在玩，金币减半。",
+        "New tasks and check-in in about %d h. Finishing all four tasks gives 6 💰 and ⚡ 1.": "大约 %d 小时后刷新任务和签到。四个任务全完成得 6 💰 和 ⚡ 1。"
     ]
 }
 

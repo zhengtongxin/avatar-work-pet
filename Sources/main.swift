@@ -56,7 +56,7 @@ final class App: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(keepOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         pet.onRecord = { [weak self] index in
             guard let self = self else { return }
-            self.activity.record(index); self.pet.nudge = nil
+            self.activity.record(index); self.pet.nudge = nil; self.ding("Pop")
             let earned = self.gameStore.recordActivity(index), wait = self.gameStore.wait(for: index)
             self.refresh()
             if earned { self.pet.flash(String(format: L("⚡ +1  ·  %d energy to play"), self.gameStore.energy)) }

@@ -333,7 +333,7 @@ struct SnakeGame {
 /// Five in a row on a 13 by 13 board. The player is 1, the rival is 2.
 struct Gomoku {
     static let size = 13
-    static let reward = 8, drawReward = 2
+    static let reward = 8, easyReward = 5, drawReward = 2
     var cells = [Int](repeating: 0, count: size * size)
     /// 0 while playing, 1 or 2 for the winner, 3 for a full board.
     var winner = 0
@@ -390,7 +390,8 @@ struct Gomoku {
     }
 
     /// The rival's move: win if it can, block if it must, otherwise build next to the stones on the board.
-    func bestMove(_ roll: (Int) -> Int) -> Int? {
+    /// `easy`: the rival does not think about the player's answer, so traps work on it.
+    func bestMove(_ roll: (Int) -> Int, easy: Bool = false) -> Int? {
         guard winner == 0 else { return nil }
         if moves == 0 { return cells.count / 2 }
         let open = candidates()
@@ -398,6 +399,11 @@ struct Gomoku {
         // Win at once, or stop the player winning at once.
         if let win = open.first(where: { value($0, 2) >= 100_000 }) { return win }
         if let block = open.first(where: { value($0, 1) >= 100_000 }) { return block }
+        if easy {
+            let top = open.map { value($0, 2) * 11 / 10 + value($0, 1) }.max() ?? 0
+            let best = open.filter { value($0, 2) * 11 / 10 + value($0, 1) == top }
+            return best[roll(best.count)]
+        }
         // Otherwise weigh the best few moves against the player's strongest answer to each.
         let scored = open.map { (index: $0, score: value($0, 2) * 11 / 10 + value($0, 1)) }.sorted { $0.score > $1.score }
         var best: [Int] = [], top = Int.min
@@ -699,6 +705,20 @@ final class GameStore {
         case "level": return level >= 5
         case "streak": return streak >= 7
         default: return false
+        }
+    }
+    /// How far along a counted badge is, such as (3, 5). Nil for badges that are simply done or not.
+    func badgeProgress(_ id: String) -> (have: Int, need: Int)? {
+        switch id {
+        case "net": return (Fishing.all.filter { $0.coins > 0 && (fish[$0.icon] ?? 0) > 0 }.count, 8)
+        case "mine": return (min(20, record("mine")), 20)
+        case "snake": return (min(15, record("snake")), 15)
+        case "sudoku": return (min(5, record("sudoku")), 5)
+        case "gomoku": return (min(3, record("gomokuWon")), 3)
+        case "grab": return (min(20, record("grab")), 20)
+        case "level": return (min(5, level), 5)
+        case "streak": return (min(7, streak), 7)
+        default: return nil
         }
     }
     func badgeReady(_ id: String) -> Bool { badgeEarned(id) && !badgeClaimed(id) }
