@@ -24,7 +24,7 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 - **Fortune:** click **🥠 Draw today's fortune** under the avatar. It stays on the card for the day and gives 1 energy.
 - **End of work:** the pet celebrates and shows what you earned that day.
 - **Menu:** right-click the pet or click the paw to change the avatar, start at login or quit.
-- **Avatars:** choose Snorlax (卡比兽) or Cinnamoroll (玉桂狗) from the Avatar submenu alongside the original pets.
+- **Avatars:** choose Snorlax (卡比兽), Cinnamoroll (玉桂狗) or Kirby (星之卡比) from the Avatar submenu alongside the original pets.
 - **Language · 语言:** English or 中文, under **Language · 语言** in the menu. It follows your Mac until you choose.
 
 ## Play

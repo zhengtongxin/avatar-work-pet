@@ -51,11 +51,12 @@ enum PetTheme {
         "panda": ["🎋", "🍃", "🥟", "🍎", "🐾", "⛰️"], "rabbit": ["🥕", "🥬", "🌼", "🍓", "🐾", "🌙"],
         "bear": ["🍯", "🐝", "🍇", "🐟", "🐾", "🌲"], "frog": ["🪰", "🌸", "🌧️", "🍃", "🐾", "💧"],
         "penguin": ["🐟", "🧊", "❄️", "🦐", "🐾", "🧣"], "capybara": ["🍊", "🌿", "♨️", "🍉", "🐾", "🌾"],
-        "snorlax": ["🍙", "🍎", "💤", "🍯", "🌳", "🍇"], "cinnamoroll": ["☁️", "☕️", "🎀", "🧁", "🫖", "⭐️"]]
+        "snorlax": ["🍙", "🍎", "💤", "🍯", "🌳", "🍇"], "cinnamoroll": ["☁️", "☕️", "🎀", "🧁", "🫖", "⭐️"],
+        "kirby": ["🌟", "🍅", "🍭", "🗡️", "🌈", "🍰"]]
     /// Each avatar has its own name for sudoku.
     static let sudokus = ["cat": "Mewdoku", "shiba": "Dogdoku", "panda": "Pandoku", "rabbit": "Bundoku",
                           "bear": "Beardoku", "frog": "Frogdoku", "penguin": "Pengdoku", "capybara": "Capydoku",
-                          "snorlax": "Snordoku", "cinnamoroll": "Cinnadoku"]
+                          "snorlax": "Snordoku", "cinnamoroll": "Cinnadoku", "kirby": "Kirbydoku"]
     static func sudoku(_ avatar: String) -> String { sudokus[avatar] ?? "Petdoku" }
     static func symbols(_ avatar: String) -> [String] { sets[avatar] ?? ["⭐️", "🍀", "🎈", "🍎", "🐾", "🌙"] }
 }

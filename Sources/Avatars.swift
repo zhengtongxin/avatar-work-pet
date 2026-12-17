@@ -3,7 +3,7 @@ import AppKit
 /// Built-in avatars on the same 86-point circle.
 /// Coordinates are top-left based: the circle spans (12, 18) to (98, 104).
 enum Avatar: String, CaseIterable {
-    case cat, shiba, panda, rabbit, bear, frog, penguin, capybara, snorlax, cinnamoroll
+    case cat, shiba, panda, rabbit, bear, frog, penguin, capybara, snorlax, cinnamoroll, kirby
 
     static let box = NSRect(x: 12, y: 18, width: 86, height: 86)
     var title: String { rawValue.capitalized }
@@ -20,6 +20,7 @@ enum Avatar: String, CaseIterable {
         case .capybara: return 0xDDE9D2
         case .snorlax: return 0xDFEBD9
         case .cinnamoroll: return 0xDBECFA
+        case .kirby: return 0xFFF0C9
         }
     }
 
@@ -75,6 +76,7 @@ enum Avatar: String, CaseIterable {
         case .capybara: capybara()
         case .snorlax: drawSnorlax()
         case .cinnamoroll: drawCinnamoroll()
+        case .kirby: drawKirby()
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -149,6 +151,19 @@ enum Avatar: String, CaseIterable {
     private func unclip() { NSGraphicsContext.restoreGraphicsState() }
 
     // MARK: Characters (soft, round, small faces set low)
+
+    private func drawKirby() {
+        let pink = 0xFFA6C9, red = 0xCE3056, ink = 0x353353
+        oval(25, 80, 31, 16, red, -12); oval(55, 80, 31, 16, red, 12)
+        oval(14, 54, 22, 19, pink, -24); oval(74, 54, 22, 19, pink, 24)
+        oval(25, 32, 60, 57, pink)
+        for x: CGFloat in [44, 60] {
+            oval(x, 49, 6, 14, ink); oval(x + 1, 57, 4, 5, 0x548FD9)
+            oval(x + 1, 50, 4, 5, 0xFFFFFF)
+        }
+        oval(34, 63, 10, 5, 0xF683AB); oval(66, 63, 10, 5, 0xF683AB)
+        smile(55, 65, 8, ink)
+    }
 
     private func drawSnorlax() {
         let teal = 0x35666B, cream = 0xFAE9BD, ink = 0x394B4B
