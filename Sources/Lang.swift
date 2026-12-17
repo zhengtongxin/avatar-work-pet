@@ -233,7 +233,7 @@ enum Lang {
         "Do the boring task first; the rest feels lighter.": "先做最无聊的那件事，后面就轻松了。",
         "A snack before your last hour makes it easy.": "下班前一小时吃点东西，最后这段就好过了。",
         "Ask the question you think is too simple.": "那个你觉得太简单的问题，问出来吧。",
-        "Close three tabs and breathe.": "关掉三个网页，深呼吸。",
+        "Close a few tabs and breathe.": "关掉几个标签页，深呼吸。",
         "Not every day needs a headline.": "不是每一天都需要大新闻。",
         "Stretch your shoulders; they have carried a lot.": "活动一下肩膀，它们辛苦了。",
         "Write it down before you forget it.": "趁还记得，先写下来。",

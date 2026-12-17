@@ -88,7 +88,7 @@ enum Fortune {
         (2, "Do the boring task first; the rest feels lighter."),
         (2, "A snack before your last hour makes it easy."),
         (2, "Ask the question you think is too simple."),
-        (2, "Close three tabs and breathe."),
+        (2, "Close a few tabs and breathe."),
         (3, "Not every day needs a headline."),
         (3, "Stretch your shoulders; they have carried a lot."),
         (3, "Write it down before you forget it."),
