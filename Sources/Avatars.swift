@@ -3,7 +3,7 @@ import AppKit
 /// Built-in avatars on the same 86-point circle.
 /// Coordinates are top-left based: the circle spans (12, 18) to (98, 104).
 enum Avatar: String, CaseIterable {
-    case cat, shiba, panda, rabbit, bear, frog, penguin, capybara
+    case cat, shiba, panda, rabbit, bear, frog, penguin, capybara, snorlax, cinnamoroll
 
     static let box = NSRect(x: 12, y: 18, width: 86, height: 86)
     var title: String { rawValue.capitalized }
@@ -18,6 +18,8 @@ enum Avatar: String, CaseIterable {
         case .frog: return 0xFBEBBE
         case .penguin: return 0xCFE4F2
         case .capybara: return 0xDDE9D2
+        case .snorlax: return 0xDFEBD9
+        case .cinnamoroll: return 0xDBECFA
         }
     }
 
@@ -71,6 +73,8 @@ enum Avatar: String, CaseIterable {
         case .frog: frog()
         case .penguin: penguin()
         case .capybara: capybara()
+        case .snorlax: drawSnorlax()
+        case .cinnamoroll: drawCinnamoroll()
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -145,6 +149,29 @@ enum Avatar: String, CaseIterable {
     private func unclip() { NSGraphicsContext.restoreGraphicsState() }
 
     // MARK: Characters (soft, round, small faces set low)
+
+    private func drawSnorlax() {
+        let teal = 0x35666B, cream = 0xFAE9BD, ink = 0x394B4B
+        poly([(27, 49), (29, 28), (43, 39)], teal)
+        poly([(67, 39), (81, 28), (83, 49)], teal)
+        oval(18, 35, 74, 77, teal)
+        oval(34, 47, 26, 25, cream, -12)
+        oval(50, 47, 26, 25, cream, 12)
+        oval(28, 66, 54, 41, cream)
+        smile(42, 56, 9, ink); smile(68, 56, 9, ink)
+        smile(55, 63, 12, ink)
+        oval(23, 90, 18, 12, cream); oval(69, 90, 18, 12, cream)
+    }
+
+    private func drawCinnamoroll() {
+        let white = 0xFFFEFC, blue = 0x448FB4
+        torso(white, white, white)
+        oval(9, 43, 22, 46, white, 26); oval(79, 43, 22, 46, white, -26)
+        oval(22, 38, 66, 48, white)
+        oval(38, 61, 5, 7, blue); oval(67, 61, 5, 7, blue)
+        blush(69, 0xF7BED5)
+        smile(52, 69, 6, blue); smile(58, 69, 6, blue)
+    }
 
     private func cat() {
         torso(0xF7B978, 0xFFE7C6, 0xFFE7C6)
