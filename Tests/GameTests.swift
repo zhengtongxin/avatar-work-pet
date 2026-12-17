@@ -179,6 +179,16 @@ import Foundation
         // A fast reel keeps the best of several fish.
         precondition(Fishing.draws(reaction: 0.3) == 3 && Fishing.draws(reaction: 0.6) == 2 && Fishing.draws(reaction: 1.2) == 1)
         precondition(Fishing.best([0, 20, 99]).icon == "🐳" && Fishing.best([0]).icon == "🥾" && Fishing.best([20, 0]).icon == "🐟")
+        // The avatar list from the art repository: bad ids and repeats are dropped.
+        let listing = Data("""
+        {"avatars":[{"id":"fox","name":"Fox","name_zh":"狐狸","background":"FFE0B2","version":2,"symbols":["a","b","c","d","e","f"],"sudoku":"Foxdoku"},
+        {"id":"../x","name":"Bad"},{"id":"fox","name":"Again"},{"id":"photo","name":"Photo"},{"id":"owl-2","name":"Owl"}]}
+        """.utf8)
+        let parsed = AvatarCatalog.parse(listing)
+        precondition(parsed.map { $0.id } == ["fox", "owl-2"] && parsed[0].nameZh == "狐狸" && parsed[0].colour == 0xFFE0B2 && parsed[1].colour == 0xEDE7DC)
+        precondition(AvatarCatalog.parse(Data("nonsense".utf8)).isEmpty && !AvatarCatalog.validID("A") && !AvatarCatalog.validID("a/b") && AvatarCatalog.validID("red-panda2"))
+        precondition(AvatarCatalog.files(timing: ["idle": [800], "hello": [1, 2]]) == ["hello/00.png", "hello/01.png", "idle/00.png"])
+        precondition(AvatarCatalog.isPNG(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0])) && !AvatarCatalog.isPNG(Data("<html>".utf8)))
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

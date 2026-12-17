@@ -93,6 +93,9 @@ final class App: NSObject, NSApplicationDelegate {
         if firstLaunch { DispatchQueue.main.async { [weak self] in self?.welcome() } }
         prefs.set(true, forKey: "welcomed")
         checkDaily()
+        refreshAvatars(); fetchChosenAvatar()
+        let listing = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.refreshAvatars() }
+        RunLoop.main.add(listing, forMode: .common)
         let clock = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh(); self?.checkDaily() }
         RunLoop.main.add(clock, forMode: .common)
         timer = clock
@@ -106,7 +109,7 @@ final class App: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         let avatars = NSMenu(); avatars.delegate = self
         for avatar in Avatar.allCases {
-            let item = avatars.addItem(withTitle: L(avatar.title), action: #selector(pickAvatar(_:)), keyEquivalent: "")
+            let item = avatars.addItem(withTitle: avatar.displayName, action: #selector(pickAvatar(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = avatar.rawValue; item.image = avatar.thumbnail
         }
         avatars.addItem(.separator())
@@ -409,6 +412,23 @@ final class App: NSObject, NSApplicationDelegate {
     /// "photo" or a built-in name. Photos chosen before built-in avatars existed stay selected.
     var avatarChoice: String { prefs.string(forKey: "avatar") ?? (hasPhoto ? "photo" : Avatar.cat.rawValue) }
 
+    /// Downloads the chosen avatar's action frames if they are not on this Mac yet, then shows them.
+    func fetchChosenAvatar() {
+        AvatarStore.shared.ensure(avatarChoice, files: AvatarCatalog.files(timing: Avatar.timing)) { [weak self] in
+            Avatar.forgetFrames(); self?.showAvatar()
+        }
+    }
+
+    /// Asks the art repository which avatars exist. New ones appear in the menu without an app update.
+    func refreshAvatars() {
+        AvatarStore.shared.refresh { [weak self] in
+            guard let self = self else { return }
+            Avatar.forgetFrames()
+            self.pet.menu = self.makeMenu(); self.statusItem.menu = self.makeMenu()
+            self.showAvatar(); self.fetchChosenAvatar()
+        }
+    }
+
     func showAvatar() {
         pet.avatar = avatarChoice == "photo" ? NSImage(contentsOf: avatarFile) : nil
         pet.character = Avatar(rawValue: avatarChoice) ?? .cat
@@ -417,7 +437,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc func pickAvatar(_ sender: NSMenuItem) {
-        prefs.set(sender.representedObject as? String, forKey: "avatar"); showAvatar()
+        prefs.set(sender.representedObject as? String, forKey: "avatar"); showAvatar(); fetchChosenAvatar()
     }
 
     func alert(_ message: String) {
