@@ -80,6 +80,14 @@ enum DesktopSmoke {
         }
         for avatar in Avatar.allCases { precondition(avatar.thumbnail.tiffRepresentation != nil) }
         pet.collapsed = true; precondition(petControls.allSatisfy { $0.isHidden })
+        pet.setFrameSize(PetView.miniSize)
+        let surface = pet.bitmapImageRepForCachingDisplay(in: pet.bounds)!
+        pet.cacheDisplay(in: pet.bounds, to: surface)
+        // Inside the old circular track but above the cat's ears: wallpaper must show through.
+        let mid = surface.pixelsWide / 2
+        precondition(surface.colorAt(x: mid, y: surface.pixelsHigh / 6)!.alphaComponent < 0.05)
+        precondition(surface.colorAt(x: mid, y: surface.pixelsHigh / 2)!.alphaComponent > 0.5)
+        pet.setFrameSize(PetView.preferredSize)
         pet.collapsed = false; precondition(buttons.allSatisfy { !$0.isHidden })
         let name = "DashboardSmoke.\(UUID().uuidString)"
         let prefs = UserDefaults(suiteName: name)!

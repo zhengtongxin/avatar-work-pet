@@ -15,7 +15,7 @@ final class PetView: NSView {
     static let preferredSize = NSSize(width: 300, height: 206)
     static let minimumSize = NSSize(width: 260, height: 150)
     /// Window size when minimized to the avatar.
-    static let miniSize = NSSize(width: 44, height: 44)
+    static let miniSize = NSSize(width: 144, height: 144)
     private var labels: [String] { [L("Toilet"), L("Walk"), L("Water")] }
     private let glyphs = ["🚽", "🚶", "💧"]
     private var chips: [EmojiButton] = []
@@ -144,7 +144,7 @@ final class PetView: NSView {
     var earningsHidden = false { didSet { if earningsHidden != oldValue { updateEye() } } }
     var onUndo: ((Int) -> Void)?
     var onToggle: (() -> Void)?
-    /// When true, only the round avatar is shown and it fills the whole view.
+    /// When true, the sprite stands directly on the desktop without a card.
     var collapsed = false { didSet { if collapsed != oldValue { updateMode() } } }
     var onRecord: ((Int) -> Void)?
     var counts = [0, 0, 0] { didSet { if counts != oldValue { updateChips() } } }
@@ -156,7 +156,7 @@ final class PetView: NSView {
     var accessory: String? { didSet { if accessory != oldValue { needsDisplay = true } } }
     var earnings = "$0.00" { didSet { if earnings != oldValue { refresh() } } }
     var countdown = "Work ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
-    /// Share of today's work completed, shown as a ring around the avatar.
+    /// Share of today's work completed, shown under earnings on the expanded card.
     var progress = 0.0 { didSet { if abs(progress - oldValue) > 0.0005 { needsDisplay = true } } }
     var status = "At work" { didSet { if status != oldValue { refresh() } } }
 
@@ -424,7 +424,6 @@ final class PetView: NSView {
     private func drawAvatar() {
         NSGraphicsContext.saveGraphicsState()
         let playing = phase < 1 ? clip : nil
-        if avatar == nil { drawRing() }
         if phase < 1, playing == nil {
             let box = Self.avatarBox, p = phase, swell = sin(.pi * p)
             // Poses that press down or stretch up keep the pet's feet where they are.
@@ -475,42 +474,27 @@ final class PetView: NSView {
             NSAttributedString(string: glyph, attributes: [.font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.black.withAlphaComponent(shown)])
                 .draw(at: NSPoint(x: Self.avatarBox.maxX - 20, y: Self.avatarBox.minY - 2 - lift))
         }
-        if avatar != nil { drawRing() }
         if hungry {
             NSAttributedString(string: "🍽️", attributes: [.font: NSFont.systemFont(ofSize: 15)])
                 .draw(at: NSPoint(x: Self.avatarBox.minX - 3, y: Self.avatarBox.minY - 5))
         }
     }
 
-    /// The day's progress around the avatar.
-    private func drawRing() {
-        let ring = Self.avatarBox.insetBy(dx: -2.5, dy: -2.5)
-        let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
-        color(0xE6DECF).setStroke(); track.stroke()
-        guard progress > 0.001 else { return }
-        color(palette.accent).setStroke()
-        if progress > 0.999 { track.stroke(); return }
-        let arc = NSBezierPath()
-        arc.appendArc(withCenter: NSPoint(x: ring.midX, y: ring.midY), radius: ring.width / 2,
-                      startAngle: -90, endAngle: -90 + 360 * CGFloat(progress), clockwise: false)
-        arc.lineWidth = 3; arc.lineCapStyle = .round; arc.stroke()
-    }
-
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState(); defer { ctx.restoreGState() }
         if collapsed {
-            let box = Self.avatarBox.insetBy(dx: -Self.avatarPad, dy: -Self.avatarPad)
+            // Fit the entire transparent 256-pixel frame, including ears, props and jump headroom.
+            ctx.clear(dirtyRect)
+            let box = Avatar.frameRect
             let s = min(bounds.width, bounds.height) / box.width
             ctx.scaleBy(x: s, y: s)
             ctx.translateBy(x: -box.minX, y: -box.minY)
-            oval(box.minX, box.minY, box.width, box.height, 0xFFFBF3)
             drawAvatar()
             if let icon = party ? "🎉" : gift ? "🎁" : nudge.flatMap({ glyphs.indices.contains($0) ? glyphs[$0] : nil }) {
-                let badge = NSRect(x: box.maxX - 40, y: box.maxY - 40, width: 40, height: 40)
-                NSColor.white.setFill(); NSBezierPath(ovalIn: badge).fill()
+                let badge = NSRect(x: box.maxX - 24, y: box.minY + 4, width: 22, height: 22)
                 let centred = NSMutableParagraphStyle(); centred.alignment = .center
-                NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: 24), .paragraphStyle: centred]).draw(in: badge.insetBy(dx: 0, dy: 5))
+                NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: 16), .paragraphStyle: centred]).draw(in: badge)
             }
             return
         }
@@ -531,7 +515,9 @@ final class PetView: NSView {
         color(palette.tag).withAlphaComponent(glass ? 0.8 : 1).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, palette.accent)
         text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, palette.deep)
         text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
-        color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
+        let track = NSRect(x: 109, y: 79, width: artWidth-126, height: 2)
+        color(0xE6DECF).setFill(); NSBezierPath(rect: track).fill()
+        color(palette.accent).setFill(); NSBezierPath(rect: NSRect(x: track.minX, y: track.minY, width: track.width * CGFloat(min(1, max(0, progress))), height: track.height)).fill()
         if let n = nudge {
             let ring = NSBezierPath(roundedRect: chipRect(n).insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
             ring.lineWidth = 1.5; color(palette.accent).setStroke(); ring.stroke()

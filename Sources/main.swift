@@ -33,14 +33,14 @@ final class App: NSObject, NSApplicationDelegate {
         if let id = Bundle.main.bundleIdentifier {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
-        prefs.register(defaults: ["reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
+        prefs.register(defaults: ["collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
         applySizeLimits()
         window.title = "Avatar Work Pet"
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = true
+        window.hasShadow = !pet.collapsed
         window.level = .floating
         window.hidesOnDeactivate = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -235,6 +235,7 @@ final class App: NSObject, NSApplicationDelegate {
             }
         }
         pet.collapsed = collapse
+        window.hasShadow = !collapse
         window.contentView?.needsLayout = true
         prefs.set(collapse, forKey: "collapsed")
         applySizeLimits()

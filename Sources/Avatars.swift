@@ -29,6 +29,10 @@ struct Avatar: Equatable {
     private var info: AvatarInfo? { AvatarStore.shared.info(rawValue) }
 
     static let box = NSRect(x: 12, y: 18, width: 86, height: 86)
+    static let frameRect: NSRect = {
+        let unit = box.width / 200
+        return NSRect(x: box.minX - 28 * unit, y: box.minY - 36 * unit, width: 256 * unit, height: 256 * unit)
+    }()
     var title: String { info?.name ?? rawValue.capitalized }
     /// The name in the chosen language.
     var displayName: String { (Lang.zh ? info?.nameZh : nil) ?? L(title) }
@@ -81,18 +85,17 @@ struct Avatar: Equatable {
 
     /// Draws into the current flipped context. The pet may reach a little outside the circle when it jumps or waves.
     /// Without the bundled frames it falls back to the vector drawing below.
-    func draw(action: String = "idle", index: Int = 0) {
+    func draw(action: String = "idle", index: Int = 0, menuBadge: Bool = false) {
         if let image = frame(action, index) ?? frame("idle", 0) {
-            color(background).setFill(); NSBezierPath(ovalIn: Self.box).fill()
-            // The middle 200 pixels of the frame cover the circle.
-            let point = Self.box.width / 200
-            let rect = NSRect(x: Self.box.minX - 28 * point, y: Self.box.minY - 36 * point, width: 256 * point, height: 256 * point)
-            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            if menuBadge { color(background).setFill(); NSBezierPath(ovalIn: Self.box).fill() }
+            image.draw(in: Self.frameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             return
         }
         NSGraphicsContext.saveGraphicsState()
-        let circle = NSBezierPath(ovalIn: Self.box)
-        color(background).setFill(); circle.fill(); circle.addClip()
+        if menuBadge {
+            let circle = NSBezierPath(ovalIn: Self.box)
+            color(background).setFill(); circle.fill(); circle.addClip()
+        }
         var shrink = AffineTransform(translationByX: 55, byY: 68)
         shrink.scale(0.88); shrink.translate(x: -55, y: -68)
         (shrink as NSAffineTransform).concat()
@@ -105,7 +108,7 @@ struct Avatar: Equatable {
         case .frog: frog()
         case .penguin: penguin()
         case .capybara: capybara()
-        default: break
+        default: cat() // Keep the pet visible and clickable while its first frame downloads.
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -116,7 +119,7 @@ struct Avatar: Equatable {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.scaleBy(x: rect.width / Self.box.width, y: rect.height / Self.box.height)
             ctx.translateBy(x: -Self.box.minX, y: -Self.box.minY)
-            self.draw()
+            self.draw(menuBadge: true)
             return true
         }
     }

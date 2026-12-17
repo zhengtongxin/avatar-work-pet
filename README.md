@@ -16,7 +16,7 @@ The pet opens when it finishes. There is no Dock icon: look for the floating car
 
 ## Use
 
-- **Minimize:** click the avatar. Click it again to expand.
+- **Desktop pet:** the full-body character floats directly on your desktop, without a circle or card. Click it to open the work card; click the character again to return. Your last choice is remembered. Custom photos keep their portrait crop.
 - **Move:** drag the card or the avatar.
 - **Count:** click 🚽, 🚶 or 💧 to add one. Click **−** to take one off. Counts reset each day.
 - **Reminders:** while you are at work, the pet reminds you to drink water or take a walk every hour. Change this under **Water & Walk Reminders** in the menu.
