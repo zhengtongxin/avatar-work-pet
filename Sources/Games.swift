@@ -1105,7 +1105,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         taskButtons[list.count].title = store.allTasksClaimed ? L("✓ Collected") : String(format: L("Collect %d 💰 + ⚡"), GameStore.allTasksCoins)
         taskButtons[list.count].isEnabled = store.allTasksReady
         if let index = Self.sections.firstIndex(of: "Tasks") { picker?.setLabel(L("Tasks") + (store.giftWaiting(logs: logs) ? " 🎁" : ""), forSegment: index) }
-        checkLabel.stringValue = "📅  " + (store.checkInReady ? String(format: L("Daily check-in  ·  day %d"), store.nextStreak) : String(format: L("Checked in  ·  %d days in a row"), store.streak))
+        checkLabel.stringValue = "📅  " + (store.checkInReady ? String(format: L("Daily check-in  ·  day %d"), store.nextStreak) : String(format: L("Checked in  ·  day %d of your streak"), store.streak))
         checkButton?.title = store.checkInReady ? String(format: L("Collect %d 💰"), GameStore.checkInCoins(day: store.nextStreak)) : L("✓ Collected")
         checkButton?.isEnabled = store.checkInReady
         for (view, badge) in zip(badgeViews, GameStore.badges) {

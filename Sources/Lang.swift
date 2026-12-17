@@ -409,7 +409,7 @@ enum Lang {
         "Day %d! +%d 💰 and ⚡ 1": "第 %d 天！+%d 💰 和 ⚡ 1",
         "Checked in, day %d. +%d 💰": "签到成功，第 %d 天。+%d 💰",
         "Daily check-in  ·  day %d": "每日签到  ·  第 %d 天",
-        "Checked in  ·  %d days in a row": "已签到  ·  连续 %d 天",
+        "Checked in  ·  day %d of your streak": "已签到  ·  连续第 %d 天",
         "BADGES": "成就徽章",
         "Badge: %@! +%d 💰": "获得徽章：%@！+%d 💰",
         "%@: %@ (+%d 💰)": "%@：%@（+%d 💰）",
