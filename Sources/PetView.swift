@@ -343,7 +343,7 @@ final class PetView: NSView {
                                     width: m.width * scale, height: m.height * scale)
             minus[i].attributedTitle = NSAttributedString(string: "−", attributes: [
                 .font: NSFont.systemFont(ofSize: 14 * scale, weight: .bold),
-                .foregroundColor: color(0x51664E), .paragraphStyle: style])
+                .foregroundColor: color(palette.deep), .paragraphStyle: style])
             chip.attributedTitle = NSAttributedString(string: "\(glyphs[i]) \(count(i))", attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 15 * scale, weight: .semibold),
                 .foregroundColor: color(0x494E41), .paragraphStyle: style])
@@ -385,6 +385,21 @@ final class PetView: NSView {
 
     private func avatarHit(_ point: NSPoint) -> Bool {
         NSBezierPath(ovalIn: Self.avatarFrame(in: bounds.size)).contains(point)
+    }
+
+    /// The card's accent colours follow the avatar's backdrop: a pink rabbit gives pink buttons, a blue penguin blue ones.
+    /// A photo keeps the original green.
+    private var palette: (tag: Int, chip: Int, accent: Int, deep: Int) {
+        guard avatar == nil else { return (0xE6EEE3, 0xD5E3CF, 0x5D826D, 0x466250) }
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
+        color(character.backdrop).getHue(&h, saturation: &sat, brightness: &b, alpha: &alpha)
+        func shade(_ saturation: CGFloat, _ brightness: CGFloat) -> Int {
+            let mixed = NSColor(hue: h, saturation: saturation, brightness: brightness, alpha: 1).usingColorSpace(.sRGB) ?? .gray
+            return (Int((mixed.redComponent * 255).rounded()) << 16) | (Int((mixed.greenComponent * 255).rounded()) << 8) | Int((mixed.blueComponent * 255).rounded())
+        }
+        // Pale for the status tag, a little deeper for a counted button, strong for the ring, dark enough to read as text.
+        let strong = min(0.55, max(0.30, sat * 2.6))
+        return (shade(sat * 0.85, min(1, b * 1.01)), shade(min(1, sat * 1.3 + 0.03), b * 0.95), shade(strong, 0.52), shade(strong, 0.36))
     }
 
     private func color(_ rgb: Int) -> NSColor {
@@ -472,7 +487,7 @@ final class PetView: NSView {
         let track = NSBezierPath(ovalIn: ring); track.lineWidth = 3
         color(0xE6DECF).setStroke(); track.stroke()
         guard progress > 0.001 else { return }
-        color(0x5D826D).setStroke()
+        color(palette.accent).setStroke()
         if progress > 0.999 { track.stroke(); return }
         let arc = NSBezierPath()
         arc.appendArc(withCenter: NSPoint(x: ring.midX, y: ring.midY), radius: ring.width / 2,
@@ -512,16 +527,16 @@ final class PetView: NSView {
         let badgeWidth = min(102, max(44, (status as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium)]).width + 25))
         let badgeX = artWidth - 16 - badgeWidth
         let tag = NSBezierPath(roundedRect: NSRect(x: badgeX, y: 18, width: badgeWidth, height: 19), xRadius: 9.5, yRadius: 9.5)
-        color(0xE6EEE3).withAlphaComponent(glass ? 0.8 : 1).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, 0x5D826D)
-        text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, 0x466250)
+        color(palette.tag).withAlphaComponent(glass ? 0.8 : 1).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, palette.accent)
+        text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, palette.deep)
         text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
         color(0xE6DECF).setFill(); NSBezierPath(rect: NSRect(x: 109, y: 79, width: artWidth-126, height: 1)).fill()
         if let n = nudge {
             let ring = NSBezierPath(roundedRect: chipRect(n).insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
-            ring.lineWidth = 1.5; color(0x5D826D).setStroke(); ring.stroke()
+            ring.lineWidth = 1.5; color(palette.accent).setStroke(); ring.stroke()
         }
         if let message = toast ?? nudge.map({ $0 == 2 ? L("💧 Time for some water") : L("🚶 Time for a short walk") }) {
-            text(message, NSRect(x: 109, y: 88, width: artWidth-123, height: 19), 12, .semibold, 0x466250)
+            text(message, NSRect(x: 109, y: 88, width: artWidth-123, height: 19), 12, .semibold, palette.deep)
         } else {
         let clock = NSBezierPath(ovalIn: NSRect(x: 110, y: 91.5, width: 10, height: 10)); clock.lineWidth = 1.2
         color(0x817160).setStroke(); clock.stroke()
@@ -540,7 +555,7 @@ final class PetView: NSView {
             words.draw(with: NSRect(x: box.minX, y: box.midY - height / 2, width: box.width, height: height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
         for row in 0..<3 {
-            color(count(row) > 0 ? 0xD5E3CF : 0xF2EFE3).withAlphaComponent(glass ? 0.72 : 1).setFill()
+            color(count(row) > 0 ? palette.chip : 0xF2EFE3).withAlphaComponent(glass ? 0.72 : 1).setFill()
             NSBezierPath(roundedRect: chipRect(row), xRadius: 10, yRadius: 10).fill()
             if count(row) > 0 { color(0xFFFBF3).setFill(); NSBezierPath(ovalIn: minusRect(row)).fill() }
         }

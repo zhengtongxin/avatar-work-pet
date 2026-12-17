@@ -33,6 +33,8 @@ struct Avatar: Equatable {
     /// The name in the chosen language.
     var displayName: String { (Lang.zh ? info?.nameZh : nil) ?? L(title) }
 
+    /// The circle colour behind the pet. The card takes its accent colours from it.
+    var backdrop: Int { background }
     private var background: Int {
         switch self {
         case .cat: return 0xF4E5CC
