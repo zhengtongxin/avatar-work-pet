@@ -469,7 +469,8 @@ final class PetView: NSView {
                 .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY - 3, width: Self.avatarBox.width, height: 32))
         }
         NSGraphicsContext.restoreGraphicsState()
-        if phase < 1, playing == nil, let glyph = motion.glyph {
+        // A photo gets a small picture for each move; a well-fed pet jumps with a heart.
+        if phase < 1, let glyph = (playing == nil ? motion.glyph : nil) ?? (motion == .hop && !hungry ? "❤️" : nil) {
             let shown = min(1, 5 * sin(.pi * phase)), lift = motion == .flop ? 6 * phase : 2 * sin(8 * .pi * phase)
             NSAttributedString(string: glyph, attributes: [.font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.black.withAlphaComponent(shown)])
                 .draw(at: NSPoint(x: Self.avatarBox.maxX - 20, y: Self.avatarBox.minY - 2 - lift))

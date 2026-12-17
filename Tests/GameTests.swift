@@ -72,10 +72,10 @@ import Foundation
         var sum = 0
         for roll in 0..<100 { sum += Fishing.pick(roll, level: 6).weight > 0 ? 1 : 0 }
         precondition(sum == 100)
-        precondition(!store.chooseAccessory(0) && store.wearing == nil)
+        precondition(!store.chooseAccessory(1) && store.wearing == nil)
         store.coins = 160
-        precondition(store.chooseAccessory(0) && store.coins == 10 && store.wearing == "🎀")
-        precondition(store.chooseAccessory(0) && store.wearing == nil && store.coins == 10 && store.chooseAccessory(0) && store.wearing == "🎀")
+        precondition(store.chooseAccessory(1) && store.coins == 10 && store.wearing == "🎀")
+        precondition(store.chooseAccessory(1) && store.wearing == nil && store.coins == 10 && store.chooseAccessory(1) && store.wearing == "🎀")
         precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 10 && store.energy == 21)
         // Each 2048 game pays at 512, 1024 and 2048, once per game.
         let money = store.coins
@@ -200,7 +200,13 @@ import Foundation
         day = "2027-03-01"
         let list = store.todayTasks
         precondition(list.count == 4 && Set(list).count == 4 && list == store.todayTasks)
-        precondition(!store.giftWaiting(logs: [0, 0, 0]))
+        // Daily check-in: rising reward, the streak breaks after a missed day, the seventh day adds energy.
+        precondition(store.checkInReady && store.giftWaiting(logs: [0, 0, 0]) && store.nextStreak == 1)
+        let wallet = store.coins
+        precondition(store.claimCheckIn() == 1 && store.claimCheckIn() == 0 && store.streak == 1 && store.coins == wallet + 1)
+        precondition(GameStore.dayBefore("2027-03-01") == "2027-02-28" && GameStore.checkInCoins(day: 3) == 3 && GameStore.checkInCoins(day: 7) == 10 && GameStore.checkInCoins(day: 9) == 5)
+        for id in GameStore.badges.map({ $0.id }) where store.badgeReady(id) { store.claimBadge(id) }
+        precondition(!store.checkInReady && !GameStore.badges.contains { store.badgeReady($0.id) })
         let purse = store.coins, power = store.energy
         for _ in 0..<3 { store.notePlay(); store.catchFish(Fishing.all[1]) }
         store.coins += 15
@@ -218,8 +224,20 @@ import Foundation
         precondition(store.claimTask(unset, logs: logs) == 0)
         precondition(store.claimAllTasks() == 6 && store.claimAllTasks() == 0 && store.energy == power + 1 && !store.giftWaiting(logs: logs))
         precondition(store.coins == purse + collected + 6)
+        for id in GameStore.badges.map({ $0.id }) where store.badgeReady(id) { store.claimBadge(id) }
         day = "2027-03-02"
-        precondition(store.todayTasks.count == 4 && !store.giftWaiting(logs: [0, 0, 0]))
+        precondition(store.todayTasks.count == 4 && store.nextStreak == 2 && store.claimCheckIn() == 2 && store.streak == 2 && !store.giftWaiting(logs: [0, 0, 0]))
+        day = "2027-03-05"
+        precondition(store.nextStreak == 1 && store.claimCheckIn() == 1 && store.streak == 1)
+        // Badges: earned by play, collected once.
+        precondition(Set(GameStore.badges.map { $0.id }).count == 12 && PetCare.accessories.count == 6)
+        defaults.removeObject(forKey: "game.badges")
+        store.setRecord("snake", 14); precondition(!store.badgeEarned("snake"))
+        store.setRecord("snake", 15); let pocket = store.coins
+        precondition(store.badgeReady("snake") && store.giftWaiting(logs: []) && store.claimBadge("snake") == 15 && store.claimBadge("snake") == 0 && store.coins == pocket + 15)
+        store.setRecord("match", 0); precondition(!store.badgeEarned("match"))
+        store.setRecord("match", 9); precondition(store.badgeEarned("match") && store.badgeEarned("fish") && !store.badgeEarned("whale"))
+
         var hinted = Sudoku6.make(roll)
         let gap = hinted.cells.firstIndex(where: { $0 == nil })!
         precondition(hinted.reveal(gap) && !hinted.reveal(gap) && hinted.cells[gap] == hinted.solution[gap] && hinted.mistakes == 0)

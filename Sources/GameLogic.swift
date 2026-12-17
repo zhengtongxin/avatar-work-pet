@@ -8,8 +8,11 @@ enum PetCare {
     static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10, hours: 6),
                          Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25, hours: 12),
                          Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60, hours: 30)]
-    static let accessories = [Accessory(name: "Bow", icon: "🎀", cost: 150),
+    static let accessories = [Accessory(name: "Flower", icon: "🌸", cost: 100),
+                              Accessory(name: "Bow", icon: "🎀", cost: 150),
+                              Accessory(name: "Cap", icon: "🧢", cost: 220),
                               Accessory(name: "Hat", icon: "🎩", cost: 300),
+                              Accessory(name: "Mortarboard", icon: "🎓", cost: 450),
                               Accessory(name: "Crown", icon: "👑", cost: 600)]
     static func level(xp: Int) -> Int { Int((Double(max(0, xp)) / 25).squareRoot()) + 1 }
     /// Each level up to 6 gives 1 more energy every morning and better luck at the pond.
@@ -465,6 +468,9 @@ struct GrabGame {
 }
 
 /// `kind`: what is counted (water, walk, toilet, play, feed, fish or earn).
+/// A one-time goal with a coin reward.
+struct Badge { let id: String; let icon: String; let name: String; let need: String; let coins: Int }
+
 struct DailyTask { let kind: String; let icon: String; let title: String; let goal: Int; let coins: Int }
 
 enum WeekStats {
@@ -633,7 +639,75 @@ final class GameStore {
     }
     var allTasksReady: Bool { !allTasksClaimed && todayTasks.allSatisfy { taskClaimed($0) } }
     /// Something is waiting to be collected.
-    func giftWaiting(logs: [Int]) -> Bool { allTasksReady || todayTasks.contains { taskReady($0, logs: logs) } }
+    func giftWaiting(logs: [Int]) -> Bool {
+        allTasksReady || checkInReady || todayTasks.contains { taskReady($0, logs: logs) } || Self.badges.contains { badgeReady($0.id) }
+    }
+
+    // MARK: Daily check-in
+
+    /// Days in a row the owner has checked in.
+    var streak: Int { d.integer(forKey: "game.streak") }
+    private var lastCheckIn: String? { d.string(forKey: "game.checkIn") }
+    var checkInReady: Bool { lastCheckIn != today() }
+    /// The day before a "yyyy-MM-dd" day.
+    static func dayBefore(_ day: String) -> String? {
+        let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX"); format.timeZone = TimeZone(identifier: "UTC"); format.dateFormat = "yyyy-MM-dd"
+        return format.date(from: day).map { format.string(from: $0.addingTimeInterval(-86400)) }
+    }
+    /// The streak a check-in today would reach.
+    var nextStreak: Int { lastCheckIn != nil && lastCheckIn == Self.dayBefore(today()) ? streak + 1 : 1 }
+    /// 1 coin on day 1, rising to 5; every seventh day adds 5 coins and 1 energy.
+    static func checkInCoins(day: Int) -> Int { min(5, max(1, day)) + (day > 0 && day % 7 == 0 ? 5 : 0) }
+    @discardableResult func claimCheckIn() -> Int {
+        guard checkInReady else { return 0 }
+        let day = nextStreak, paid = Self.checkInCoins(day: day)
+        d.set(day, forKey: "game.streak"); d.set(today(), forKey: "game.checkIn")
+        if day % 7 == 0 { var values = daily; values["energy"] = (values["energy"] ?? startEnergy) + 1; daily = values }
+        coins += paid
+        return paid
+    }
+
+    // MARK: Badges
+
+    static let badges = [Badge(id: "fish", icon: "🐟", name: "First catch", need: "Catch a fish", coins: 5),
+                         Badge(id: "whale", icon: "🐳", name: "Whale!", need: "Catch a whale", coins: 30),
+                         Badge(id: "net", icon: "🎣", name: "Full net", need: "Catch all 8 kinds of fish", coins: 40),
+                         Badge(id: "mine", icon: "⛏️", name: "Gold rush", need: "Dig up 20 coins in one go", coins: 15),
+                         Badge(id: "snake", icon: "🐍", name: "Long snake", need: "Eat 15 bites in one Snake game", coins: 15),
+                         Badge(id: "match", icon: "🃏", name: "Sharp memory", need: "Finish Match in 10 tries or fewer", coins: 15),
+                         Badge(id: "sudoku", icon: "🧩", name: "Solver", need: "Solve 5 sudoku puzzles", coins: 15),
+                         Badge(id: "gomoku", icon: "⚫", name: "Strategist", need: "Win 3 Gomoku games", coins: 20),
+                         Badge(id: "grab", icon: "🧺", name: "Quick paws", need: "Grab 20 treats in one game", coins: 15),
+                         Badge(id: "2048", icon: "🔢", name: "2048!", need: "Make the 2048 tile", coins: 50),
+                         Badge(id: "level", icon: "⭐️", name: "Grown up", need: "Reach pet level 5", coins: 25),
+                         Badge(id: "streak", icon: "🔥", name: "Regular", need: "Check in 7 days in a row", coins: 30)]
+    private var claimedBadges: [String] { d.stringArray(forKey: "game.badges") ?? [] }
+    func badgeClaimed(_ id: String) -> Bool { claimedBadges.contains(id) }
+    func badgeEarned(_ id: String) -> Bool {
+        let kinds = Fishing.all.filter { $0.coins > 0 }
+        switch id {
+        case "fish": return kinds.contains { (fish[$0.icon] ?? 0) > 0 }
+        case "whale": return (fish["🐳"] ?? 0) > 0
+        case "net": return kinds.allSatisfy { (fish[$0.icon] ?? 0) > 0 }
+        case "mine": return record("mine") >= 20
+        case "snake": return record("snake") >= 15
+        case "match": return (1...10).contains(record("match"))
+        case "sudoku": return record("sudoku") >= 5
+        case "gomoku": return record("gomokuWon") >= 3
+        case "grab": return record("grab") >= 20
+        case "2048": return bestTile >= 2048
+        case "level": return level >= 5
+        case "streak": return streak >= 7
+        default: return false
+        }
+    }
+    func badgeReady(_ id: String) -> Bool { badgeEarned(id) && !badgeClaimed(id) }
+    @discardableResult func claimBadge(_ id: String) -> Int {
+        guard badgeReady(id), let badge = Self.badges.first(where: { $0.id == id }) else { return 0 }
+        d.set(claimedBadges + [id], forKey: "game.badges")
+        coins += badge.coins
+        return badge.coins
+    }
     /// Collects a finished task. Returns the coins paid.
     @discardableResult func claimTask(_ index: Int, logs: [Int]) -> Int {
         guard taskReady(index, logs: logs) else { return 0 }

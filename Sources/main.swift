@@ -21,6 +21,7 @@ final class App: NSObject, NSApplicationDelegate {
     lazy var playWindow = GameWindow(store: gameStore)
     var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0
     private var wasFull: Bool?
+    private var lastCoins = 0
     var lastStatus: String?, partyUntil: Date?
     /// Last expanded position and the avatar spot it came from, so minimizing returns there.
     var parked: (card: NSRect, avatar: NSRect)?
@@ -73,8 +74,13 @@ final class App: NSObject, NSApplicationDelegate {
             self.pet.play(.pop)
             self.pet.flash(String(format: L("⚡ +1  ·  %d energy to play"), self.gameStore.energy))
         }
+        lastCoins = gameStore.coins
         gameStore.onChange = { [weak self] in
             guard let self = self else { return }
+            // Coins arriving show on the card for a moment.
+            let gained = self.gameStore.coins - self.lastCoins
+            self.lastCoins = self.gameStore.coins
+            if gained > 0 { self.pet.flash(String(format: "💰 +%d", gained), seconds: 2.5); self.ding("Tink") }
             self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.energy = self.gameStore.energy; self.pet.gift = self.gameStore.giftWaiting(logs: self.activity.counts()); self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
         }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
@@ -106,6 +112,7 @@ final class App: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: L("Hide Pet"), action: #selector(togglePet), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Salary Dashboard…"), action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Play…"), action: #selector(openPlay), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Copy Today's Summary"), action: #selector(copySummary), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let avatars = NSMenu(); avatars.delegate = self
         for avatar in Avatar.allCases {
@@ -130,6 +137,7 @@ final class App: NSObject, NSApplicationDelegate {
             item.target = self; item.representedObject = code
         }
         menu.addItem(withTitle: "Language · 语言", action: nil, keyEquivalent: "").submenu = languages
+        menu.addItem(withTitle: L("Sounds"), action: #selector(toggleSounds(_:)), keyEquivalent: "").target = self
         if #available(macOS 13.0, *) {
             menu.addItem(withTitle: L("Start at Login"), action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
@@ -164,7 +172,7 @@ final class App: NSObject, NSApplicationDelegate {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
         playWindow.avatarName = { [weak self] in self?.avatarChoice ?? "" }
         playWindow.onCheer = { [weak self] line in
-            self?.pet.react(.spin)
+            self?.pet.react(.spin); self?.ding("Glass")
             if let line = line { self?.pet.flash(line, seconds: 4) }
         }
         playWindow.onFed = { [weak self] in self?.pet.react(.sip) }
@@ -429,6 +437,25 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A soft system sound, only when the owner has turned Sounds on.
+    func ding(_ name: String) {
+        if prefs.bool(forKey: "sounds") { NSSound(named: NSSound.Name(name))?.play() }
+    }
+
+    @objc func toggleSounds(_ sender: NSMenuItem) {
+        prefs.set(!prefs.bool(forKey: "sounds"), forKey: "sounds"); ding("Pop")
+    }
+
+    /// Puts a one-line account of today on the clipboard, to share with a friend.
+    @objc func copySummary() {
+        let counts = activity.counts()
+        let line = String(format: L("Avatar Work Pet today: 🚽 %d  🚶 %d  💧 %d  ·  💰 %d coins  ·  pet level %d  ·  🔥 %d-day streak"),
+                          counts.indices.contains(0) ? counts[0] : 0, counts.indices.contains(1) ? counts[1] : 0, counts.indices.contains(2) ? counts[2] : 0,
+                          gameStore.coins, gameStore.level, gameStore.streak)
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(line, forType: .string)
+        pet.flash(L("Copied. Paste it to a friend."), seconds: 3)
+    }
+
     func showAvatar() {
         pet.avatar = avatarChoice == "photo" ? NSImage(contentsOf: avatarFile) : nil
         pet.character = Avatar(rawValue: avatarChoice) ?? .cat
@@ -474,6 +501,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
         for item in menu.items where item.action == #selector(setLanguage(_:)) {
             item.state = item.representedObject as? String == (Lang.choice ?? "auto") ? .on : .off
         }
+        menu.items.first(where: { $0.action == #selector(toggleSounds(_:)) })?.state = prefs.bool(forKey: "sounds") ? .on : .off
         for item in menu.items where item.action == #selector(setReminder(_:)) {
             item.state = item.tag == prefs.integer(forKey: "reminderMinutes") ? .on : .off
         }
