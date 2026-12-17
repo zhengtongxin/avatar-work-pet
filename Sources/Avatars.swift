@@ -2,11 +2,39 @@ import AppKit
 
 /// Built-in avatars on the same 86-point circle.
 /// Coordinates are top-left based: the circle spans (12, 18) to (98, 104).
-enum Avatar: String, CaseIterable {
-    case cat, shiba, panda, rabbit, bear, frog, penguin, capybara, snorlax, cinnamoroll, kirby
+/// An avatar is a set of action frames. A few come with the app; the rest are listed in the art repository
+/// and downloaded when they are first needed.
+struct Avatar: Equatable {
+    let rawValue: String
+    private init(id: String) { rawValue = id }
+    /// Nil for a name that is neither built in nor in the downloaded list.
+    init?(rawValue: String) {
+        guard Self.allCases.contains(where: { $0.rawValue == rawValue }) else { return nil }
+        self.rawValue = rawValue
+    }
+    static let cat = Avatar(id: "cat")
+    static let shiba = Avatar(id: "shiba")
+    static let panda = Avatar(id: "panda")
+    static let rabbit = Avatar(id: "rabbit")
+    static let bear = Avatar(id: "bear")
+    static let frog = Avatar(id: "frog")
+    static let penguin = Avatar(id: "penguin")
+    static let capybara = Avatar(id: "capybara")
+    static let snorlax = Avatar(id: "snorlax")
+    static let cinnamoroll = Avatar(id: "cinnamoroll")
+    static let kirby = Avatar(id: "kirby")
+    /// Avatars whose frames ship inside the app.
+    static let bundled: [Avatar] = [.cat, .snorlax, .cinnamoroll, .kirby]
+    /// Built-in avatars first, then the ones from the art repository.
+    static var allCases: [Avatar] {
+        bundled + AvatarStore.shared.remote.filter { info in !bundled.contains { $0.rawValue == info.id } }.map { Avatar(id: $0.id) }
+    }
+    private var info: AvatarInfo? { AvatarStore.shared.info(rawValue) }
 
     static let box = NSRect(x: 12, y: 18, width: 86, height: 86)
-    var title: String { rawValue.capitalized }
+    var title: String { info?.name ?? rawValue.capitalized }
+    /// The name in the chosen language.
+    var displayName: String { (Lang.zh ? info?.nameZh : nil) ?? L(title) }
 
     private var background: Int {
         switch self {
@@ -21,6 +49,7 @@ enum Avatar: String, CaseIterable {
         case .snorlax: return 0xDFEBD9
         case .cinnamoroll: return 0xDBECFA
         case .kirby: return 0xFFF0C9
+        default: return info?.colour ?? 0xEDE7DC
         }
     }
 
@@ -39,10 +68,16 @@ enum Avatar: String, CaseIterable {
 
     /// Hand-drawn action frames from the app bundle, 256 pixels square with the pet standing near the bottom.
     private static var frames: [String: NSImage] = [:]
+    /// Forget loaded pictures, after new frames have been downloaded.
+    static func forgetFrames() { frames = [:] }
     func frame(_ action: String, _ index: Int) -> NSImage? {
         let key = "\(rawValue)/\(action)/\(index)"
         if let image = Self.frames[key] { return image }
-        guard let url = Bundle.main.url(forResource: String(format: "%02d", index), withExtension: "png", subdirectory: "Frames/\(rawValue)/\(action)"),
+        // Frames inside the app come first, then the ones downloaded from the art repository.
+        let name = String(format: "%02d", index)
+        let downloaded = AvatarStore.shared.file(rawValue, "\(action)/\(name).png")
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Frames/\(rawValue)/\(action)")
+                ?? (FileManager.default.fileExists(atPath: downloaded.path) ? downloaded : nil),
               let image = NSImage(contentsOf: url) else { return nil }
         Self.frames[key] = image
         return image
@@ -77,6 +112,7 @@ enum Avatar: String, CaseIterable {
         case .snorlax: drawSnorlax()
         case .cinnamoroll: drawCinnamoroll()
         case .kirby: drawKirby()
+        default: break
         }
         NSGraphicsContext.restoreGraphicsState()
     }

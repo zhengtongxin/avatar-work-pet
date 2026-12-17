@@ -57,8 +57,16 @@ enum PetTheme {
     static let sudokus = ["cat": "Mewdoku", "shiba": "Dogdoku", "panda": "Pandoku", "rabbit": "Bundoku",
                           "bear": "Beardoku", "frog": "Frogdoku", "penguin": "Pengdoku", "capybara": "Capydoku",
                           "snorlax": "Snordoku", "cinnamoroll": "Cinnadoku", "kirby": "Kirbydoku"]
-    static func sudoku(_ avatar: String) -> String { sudokus[avatar] ?? "Petdoku" }
-    static func symbols(_ avatar: String) -> [String] { sets[avatar] ?? ["⭐️", "🍀", "🎈", "🍎", "🐾", "🌙"] }
+    /// Avatars from the art repository bring their own name and pictures.
+    static func sudoku(_ avatar: String) -> String {
+        let info = AvatarStore.shared.info(avatar)
+        return sudokus[avatar] ?? (Lang.zh ? info?.sudokuZh : nil) ?? info?.sudoku ?? "Petdoku"
+    }
+    static func symbols(_ avatar: String) -> [String] {
+        if let own = sets[avatar] { return own }
+        if let listed = AvatarStore.shared.info(avatar)?.symbols, listed.count >= 6 { return Array(listed.prefix(6)) }
+        return ["⭐️", "🍀", "🎈", "🍎", "🐾", "🌙"]
+    }
 }
 
 private func stamp(_ string: String, _ size: CGFloat, in rect: NSRect) {

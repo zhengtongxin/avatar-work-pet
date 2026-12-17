@@ -52,6 +52,10 @@ Right-click the pet and choose **Salary Dashboard…**. Enter your monthly salar
 - Enter a price to see how long you work to pay for it.
 - The amounts are estimates, not a payslip.
 
+## Avatars
+
+The cat comes with the app. The other avatars are downloaded from [avatar-work-pet-avatars](https://github.com/zhengtongxin/avatar-work-pet-avatars) the first time the app is online, and new ones added there appear in the Avatar menu without an app update.
+
 ## Update
 
 The pet checks for a new version once a day. Click **Update Now** when it asks.
