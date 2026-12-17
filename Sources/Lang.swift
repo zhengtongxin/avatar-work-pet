@@ -424,7 +424,7 @@ enum Lang {
         "Dig up 20 coins in one go": "一次挖矿挖到 20 个金币",
         "Long snake": "长长的蛇",
         "Eat 15 bites in one Snake game": "贪吃蛇一局吃到 15 口",
-        "Sharp memory": "好记性",
+        "Memory": "好记性",
         "Finish Match in 10 tries or fewer": "配对 10 次以内完成",
         "Solver": "解题高手",
         "Solve 5 sudoku puzzles": "解出 5 道数独",

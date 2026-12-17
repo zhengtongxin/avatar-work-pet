@@ -265,7 +265,11 @@ private final class BadgeView: NSView {
         let centred = NSMutableParagraphStyle(); centred.alignment = .center; centred.lineBreakMode = .byTruncatingTail
         NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: 20), .paragraphStyle: centred,
             .foregroundColor: NSColor.black.withAlphaComponent(state == .locked ? 0.3 : 1)]).draw(in: NSRect(x: 0, y: 5, width: bounds.width, height: 26))
-        NSAttributedString(string: state == .done ? "✓ " + name : name, attributes: [.font: NSFont.systemFont(ofSize: 9.5, weight: state == .ready ? .semibold : .regular),
+        if state == .done {
+            NSAttributedString(string: "✓", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor(srgbRed: 0.24, green: 0.55, blue: 0.35, alpha: 1)])
+                .draw(at: NSPoint(x: bounds.width - 16, y: 4))
+        }
+        NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 9.5, weight: state == .ready ? .semibold : .regular),
             .foregroundColor: state == .locked ? NSColor.tertiaryLabelColor : NSColor.labelColor, .paragraphStyle: centred]).draw(in: NSRect(x: 2, y: 33, width: bounds.width - 4, height: 13))
     }
 }

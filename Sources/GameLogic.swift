@@ -674,7 +674,7 @@ final class GameStore {
                          Badge(id: "net", icon: "🎣", name: "Full net", need: "Catch all 8 kinds of fish", coins: 40),
                          Badge(id: "mine", icon: "⛏️", name: "Gold rush", need: "Dig up 20 coins in one go", coins: 15),
                          Badge(id: "snake", icon: "🐍", name: "Long snake", need: "Eat 15 bites in one Snake game", coins: 15),
-                         Badge(id: "match", icon: "🃏", name: "Sharp memory", need: "Finish Match in 10 tries or fewer", coins: 15),
+                         Badge(id: "match", icon: "🃏", name: "Memory", need: "Finish Match in 10 tries or fewer", coins: 15),
                          Badge(id: "sudoku", icon: "🧩", name: "Solver", need: "Solve 5 sudoku puzzles", coins: 15),
                          Badge(id: "gomoku", icon: "⚫", name: "Strategist", need: "Win 3 Gomoku games", coins: 20),
                          Badge(id: "grab", icon: "🧺", name: "Quick paws", need: "Grab 20 treats in one game", coins: 15),
