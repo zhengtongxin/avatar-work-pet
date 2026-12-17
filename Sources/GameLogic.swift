@@ -83,7 +83,7 @@ enum Fortune {
         (0, "Your next meal is exactly what you were craving."),
         (1, "A message you were waiting for arrives."),
         (1, "Your first try works today."),
-        (1, "A colleague saves you ten minutes."),
+        (1, "A colleague saves you some time."),
         (1, "You leave one small thing better than you found it."),
         (2, "Do the boring task first; the rest feels lighter."),
         (2, "A snack before your last hour makes it easy."),

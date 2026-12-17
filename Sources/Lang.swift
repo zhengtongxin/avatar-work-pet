@@ -228,7 +228,7 @@ enum Lang {
         "Your next meal is exactly what you were craving.": "下一顿正好是你想吃的。",
         "A message you were waiting for arrives.": "你等的那条消息，今天会来。",
         "Your first try works today.": "今天一次就成功。",
-        "A colleague saves you ten minutes.": "同事帮你省下十分钟。",
+        "A colleague saves you some time.": "同事帮你省了一点时间。",
         "You leave one small thing better than you found it.": "有一件小事，被你变得更好了。",
         "Do the boring task first; the rest feels lighter.": "先做最无聊的那件事，后面就轻松了。",
         "A snack before your last hour makes it easy.": "下班前一小时吃点东西，最后这段就好过了。",
