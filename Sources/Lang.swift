@@ -448,7 +448,24 @@ enum Lang {
         "You move first. A full board pays 2, a loss pays nothing. The rival can only be changed between games.": "你先下。下满平局得 2 个金币，输了没有。对手只能在两局之间更换。",
         "Out of energy. Log water, a walk or a break in %d min for more, or play now for half coins.": "体力用完了。%d 分钟后记录喝水、走动或上厕所可以再得体力，也可以现在玩，金币减半。",
         "Out of energy. Log water, a walk or a break on the card for more, or play now for half coins.": "体力用完了。在卡片上记录喝水、走动或上厕所可以再得体力，也可以现在玩，金币减半。",
-        "New tasks and check-in in about %d h. Finishing all four tasks gives 6 💰 and ⚡ 1.": "大约 %d 小时后刷新任务和签到。四个任务全完成得 6 💰 和 ⚡ 1。"
+        "New tasks and check-in in about %d h. Finishing all four tasks gives 6 💰 and ⚡ 1.": "大约 %d 小时后刷新任务和签到。四个任务全完成得 6 💰 和 ⚡ 1。",
+        "My Reminders": "我的提醒",
+        "My Reminders…": "我的提醒…",
+        "What to remind you of, e.g. Go for a walk": "提醒内容，比如：出去走走",
+        "Every day": "每天",
+        "Weekdays": "工作日",
+        "Just once": "只提醒一次",
+        "Add": "添加",
+        "Remove": "删除",
+        "Go for a walk": "出去走走",
+        "Meeting": "开会",
+        "Drink water": "喝水",
+        "Rest your eyes": "让眼睛休息一下",
+        "That is the most reminders the list can hold.": "提醒数量已经到上限了。",
+        "Type what to be reminded of first.": "请先填写要提醒的内容。",
+        "No reminders yet. Pick a time, type a few words and press Add.": "还没有提醒。选个时间，写几个字，点添加。",
+        "At the set time your pet waves, the card shows the reminder, and a notification appears if you allowed them.": "到点时宠物会挥手，卡片上显示提醒；如果允许了通知，还会弹出系统通知。",
+        "Your %@ reminder": "你设的 %@ 提醒"
     ]
 }
 

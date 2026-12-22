@@ -52,6 +52,10 @@ Right-click the pet and choose **Salary Dashboard…**. Enter your monthly salar
 - Enter a price to see how long you work to pay for it.
 - The amounts are estimates, not a payslip.
 
+## Reminders
+
+Right-click the pet and choose **My Reminders…** to set your own, such as "15:00 Go for a walk" or "10:00 Meeting", every day, on weekdays or just once. At that time the pet waves and shows the reminder, and a notification appears if you allow them.
+
 ## Avatars
 
 The cat comes with the app. The other avatars are downloaded from [avatar-work-pet-avatars](https://github.com/zhengtongxin/avatar-work-pet-avatars) the first time the app is online, and new ones added there appear in the Avatar menu without an app update.

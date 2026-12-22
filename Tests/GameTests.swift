@@ -192,6 +192,25 @@ import Foundation
         // The easy rival still wins and blocks, and the badge counter reports progress.
         precondition(duel.bestMove(roll, easy: true).map { [13 * 5 + 2, 13 * 5 + 7].contains($0) } == true && five.bestMove(roll, easy: true) == nil)
         precondition([13 * 6 + 4, 13 * 6 + 8].contains(three.bestMove(roll, easy: true) ?? -1) && Gomoku.easyReward < Gomoku.reward)
+        // Timed reminders: ring once at their time, skip weekends when asked, and a one-time reminder goes away.
+        let alarmDefaults = UserDefaults(suiteName: "reminder-tests")!
+        alarmDefaults.removePersistentDomain(forName: "reminder-tests")
+        let alarms = ReminderStore(defaults: alarmDefaults)
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        func moment(_ day: Int, _ hour: Int, _ minute: Int) -> Date { utc.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour, minute: minute))! }
+        precondition(!alarms.add(hour: 15, minute: 0, text: "  ", repeats: .everyDay) && !alarms.add(hour: 25, minute: 0, text: "x", repeats: .everyDay))
+        precondition(alarms.add(hour: 15, minute: 0, text: " Go for a walk ", repeats: .everyDay, id: "walk"))
+        precondition(alarms.add(hour: 9, minute: 30, text: "Standup", repeats: .weekdays, id: "standup") && alarms.add(hour: 15, minute: 0, text: "Call", repeats: .once, id: "call"))
+        precondition(alarms.all.map { $0.id } == ["standup", "walk", "call"] && alarms.all[1].text == "Go for a walk" && alarms.all[0].time == "09:30")
+        // 1 March 2027 is a Monday.
+        precondition(alarms.due(now: moment(1, 14, 59), calendar: utc).isEmpty)
+        precondition(Set(alarms.due(now: moment(1, 15, 0), calendar: utc).map { $0.id }) == ["walk", "call"] && alarms.due(now: moment(1, 15, 1), calendar: utc).isEmpty)
+        precondition(alarms.all.map { $0.id } == ["standup", "walk"])
+        precondition(alarms.due(now: moment(2, 9, 35), calendar: utc).map { $0.id } == ["standup"] && alarms.due(now: moment(2, 15, 11), calendar: utc).isEmpty)
+        precondition(alarms.due(now: moment(6, 9, 30), calendar: utc).isEmpty && alarms.due(now: moment(6, 15, 4), calendar: utc).map { $0.id } == ["walk"])
+        alarms.remove("walk"); precondition(alarms.all.map { $0.id } == ["standup"])
+        for index in 0..<30 { alarms.add(hour: 8, minute: index, text: "n", repeats: .everyDay) }
+        precondition(alarms.all.count == ReminderStore.limit)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

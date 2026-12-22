@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import ImageIO
 import ServiceManagement
 import UniformTypeIdentifiers
@@ -12,6 +13,9 @@ final class App: NSObject, NSApplicationDelegate {
     let pet = PetView(frame: NSRect(origin: .zero, size: PetView.preferredSize))
     let activity = ActivityLog()
     let moyu = MoyuWindow()
+    let reminderStore = ReminderStore()
+    lazy var remindersWindow = RemindersWindow(store: reminderStore)
+    private var lastReminderCheck = 0
     var statusItem: NSStatusItem!
     var window: PetWindow!
     var timer: Timer?
@@ -131,6 +135,7 @@ final class App: NSObject, NSApplicationDelegate {
             item.target = self; item.tag = minutes
         }
         menu.addItem(withTitle: L("Water & Walk Reminders"), action: nil, keyEquivalent: "").submenu = reminders
+        menu.addItem(withTitle: L("My Reminders…"), action: #selector(openReminders), keyEquivalent: "").target = self
         let languages = NSMenu(); languages.delegate = self
         for (title, code) in [(L("Same as This Mac"), "auto"), ("English", "en"), ("中文", "zh")] {
             let item = languages.addItem(withTitle: title, action: #selector(setLanguage(_:)), keyEquivalent: "")
@@ -193,10 +198,38 @@ final class App: NSObject, NSApplicationDelegate {
         Lang.choice = code == "auto" ? nil : code
         // Everything that holds text is made again in the new language.
         pet.menu = makeMenu(); statusItem.menu = makeMenu()
-        pet.reloadText(); moyu.reset(); playWindow.reset()
+        pet.reloadText(); moyu.reset(); playWindow.reset(); remindersWindow.reset()
         refresh()
     }
     @objc func openMoyu() { moyu.show() }
+
+    @objc func openReminders() {
+        remindersWindow.onAdd = { [weak self] in self?.askToNotify() }
+        remindersWindow.show()
+    }
+
+    /// Asks once for permission to show notifications, so a reminder is seen even when the pet is hidden.
+    private func askToNotify() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// Once a minute: any reminder whose time has come shows on the card, the pet waves, and a notification goes out.
+    private func ringReminders() {
+        let minute = Int(Date().timeIntervalSince1970) / 60
+        guard minute != lastReminderCheck else { return }
+        lastReminderCheck = minute
+        for item in reminderStore.due() {
+            // A small pet has no room for words, so the card opens to show the reminder.
+            if pet.collapsed { setCollapsed(false) }
+            window.orderFrontRegardless()
+            pet.flash("⏰ " + item.text, seconds: 300)
+            pet.react(.wave); ding("Glass")
+            let content = UNMutableNotificationContent()
+            content.title = item.text; content.body = String(format: L("Your %@ reminder"), item.time)
+            if prefs.bool(forKey: "sounds") { content.sound = .default }
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: item.id + "-" + String(minute), content: content, trigger: nil)) { _ in }
+        }
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.orderFrontRegardless(); return true }
 
     /// Size of the expanded card, remembered while only the avatar is showing.
@@ -252,6 +285,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func refresh() {
+        ringReminders()
         pet.fortune = fortuneText()
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }
         moyu.refresh()
