@@ -14,7 +14,18 @@ private func text(_ string: String, _ size: CGFloat = 13, _ weight: NSFont.Weigh
     let view = wrap == nil ? NSTextField(labelWithString: string) : NSTextField(wrappingLabelWithString: string)
     view.font = .systemFont(ofSize: size, weight: weight)
     view.alignment = .center
-    if let width = wrap { view.preferredMaxLayoutWidth = width }
+    // No label may be wider than the page: a long one is cut with "…" rather than shifting the layout.
+    if wrap == nil {
+        view.lineBreakMode = .byTruncatingTail
+        view.widthAnchor.constraint(lessThanOrEqualToConstant: 440).isActive = true
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+    if let width = wrap {
+        view.preferredMaxLayoutWidth = width
+        // Without this limit a long line stretches the whole column and pushes everything else off centre.
+        view.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
     return view
 }
 
@@ -596,7 +607,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var tiles: [Tile] = []
     private let hubHud = text("", 13, .medium)
     private var hubTasks: NSButton?, hintButton: NSButton?
-    private let hubToday = text("", 12), checkLabel = text("", 13)
+    private let hubToday = text("", 12, wrap: 400), checkLabel = text("", 13)
     private var checkButton: NSButton?, guide: NSView?, badgeViews: [BadgeView] = []
     private var taskLabels: [NSTextField] = [], taskButtons: [NSButton] = []
     private let taskNote = text(" ", 12)
@@ -636,7 +647,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var memoryButton: NSButton?, memoryTired = false
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
     private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
-    private let hubEnergy = text("", 12), taskReset = text("", 11)
+    private let hubEnergy = text("", 12, wrap: 400), taskReset = text("", 11, wrap: 400)
     private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
     private var sudokuButton: NSButton?, sudokuTired = false, palette: [NSButton] = []
 
