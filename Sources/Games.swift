@@ -1013,7 +1013,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         let strip = row([intro, gotIt], gap: 8)
         strip.isHidden = UserDefaults.standard.bool(forKey: "game.guided"); guide = strip
-        return page(column([strip, hubHud, hubToday, row(Array(tiles[0..<4]), gap: 8), row(Array(tiles[4..<8]), gap: 8), row([lucky, tasks], gap: 8), hubEnergy, help], gap: 10))
+        // Kept short: the numbers, the eight games, one button. The rules sit in a tooltip.
+        tasks.isHidden = true
+        hubHud.toolTip = help.stringValue; lucky.toolTip = help.stringValue
+        return page(column([strip, hubHud, row(Array(tiles[0..<4]), gap: 10), row(Array(tiles[4..<8]), gap: 10), lucky, hubToday, hubEnergy], gap: 14))
     }
 
     private func refreshHub() {

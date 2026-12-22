@@ -465,7 +465,10 @@ enum Lang {
         "Type what to be reminded of first.": "请先填写要提醒的内容。",
         "No reminders yet. Pick a time, type a few words and press Add.": "还没有提醒。选个时间，写几个字，点添加。",
         "At the set time your pet waves, the card shows the reminder, and a notification appears if you allowed them.": "到点时宠物会挥手，卡片上显示提醒；如果允许了通知，还会弹出系统通知。",
-        "Your %@ reminder": "你设的 %@ 提醒"
+        "Your %@ reminder": "你设的 %@ 提醒",
+        "Settings": "设置",
+        "More": "更多",
+        "More  ·  update ready": "更多  ·  有新版本"
     ]
 }
 

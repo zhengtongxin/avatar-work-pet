@@ -111,12 +111,12 @@ final class App: NSObject, NSApplicationDelegate {
         timer = clock
     }
 
+    /// The right-click menu, in three short groups: things to open, how the pet looks and behaves, and the rest.
     func makeMenu() -> NSMenu {
         let menu = NSMenu(); menu.delegate = self
-        menu.addItem(withTitle: L("Hide Pet"), action: #selector(togglePet), keyEquivalent: "").target = self
-        menu.addItem(withTitle: L("Salary Dashboard…"), action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Play…"), action: #selector(openPlay), keyEquivalent: "").target = self
-        menu.addItem(withTitle: L("Copy Today's Summary"), action: #selector(copySummary), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Salary Dashboard…"), action: #selector(openMoyu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("My Reminders…"), action: #selector(openReminders), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let avatars = NSMenu(); avatars.delegate = self
         for avatar in Avatar.allCases {
@@ -129,26 +129,31 @@ final class App: NSObject, NSApplicationDelegate {
         avatars.addItem(withTitle: L("Choose Photo…"), action: #selector(choose), keyEquivalent: "").target = self
         avatars.addItem(withTitle: L("Delete My Photo"), action: #selector(deletePhoto), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Avatar"), action: nil, keyEquivalent: "").submenu = avatars
+        let settings = NSMenu(); settings.delegate = self
         let reminders = NSMenu(); reminders.delegate = self
         for (title, minutes) in [("Off", 0), ("Every 30 minutes", 30), ("Every hour", 60), ("Every 90 minutes", 90)] {
             let item = reminders.addItem(withTitle: L(title), action: #selector(setReminder(_:)), keyEquivalent: "")
             item.target = self; item.tag = minutes
         }
-        menu.addItem(withTitle: L("Water & Walk Reminders"), action: nil, keyEquivalent: "").submenu = reminders
-        menu.addItem(withTitle: L("My Reminders…"), action: #selector(openReminders), keyEquivalent: "").target = self
+        settings.addItem(withTitle: L("Water & Walk Reminders"), action: nil, keyEquivalent: "").submenu = reminders
         let languages = NSMenu(); languages.delegate = self
         for (title, code) in [(L("Same as This Mac"), "auto"), ("English", "en"), ("中文", "zh")] {
             let item = languages.addItem(withTitle: title, action: #selector(setLanguage(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = code
         }
-        menu.addItem(withTitle: "Language · 语言", action: nil, keyEquivalent: "").submenu = languages
-        menu.addItem(withTitle: L("Sounds"), action: #selector(toggleSounds(_:)), keyEquivalent: "").target = self
+        settings.addItem(withTitle: "Language · 语言", action: nil, keyEquivalent: "").submenu = languages
+        settings.addItem(withTitle: L("Sounds"), action: #selector(toggleSounds(_:)), keyEquivalent: "").target = self
         if #available(macOS 13.0, *) {
-            menu.addItem(withTitle: L("Start at Login"), action: #selector(toggleLogin), keyEquivalent: "").target = self
+            settings.addItem(withTitle: L("Start at Login"), action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
+        menu.addItem(withTitle: L("Settings"), action: nil, keyEquivalent: "").submenu = settings
+        let more = NSMenu(); more.delegate = self
+        more.addItem(withTitle: L("Copy Today's Summary"), action: #selector(copySummary), keyEquivalent: "").target = self
+        more.addItem(withTitle: L("Check for Updates…"), action: #selector(updateClicked), keyEquivalent: "").target = self
+        more.addItem(withTitle: L("About Avatar Work Pet"), action: #selector(about), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("More"), action: nil, keyEquivalent: "").submenu = more
         menu.addItem(.separator())
-        menu.addItem(withTitle: L("Check for Updates…"), action: #selector(updateClicked), keyEquivalent: "").target = self
-        menu.addItem(withTitle: L("About Avatar Work Pet"), action: #selector(about), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Hide Pet"), action: #selector(togglePet), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Quit Avatar Work Pet"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
         return menu
     }
@@ -545,6 +550,10 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
             if item.representedObject as? String == "photo" { item.isHidden = !hasPhoto }
         }
         menu.items.first(where: { $0.action == #selector(updateClicked) })?.title = update.map { String(format: L("Update to Version %@…"), $0) } ?? L("Check for Updates…")
+        // When a new version is waiting, More says so, so nobody has to go looking.
+        if let more = menu.items.first(where: { $0.submenu?.items.contains { $0.action == #selector(updateClicked) } == true }) {
+            more.title = update == nil ? L("More") : L("More  ·  update ready")
+        }
         menu.items.first(where: { $0.action == #selector(deletePhoto) })?.isHidden = !hasPhoto
         menu.items.first(where: { $0.action == #selector(togglePet) })?.title = window.isVisible ? L("Hide Pet") : L("Show Pet")
         if #available(macOS 13.0, *) {
