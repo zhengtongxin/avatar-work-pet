@@ -9,6 +9,13 @@ defaults write $D game.coins -int 60
 open /Applications; sleep 2
 run(){ pkill -x AvatarWorkPet; sleep 0.8; defaults write $D game.tab $1; open "$app"; sleep 6; build/click 1681 12; sleep 1.2; build/click 1700 36; sleep 3.5; shot "$2"; }
 run Sudoku A-idle
+build/click 1218 566; sleep 1.5; shot B-20
+build/click 1007 142; sleep 0.4; build/click 1091 142; sleep 0.4; build/click 1217 352; sleep 0.8; shot C-clash
+build/click 1380 566; sleep 0.5; build/click 1380 566; sleep 0.5; build/click 1380 566; sleep 1; shot D-hints
+build/click 1034 566; sleep 0.6; build/click 1218 566; sleep 1.5; shot E-8
+for i in 1 2 3 4 5 6 7 8; do build/click 1380 566; sleep 0.5; done; sleep 1; shot F-solved
+defaults write $D AppleLanguages -array zh-Hans; defaults write $D language zh
+run Sudoku G-zh
 # The board is 420 wide in a 480 window; find it from the window position.
 P=$(osascript -e 'tell application "System Events" to tell process "AvatarWorkPet" to get position of every window' 2>/dev/null | tr -d ' ')
 S=$(osascript -e 'tell application "System Events" to tell process "AvatarWorkPet" to get size of every window' 2>/dev/null | tr -d ' ')
