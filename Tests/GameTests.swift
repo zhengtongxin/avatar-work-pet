@@ -228,7 +228,7 @@ import Foundation
             let board = PatchPuzzle.make(size: width, roll)
             precondition(board.patch.count == width * width && Set(board.patch) == Set(0..<width) && Set(board.answer) == Set(0..<width))
             for row in 0..<width { precondition(board.patch[row * width + board.answer[row]] == row) }
-            if width <= 8 { precondition(PatchPuzzle.count(size: width, patch: board.patch, limit: 2) == 1) }
+            if width <= 8 { precondition(PatchPuzzle.answers(size: width, patch: board.patch) == [board.answer]) }
             var play = board
             play.toggle(0); play.toggle(1)
             precondition(play.clashes() == [0, 1] && !play.solved && play.covered(2) && play.covered(width))
@@ -238,7 +238,7 @@ import Foundation
             precondition(play.solved && hints <= width && play.clashes().isEmpty && !play.hint())
             play.toggle(3); precondition(play.pets.count == width)
         }
-        precondition(PatchPuzzle.reward(size: 6) == 5 && PatchPuzzle.reward(size: 10) == 10 && PatchPuzzle.reward(size: 20) == 25)
+        precondition(PatchPuzzle.reward(size: 6) == 5 && PatchPuzzle.reward(size: 8) == 10 && PatchPuzzle.reward(size: 20) == 25)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

@@ -264,50 +264,84 @@ struct PatchPuzzle {
     /// Coins for a finished board.
     static func reward(size: Int) -> Int { size <= 6 ? 5 : size <= 10 ? 10 : 25 }
 
-    /// Ways to place the pets, counted up to `limit`.
-    static func count(size: Int, patch: [Int], limit: Int) -> Int {
+    /// Up to two different ways to place the pets.
+    static func answers(size: Int, patch: [Int]) -> [[Int]] {
         var columns = [Bool](repeating: false, count: size), patches = [Bool](repeating: false, count: size)
-        func place(_ row: Int) -> Int {
-            if row == size { return 1 }
-            var total = 0
+        var current = [Int](repeating: 0, count: size), found: [[Int]] = []
+        func place(_ row: Int) {
+            if row == size { found.append(current); return }
             for column in 0..<size where !columns[column] && !patches[patch[row * size + column]] {
-                columns[column] = true; patches[patch[row * size + column]] = true
-                total += place(row + 1)
+                columns[column] = true; patches[patch[row * size + column]] = true; current[row] = column
+                place(row + 1)
                 columns[column] = false; patches[patch[row * size + column]] = false
-                if total >= limit { break }
+                if found.count >= 2 { return }
             }
-            return total
         }
-        return place(0)
+        place(0)
+        return found
+    }
+
+    private static func around(_ index: Int, _ size: Int) -> [Int] {
+        var list: [Int] = []
+        if index % size > 0 { list.append(index - 1) }
+        if index % size < size - 1 { list.append(index + 1) }
+        if index >= size { list.append(index - size) }
+        if index < size * (size - 1) { list.append(index + size) }
+        return list
+    }
+
+    /// True when a patch stays in one piece after losing a square.
+    private static func holds(_ patch: [Int], _ size: Int, without index: Int) -> Bool {
+        let cells = patch.indices.filter { patch[$0] == patch[index] && $0 != index }
+        guard let first = cells.first else { return false }
+        var seen: Set<Int> = [first], stack = [first]
+        while let next = stack.popLast() {
+            for near in around(next, size) where near != index && patch[near] == patch[index] && !seen.contains(near) {
+                seen.insert(near); stack.append(near)
+            }
+        }
+        return seen.count == cells.count
     }
 
     /// Picks an answer, then grows one patch outwards from each of its squares until the board is covered.
-    /// Small boards are redrawn until they have a single answer.
+    /// Boards up to 8 wide are then reshaped until only that answer works: a square used by a second answer
+    /// moves into the patch next door. Bigger boards accept any arrangement that keeps the rules.
     static func make(size: Int, _ roll: (Int) -> Int) -> PatchPuzzle {
-        var best: PatchPuzzle?
-        for _ in 0..<(size <= 8 ? 300 : 1) {
+        var last: PatchPuzzle?
+        for _ in 0..<(size <= 8 ? 80 : 1) {
             let answer = Shuffle.indexes(size, roll)
             var patch = [Int](repeating: -1, count: size * size)
             for row in 0..<size { patch[row * size + answer[row]] = row }
             var open = size * size - size
             while open > 0 {
-                // Any empty square next to a patch may join it.
                 var edge: [(Int, Int)] = []
-                for index in 0..<(size * size) where patch[index] < 0 {
-                    let x = index % size, y = index / size
-                    if x > 0, patch[index - 1] >= 0 { edge.append((index, patch[index - 1])) }
-                    if x < size - 1, patch[index + 1] >= 0 { edge.append((index, patch[index + 1])) }
-                    if y > 0, patch[index - size] >= 0 { edge.append((index, patch[index - size])) }
-                    if y < size - 1, patch[index + size] >= 0 { edge.append((index, patch[index + size])) }
+                for index in patch.indices where patch[index] < 0 {
+                    for near in around(index, size) where patch[near] >= 0 { edge.append((index, patch[near])) }
                 }
                 let pick = edge[roll(edge.count)]
                 patch[pick.0] = pick.1; open -= 1
             }
-            let puzzle = PatchPuzzle(size: size, patch: patch, answer: answer)
-            best = puzzle
-            if size > 8 || count(size: size, patch: patch, limit: 2) == 1 { break }
+            var single = size > 8
+            if !single {
+                for _ in 0..<300 {
+                    let found = answers(size: size, patch: patch)
+                    if found.count == 1 { single = true; break }
+                    guard let rival = found.first(where: { $0 != answer }) else { break }
+                    var moved = false
+                    let rows = Shuffle.indexes(size, roll).filter { rival[$0] != answer[$0] }
+                    for row in rows where !moved {
+                        let index = row * size + rival[row]
+                        let near = around(index, size).filter { patch[$0] != patch[index] }
+                        guard !near.isEmpty, holds(patch, size, without: index) else { continue }
+                        patch[index] = patch[near[roll(near.count)]]; moved = true
+                    }
+                    if !moved { break }
+                }
+            }
+            last = PatchPuzzle(size: size, patch: patch, answer: answer)
+            if single { break }
         }
-        return best!
+        return last!
     }
 
     /// Squares that break a rule: two pets sharing a row, a column or a colour.

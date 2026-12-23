@@ -1662,7 +1662,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     // MARK: Sudoku
 
-    private static let boardSizes = [6, 10, 20]
+    private static let boardSizes = [6, 8, 20]
     private var boardSize: Int {
         let saved = UserDefaults.standard.integer(forKey: "game.boardSize")
         return Self.boardSizes.contains(saved) ? saved : 20
