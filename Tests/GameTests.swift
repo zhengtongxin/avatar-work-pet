@@ -211,6 +211,18 @@ import Foundation
         alarms.remove("walk"); precondition(alarms.all.map { $0.id } == ["standup"])
         for index in 0..<30 { alarms.add(hour: 8, minute: index, text: "n", repeats: .everyDay) }
         precondition(alarms.all.count == ReminderStore.limit)
+        // Mole field: the first tap is always safe, empty ground opens up, a mole ends the round.
+        var field = MoleField()
+        field.tap(40, roll)
+        precondition(field.hidden.count == MoleField.moles && !field.hidden.contains(40) && field.neighbours(40).allSatisfy { !field.hidden.contains($0) })
+        precondition(field.open.count >= 9 && field.state == .playing && field.neighbours(0).count == 3 && field.neighbours(40).count == 8)
+        let mole = field.hidden.first!
+        field.mark(mole); field.tap(mole, roll); precondition(field.state == .playing && field.flags == [mole])
+        var careful = field
+        for index in 0..<81 where !careful.hidden.contains(index) { careful.tap(index, roll) }
+        precondition(careful.state == .won && careful.open.count == 71)
+        field.mark(mole); field.tap(mole, roll); precondition(field.state == .lost && field.woken == mole)
+        field.tap(0, roll); precondition(field.state == .lost)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)
@@ -218,6 +230,36 @@ import Foundation
             precondition(one.x >= 30 && one.x <= 330 && one.y >= 115 && one.y <= 276)
             for other in made.items[(a + 1)...] { precondition(hypot(one.x - other.x, one.y - other.y) >= one.radius + other.radius) }
         }
+        // The shop: buy and upgrade, earn by the hour up to 8 hours, double on a shift, serve customers.
+        day = "2027-02-20"
+        let opening = Date(timeIntervalSince1970: 1_800_000_000)
+        func later(_ minutes: Int) -> Date { opening.addingTimeInterval(Double(minutes) * 60) }
+        defaults.removeObject(forKey: "game.fedUntil")
+        store.coins = 10
+        precondition(store.shopRate == 0 && store.shopRank == 0 && !store.buyStation(0, now: opening) && store.shopPending(now: later(60)) == 0)
+        store.coins = 60
+        precondition(store.stationCost(0) == 20 && store.buyStation(0, now: opening) && store.coins == 40 && store.shopRate == 2 && store.stationCost(0) == 32)
+        precondition(store.shopPending(now: later(60)) == 2 && store.shopPending(now: later(300)) == 10 && store.shopPending(now: later(2000)) == 16)
+        precondition(!store.tillFull(now: later(479)) && store.tillFull(now: later(480)) && store.tillShare(now: later(240)) == 0.5)
+        precondition(store.collectShop(now: later(120)) == 4 && store.coins == 44 && store.collectShop(now: later(120)) == 0)
+        // A level bought later banks what was earned first.
+        precondition(store.buyStation(0, now: later(180)) && store.coins == 44 + 2 - 32 && store.shopRate == 4 && store.shopStars == 2)
+        // A shift doubles the time it covers.
+        store.addShift(now: later(180)); precondition(store.shiftSeconds(now: later(180)) == 600 && store.shopPending(now: later(240)) == 4 * 70 / 60)
+        for _ in 0..<9 { store.addShift(now: later(180)) }
+        precondition(store.shiftSeconds(now: later(180)) == 3600 && store.shopPending(now: later(240)) == 8)
+        // Customers: one every 20 minutes, three at most.
+        precondition(store.ordersWaiting(now: later(19)) == 0 && store.ordersWaiting(now: later(45)) == 2 && store.ordersWaiting(now: later(600)) == 3 && store.orderPay == 3)
+        let before = store.coins
+        precondition(store.serveOrder(now: later(600)) == 3 && store.ordersWaiting(now: later(600)) == 2 && store.serveOrder(now: later(600)) == 3 && store.serveOrder(now: later(600)) == 3)
+        precondition(store.serveOrder(now: later(600)) == 0 && store.coins == before + 9 && store.ordersWaiting(now: later(621)) == 1)
+        // Ranks follow the total of all levels and lift income by 5% each.
+        defaults.set([10, 0, 0, 0, 0, 0], forKey: "game.shop.levels")
+        precondition(store.shopStars == 10 && store.shopRank == 1 && store.shopRate == 21 && store.stationCost(0) == nil && store.nextRankStars == 12)
+        store.coins = 99_999; precondition(!store.buyStation(0, now: later(700)) && store.buyStation(5, now: later(700)) && store.shopLevels[5] == 1)
+        for key in ["levels", "since", "shift", "orders"] { defaults.removeObject(forKey: "game.shop." + key) }
+        store.coins = 0
+
         // Daily tasks: four a day, each collected once when done, then the bonus for all four.
         day = "2027-03-01"
         let list = store.todayTasks

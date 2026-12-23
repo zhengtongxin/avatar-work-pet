@@ -474,6 +474,59 @@ struct GrabGame {
 }
 
 /// `kind`: what is counted (water, walk, toilet, play, feed, fish or earn).
+/// One thing the pet's shop can sell. Each level adds `base` coins an hour.
+struct Station { let icon: String; let name: String; let base: Int; let cost: Int }
+
+/// A grid of grass where some squares hide a sleeping mole. A number tells how many of the eight squares around it hide one.
+/// Uncover every square without a mole to win; uncover a mole and the round is over.
+struct MoleField {
+    enum State { case playing, won, lost }
+    static let size = 9, moles = 10
+    var hidden = Set<Int>()
+    var open = Set<Int>()
+    var flags = Set<Int>()
+    var state = State.playing
+    var woken: Int?
+    static let reward = 8
+
+    func neighbours(_ index: Int) -> [Int] {
+        let x = index % Self.size, y = index / Self.size
+        var result: [Int] = []
+        for yy in max(0, y - 1)...min(Self.size - 1, y + 1) {
+            for xx in max(0, x - 1)...min(Self.size - 1, x + 1) where !(xx == x && yy == y) { result.append(yy * Self.size + xx) }
+        }
+        return result
+    }
+    func count(_ index: Int) -> Int { neighbours(index).filter { hidden.contains($0) }.count }
+
+    /// Moles are placed at the first tap, never on that square or next to it, so nobody loses on the first go.
+    private mutating func place(avoiding first: Int, _ roll: (Int) -> Int) {
+        let safe = Set(neighbours(first) + [first])
+        let free = (0..<(Self.size * Self.size)).filter { !safe.contains($0) }
+        hidden = Set(Shuffle.indexes(free.count, roll).prefix(Self.moles).map { free[$0] })
+    }
+
+    mutating func tap(_ index: Int, _ roll: (Int) -> Int) {
+        guard state == .playing, (0..<(Self.size * Self.size)).contains(index), !open.contains(index), !flags.contains(index) else { return }
+        if hidden.isEmpty { place(avoiding: index, roll) }
+        if hidden.contains(index) { state = .lost; woken = index; return }
+        // A square with no moles around it opens its neighbours too, and so on.
+        var queue = [index]
+        while let next = queue.popLast() {
+            guard !open.contains(next), !hidden.contains(next) else { continue }
+            open.insert(next); flags.remove(next)
+            if count(next) == 0 { queue.append(contentsOf: neighbours(next).filter { !open.contains($0) }) }
+        }
+        if open.count == Self.size * Self.size - Self.moles { state = .won }
+    }
+
+    /// Marks or unmarks a square the player thinks hides a mole.
+    mutating func mark(_ index: Int) {
+        guard state == .playing, !open.contains(index) else { return }
+        if flags.contains(index) { flags.remove(index) } else { flags.insert(index) }
+    }
+}
+
 /// A one-time goal with a coin reward.
 struct Badge { let id: String; let icon: String; let name: String; let need: String; let coins: Int }
 
@@ -624,7 +677,104 @@ final class GameStore {
         return Array(order.prefix(4)).sorted()
     }
     /// Counts a game that was started, for the daily task.
-    func notePlay() { var values = daily; values["games"] = (values["games"] ?? 0) + 1; daily = values }
+    func notePlay() { var values = daily; values["games"] = (values["games"] ?? 0) + 1; daily = values; addShift() }
+
+    // MARK: The pet's shop
+
+    static let stations = [Station(icon: "🍋", name: "Lemonade stand", base: 2, cost: 20),
+                           Station(icon: "🍪", name: "Cookie oven", base: 5, cost: 80),
+                           Station(icon: "🍜", name: "Noodle pot", base: 12, cost: 250),
+                           Station(icon: "🍣", name: "Sushi counter", base: 28, cost: 700),
+                           Station(icon: "🍰", name: "Cake case", base: 60, cost: 1800),
+                           Station(icon: "🧋", name: "Tea bar", base: 130, cost: 4500)]
+    static let stationMax = 10
+    /// The till holds at most this many hours of takings; after that the shop waits to be emptied.
+    static let tillHours = 8
+    static let ranks = [(0, "Street stall"), (5, "Corner kiosk"), (12, "Cosy café"), (20, "Busy restaurant"), (35, "Food hall"), (50, "Food empire")]
+
+    var shopLevels: [Int] {
+        get {
+            let saved = d.array(forKey: "game.shop.levels") as? [Int] ?? []
+            return Self.stations.indices.map { saved.indices.contains($0) ? min(Self.stationMax, max(0, saved[$0])) : 0 }
+        }
+        set { d.set(newValue, forKey: "game.shop.levels") }
+    }
+    private var tillSince: Int { get { d.integer(forKey: "game.shop.since") } set { d.set(newValue, forKey: "game.shop.since") } }
+    private var shiftUntil: Int { get { d.integer(forKey: "game.shop.shift") } set { d.set(newValue, forKey: "game.shop.shift") } }
+    private var ordersSince: Int { get { d.integer(forKey: "game.shop.orders") } set { d.set(newValue, forKey: "game.shop.orders") } }
+
+    var shopStars: Int { shopLevels.reduce(0, +) }
+    /// 0 for a street stall, rising with the total of all levels.
+    var shopRank: Int { Self.ranks.lastIndex { $0.0 <= shopStars } ?? 0 }
+    var nextRankStars: Int? { Self.ranks.indices.contains(shopRank + 1) ? Self.ranks[shopRank + 1].0 : nil }
+    /// Coins an hour: every station's base times its level, plus 5% for each rank above the first.
+    var shopRate: Int {
+        let plain = zip(Self.stations, shopLevels).reduce(0) { $0 + $1.0.base * $1.1 }
+        return plain * (100 + 5 * shopRank) / 100
+    }
+    /// The first level costs the list price; each further level costs 1.6 times the one before.
+    func stationCost(_ index: Int) -> Int? {
+        let level = shopLevels[index]
+        guard level < Self.stationMax else { return nil }
+        var cost = Double(Self.stations[index].cost)
+        for _ in 0..<level { cost *= 1.6 }
+        return Int(cost.rounded())
+    }
+    @discardableResult func buyStation(_ index: Int, now: Date = Date()) -> Bool {
+        guard Self.stations.indices.contains(index), let cost = stationCost(index), coins >= cost else { return false }
+        // Bank what the old set-up earned before the rate changes.
+        let earned = shopPending(now: now)
+        var levels = shopLevels; levels[index] += 1; shopLevels = levels
+        let time = Int(now.timeIntervalSince1970)
+        if ordersSince == 0 { ordersSince = time }
+        tillSince = time
+        coins += earned - cost
+        return true
+    }
+    /// Seconds of double income left from working shifts in the games.
+    func shiftSeconds(now: Date = Date()) -> Int { max(0, shiftUntil - Int(now.timeIntervalSince1970)) }
+    /// Every game played is a shift: 10 more minutes of double income, up to an hour ahead.
+    func addShift(now: Date = Date()) {
+        let time = Int(now.timeIntervalSince1970)
+        shiftUntil = min(time + 3600, max(shiftUntil, time) + 600)
+    }
+    /// What is waiting in the till. Time on a shift counts double; a full pet adds a fifth.
+    func shopPending(now: Date = Date()) -> Int {
+        let time = Int(now.timeIntervalSince1970)
+        guard shopRate > 0, tillSince > 0, time > tillSince else { return 0 }
+        let cap = Self.tillHours * 3600
+        let plain = min(cap, time - tillSince)
+        let doubled = min(plain, max(0, min(time, shiftUntil) - tillSince))
+        return withBonus(shopRate * (plain + doubled) / 3600, now: now)
+    }
+    /// The till is full: nothing more is earned until it is emptied.
+    func tillFull(now: Date = Date()) -> Bool { shopRate > 0 && tillSince > 0 && Int(now.timeIntervalSince1970) - tillSince >= Self.tillHours * 3600 }
+    /// How full the till is, 0 to 1.
+    func tillShare(now: Date = Date()) -> Double {
+        guard shopRate > 0, tillSince > 0 else { return 0 }
+        return min(1, Double(Int(now.timeIntervalSince1970) - tillSince) / Double(Self.tillHours * 3600))
+    }
+    @discardableResult func collectShop(now: Date = Date()) -> Int {
+        let paid = shopPending(now: now)
+        guard paid > 0 else { return 0 }
+        tillSince = Int(now.timeIntervalSince1970)
+        coins += paid
+        return paid
+    }
+    /// A customer turns up every 20 minutes; up to 3 wait in line.
+    func ordersWaiting(now: Date = Date()) -> Int {
+        guard shopRate > 0, ordersSince > 0 else { return 0 }
+        return min(3, max(0, (Int(now.timeIntervalSince1970) - ordersSince) / 1200))
+    }
+    /// Serving a customer pays a quarter of an hour's income, at least 3 coins.
+    var orderPay: Int { max(3, shopRate / 4) }
+    @discardableResult func serveOrder(now: Date = Date()) -> Int {
+        let waiting = ordersWaiting(now: now)
+        guard waiting > 0 else { return 0 }
+        ordersSince = waiting == 3 ? Int(now.timeIntervalSince1970) - 2400 : ordersSince + 1200
+        coins += orderPay
+        return orderPay
+    }
     /// `logs`: today's toilet, walk and water counts.
     func taskProgress(_ index: Int, logs: [Int]) -> Int {
         func log(_ k: Int) -> Int { logs.indices.contains(k) ? logs[k] : 0 }
@@ -646,7 +796,7 @@ final class GameStore {
     var allTasksReady: Bool { !allTasksClaimed && todayTasks.allSatisfy { taskClaimed($0) } }
     /// Something is waiting to be collected.
     func giftWaiting(logs: [Int]) -> Bool {
-        allTasksReady || checkInReady || todayTasks.contains { taskReady($0, logs: logs) } || Self.badges.contains { badgeReady($0.id) }
+        allTasksReady || checkInReady || tillFull() || ordersWaiting() == 3 || todayTasks.contains { taskReady($0, logs: logs) } || Self.badges.contains { badgeReady($0.id) }
     }
 
     // MARK: Daily check-in

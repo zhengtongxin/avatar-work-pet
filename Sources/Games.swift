@@ -285,6 +285,56 @@ private final class BadgeView: NSView {
     }
 }
 
+/// The grass field for Sleepy Moles.
+private final class MoleView: NSView {
+    var field: MoleField? { didSet { needsDisplay = true } }
+    /// The square and whether the player is planting a flag.
+    var onTap: ((Int, Bool) -> Void)?
+    override var isFlipped: Bool { true }
+    private func square(at event: NSEvent) -> Int? {
+        let point = convert(event.locationInWindow, from: nil), side = bounds.width / CGFloat(MoleField.size)
+        let x = Int(point.x / side), y = Int(point.y / side)
+        return x >= 0 && x < MoleField.size && y >= 0 && y < MoleField.size ? y * MoleField.size + x : nil
+    }
+    override func mouseDown(with event: NSEvent) { if let index = square(at: event) { onTap?(index, event.modifierFlags.contains(.control)) } }
+    override func rightMouseDown(with event: NSEvent) { if let index = square(at: event) { onTap?(index, true) } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).addClip()
+        NSColor(srgbRed: 0.86, green: 0.78, blue: 0.64, alpha: 1).setFill(); bounds.fill()
+        let side = bounds.width / CGFloat(MoleField.size)
+        let inks = [NSColor.clear, NSColor(srgbRed: 0.16, green: 0.42, blue: 0.70, alpha: 1), NSColor(srgbRed: 0.18, green: 0.50, blue: 0.28, alpha: 1), NSColor(srgbRed: 0.75, green: 0.25, blue: 0.20, alpha: 1),
+                    NSColor(srgbRed: 0.42, green: 0.25, blue: 0.62, alpha: 1), NSColor(srgbRed: 0.55, green: 0.30, blue: 0.12, alpha: 1), NSColor(srgbRed: 0.10, green: 0.50, blue: 0.52, alpha: 1), NSColor.black, NSColor.darkGray]
+        let centred = NSMutableParagraphStyle(); centred.alignment = .center
+        for index in 0..<(MoleField.size * MoleField.size) {
+            let cell = NSRect(x: CGFloat(index % MoleField.size) * side, y: CGFloat(index / MoleField.size) * side, width: side, height: side)
+            let tile = NSBezierPath(roundedRect: cell.insetBy(dx: 1.5, dy: 1.5), xRadius: 6, yRadius: 6)
+            guard let field = field else {
+                NSColor(srgbRed: 0.52, green: 0.74, blue: 0.44, alpha: 0.6).setFill(); tile.fill(); continue
+            }
+            let over = field.state != .playing
+            if field.open.contains(index) {
+                NSColor(srgbRed: 0.95, green: 0.90, blue: 0.80, alpha: 1).setFill(); tile.fill()
+                let around = field.count(index)
+                if around > 0 {
+                    let digit = NSAttributedString(string: "\(around)", attributes: [.font: NSFont.systemFont(ofSize: side * 0.5, weight: .bold), .foregroundColor: inks[around], .paragraphStyle: centred])
+                    digit.draw(in: NSRect(x: cell.minX, y: cell.midY - digit.size().height / 2, width: cell.width, height: digit.size().height))
+                }
+            } else {
+                // Unopened ground is grass, in a light check so the squares are easy to tell apart.
+                let even = (index % MoleField.size + index / MoleField.size) % 2 == 0
+                NSColor(srgbRed: even ? 0.50 : 0.56, green: even ? 0.74 : 0.78, blue: even ? 0.42 : 0.46, alpha: 1).setFill(); tile.fill()
+                if over, field.hidden.contains(index) {
+                    if field.woken == index { NSColor(srgbRed: 0.93, green: 0.55, blue: 0.45, alpha: 1).setFill(); tile.fill() }
+                    stamp(field.woken == index ? "😵" : "😴", side * 0.5, in: cell)
+                } else if field.flags.contains(index) {
+                    stamp("🚩", side * 0.48, in: cell)
+                }
+            }
+        }
+    }
+}
+
 private final class GrabView: NSView {
     var game: GrabGame? { didSet { needsDisplay = true } }
     var symbols: [String] = []
@@ -600,8 +650,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
     /// The four sections at the top, then the games reached from the Games page.
-    private static let sections = ["Pet", "Games", "Tasks", "Week"]
-    private static let games = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "2048"]
+    private static let sections = ["Shop", "Pet", "Games", "Tasks", "Week"]
+    private static let games = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048"]
     private static let names = sections + games
     private var back: NSButton?
     private var tiles: [Tile] = []
@@ -648,6 +698,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
     private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
     private let hubEnergy = text("", 12, wrap: 400), taskReset = text("", 11, wrap: 400)
+    private let shopTitle = text("", 15, .semibold), shopRate = text("", 12, wrap: 420), tillLabel = text("", 13, .medium), tillBar = ProgressBar()
+    private let orderLabel = text("", 13), shopNote = text(" ", 12, wrap: 420)
+    private var collectButton: NSButton?, serveButton: NSButton?, stationLabels: [NSTextField] = [], stationButtons: [NSButton] = [], shopTimer: Timer?
+    private let moleView = MoleView(), moleHud = text("", 13, .medium), moleNote = text("", 13, wrap: 400)
+    private var moleButton: NSButton?, moleTired = false, moleStart = Date()
     private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
     private var sudokuButton: NSButton?, sudokuTired = false, palette: [NSButton] = []
 
@@ -681,7 +736,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let frame = NSRect(x: 0, y: 0, width: 480, height: 524)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), puzzlePage()]
+        let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
@@ -731,7 +786,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshTasks(); refreshGrab()
+        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshTasks(); refreshGrab(); refreshShop(); refreshMoles()
     }
 
     // MARK: Pet
@@ -1001,13 +1056,140 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         memoryButton?.title = startTitle(playing ? L("Restart") : L("New game"))
     }
 
+    // MARK: Shop
+
+    private func shopPage() -> NSView {
+        tillBar.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        tillBar.heightAnchor.constraint(equalToConstant: 10).isActive = true
+        let collect = ActionButton("") { [weak self] in
+            guard let self = self else { return }
+            let paid = self.store.collectShop()
+            if paid > 0 { self.shopNote.stringValue = String(format: L("Till emptied. +%d 💰"), paid); self.refresh() }
+        }
+        collect.controlSize = .large; collect.widthAnchor.constraint(equalToConstant: 150).isActive = true; collectButton = collect
+        orderLabel.alignment = .left; orderLabel.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        let serve = ActionButton("") { [weak self] in
+            guard let self = self else { return }
+            let paid = self.store.serveOrder()
+            if paid > 0 { self.shopNote.stringValue = String(format: L("A happy customer. +%d 💰"), paid); self.refresh() }
+        }
+        serve.widthAnchor.constraint(equalToConstant: 150).isActive = true; serveButton = serve
+        var rows: [NSView] = []
+        stationLabels = []; stationButtons = []
+        for index in GameStore.stations.indices {
+            let label = text("", 13); label.alignment = .left
+            label.widthAnchor.constraint(equalToConstant: 250).isActive = true
+            let button = ActionButton("") { [weak self] in
+                guard let self = self else { return }
+                let rank = self.store.shopRank
+                if self.store.buyStation(index) {
+                    let station = GameStore.stations[index]
+                    self.shopNote.stringValue = self.store.shopRank > rank
+                        ? String(format: L("Your shop grew into a %@! Income +5%%."), L(GameStore.ranks[self.store.shopRank].1))
+                        : String(format: L("%@ is now level %d."), L(station.name), self.store.shopLevels[index])
+                    if self.store.shopRank > rank { self.onCheer?(nil) }
+                    self.refresh()
+                }
+            }
+            button.widthAnchor.constraint(equalToConstant: 150).isActive = true
+            stationLabels.append(label); stationButtons.append(button)
+            rows.append(row([label, button], gap: 10))
+        }
+        let help = text(L("Your shop earns while you work, and the till holds 8 hours. Every game you play is a shift: 10 minutes of double income."), 11, wrap: 420)
+        help.textColor = .secondaryLabelColor
+        let tillColumn = column([tillLabel, tillBar], gap: 5)
+        tillColumn.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        return page(column([shopTitle, shopRate, row([tillColumn, collect], gap: 10), row([orderLabel, serve], gap: 10)] + rows + [shopNote, help], gap: 8))
+    }
+
+    private func refreshShop() {
+        guard stationLabels.count == GameStore.stations.count else { return }
+        let levels = store.shopLevels, rate = store.shopRate
+        let stars = store.shopStars, rank = GameStore.ranks[store.shopRank].1
+        shopTitle.stringValue = "🏪  " + L(rank) + "   ⭐ \(stars)" + (store.nextRankStars.map { "/\($0)" } ?? "")
+        let shift = store.shiftSeconds()
+        shopRate.textColor = .secondaryLabelColor
+        shopRate.stringValue = rate == 0 ? L("Buy a lemonade stand to open your shop. It earns coins every hour, even while you work.")
+            : String(format: L("Earning %d 💰 an hour"), rate) + (store.isFull() ? "  ·  " + L("😋 +20%") : "")
+              + (shift > 0 ? "  ·  " + String(format: L("⚡ on shift: double for %d min"), (shift + 59) / 60) : "  ·  " + L("play a game to double it"))
+        let pending = store.shopPending(), share = store.tillShare()
+        tillBar.value = share
+        tillLabel.stringValue = rate == 0 ? L("Till: closed") : store.tillFull() ? String(format: L("Till is full: %d 💰"), pending) : String(format: L("In the till: %d 💰"), pending)
+        collectButton?.title = String(format: L("Collect %d 💰"), pending); collectButton?.isEnabled = pending > 0
+        let waiting = store.ordersWaiting()
+        orderLabel.stringValue = rate == 0 ? "🧾  " + L("No customers yet") : waiting == 0 ? "🧾  " + L("Next customer within 20 min") : "🧾  " + String(format: L("%d customers waiting"), waiting)
+        serveButton?.title = String(format: L("Serve  ·  +%d 💰"), store.orderPay); serveButton?.isEnabled = waiting > 0
+        for (index, station) in GameStore.stations.enumerated() {
+            let level = levels[index]
+            stationLabels[index].stringValue = "\(station.icon)  " + L(station.name) + (level > 0 ? String(format: L("   Lv %d  ·  %d/h"), level, station.base * level) : String(format: L("   +%d/h"), station.base))
+            if let cost = store.stationCost(index) {
+                stationButtons[index].title = String(format: level == 0 ? L("Buy  ·  %d 💰") : L("Upgrade  ·  %d 💰"), cost)
+                stationButtons[index].isEnabled = store.coins >= cost
+            } else {
+                stationButtons[index].title = L("Top level"); stationButtons[index].isEnabled = false
+            }
+        }
+        if let index = Self.sections.firstIndex(of: "Shop") { picker?.setLabel(L("Shop") + (store.tillFull() || waiting == 3 ? " 🎁" : ""), forSegment: index) }
+        // While Play is open the till keeps counting up.
+        if shopTimer == nil {
+            let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
+                if self?.popover?.isShown == true { self?.refreshShop() }
+            }
+            RunLoop.main.add(timer, forMode: .common); shopTimer = timer
+        }
+    }
+
+    // MARK: Sleepy Moles
+
+    private func molesPage() -> NSView {
+        moleView.widthAnchor.constraint(equalToConstant: 306).isActive = true
+        moleView.heightAnchor.constraint(equalToConstant: 306).isActive = true
+        moleView.onTap = { [weak self] index, marking in
+            guard let self = self, var field = self.moleView.field, field.state == .playing else { return }
+            if marking { field.mark(index) } else { field.tap(index, self.roll) }
+            self.moleView.field = field
+            if field.state == .won {
+                let seconds = Int(Date().timeIntervalSince(self.moleStart))
+                let paid = self.pay(MoleField.reward, tired: self.moleTired)
+                self.moleNote.stringValue = String(format: L("Every mole still asleep, in %d s. +%d 💰"), seconds, paid)
+                self.store.setRecord("moles", self.store.record("moles") + 1)
+                let fastest = self.store.record("molesTime")
+                if fastest == 0 || seconds < fastest { self.store.setRecord("molesTime", seconds) }
+                self.onCheer?(nil)
+            } else if field.state == .lost {
+                self.moleNote.stringValue = L("You woke a mole! No coins this time.")
+            }
+            self.refreshMoles()
+        }
+        let button = ActionButton("") { [weak self] in
+            guard let self = self else { return }
+            self.moleTired = self.startTired()
+            self.moleView.field = MoleField(); self.moleStart = Date()
+            self.moleNote.stringValue = self.moleTired ? L("No energy, so this game pays half.") : L("Tap a square to start. The first one is always safe.")
+            self.refreshMoles()
+        }
+        moleButton = button
+        if moleView.field == nil { moleNote.stringValue = L("Ten moles are asleep under the grass. Uncover everything else without waking one.") }
+        let help = text(L("A number says how many of the 8 squares around it hide a mole. Right-click, or hold Control and click, to plant a flag where you think one is. A cleared field pays 8 coins."), 11, wrap: 380)
+        help.textColor = .secondaryLabelColor
+        return page(column([moleHud, moleView, button, moleNote, help], gap: 7))
+    }
+
+    private func refreshMoles() {
+        let field = moleView.field
+        let fastest = store.record("molesTime")
+        moleHud.stringValue = String(format: L("Flags %d/%d   ·   Cleared %d   ·   Fastest %@   ·   ⚡ %d"), field?.flags.count ?? 0, MoleField.moles, store.record("moles"), fastest > 0 ? "\(fastest) s" : "—", store.energy)
+        let playing = field.map { $0.state == .playing && !$0.open.isEmpty } ?? false
+        moleButton?.title = startTitle(playing ? L("Restart") : L("New field"))
+    }
+
     // MARK: Games page
 
     private func hubPage() -> NSView {
         tiles = Self.games.map { name in
             let tile = Tile()
-            tile.widthAnchor.constraint(equalToConstant: 100).isActive = true
-            tile.heightAnchor.constraint(equalToConstant: 92).isActive = true
+            tile.widthAnchor.constraint(equalToConstant: 132).isActive = true
+            tile.heightAnchor.constraint(equalToConstant: 88).isActive = true
             tile.onClick = { [weak self] in self?.open(name) }
             return tile
         }
@@ -1027,18 +1209,18 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         // Kept short: the numbers, the eight games, one button. The rules sit in a tooltip.
         tasks.isHidden = true
         hubHud.toolTip = help.stringValue; lucky.toolTip = help.stringValue
-        return page(column([strip, hubHud, row(Array(tiles[0..<4]), gap: 10), row(Array(tiles[4..<8]), gap: 10), lucky, hubToday, hubEnergy], gap: 14))
+        return page(column([strip, hubHud, row(Array(tiles[0..<3]), gap: 10), row(Array(tiles[3..<6]), gap: 10), row(Array(tiles[6..<9]), gap: 10), lucky, hubToday, hubEnergy], gap: 9))
     }
 
     private func refreshHub() {
         guard tiles.count == Self.games.count else { return }
         hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %d coins"), store.energy, store.coins) + (store.isFull() ? "   ·   " + L("😋 +20%") : "")
-        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🔢"]
-        var notes = [L("dig for gold"), L("sell your catch"), L("up to 12 💰"), L("up to 10 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("up to 10 💰"), L("free to play")]
+        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢"]
+        var notes = [L("dig for gold"), L("sell your catch"), L("up to 12 💰"), L("up to 10 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("free to play")]
         // Once there is a personal record, the tile shows it.
-        let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats")]
+        let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
-        if store.bestTile >= 128 { notes[7] = String(format: L("best tile %d"), store.bestTile) }
+        if store.bestTile >= 128 { notes[8] = String(format: L("best tile %d"), store.bestTile) }
         let wait = store.wait(for: 0)
         hubEnergy.textColor = NSColor(srgbRed: 0.72, green: 0.40, blue: 0.10, alpha: 1)
         hubEnergy.stringValue = store.energy > 0 ? "" : wait > 0 ? String(format: L("Out of energy. Log water, a walk or a break in %d min for more, or play now for half coins."), (wait + 59) / 60)
@@ -1048,7 +1230,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         for (index, tile) in tiles.enumerated() {
             let name = Self.games[index]
             tile.icon = icons[index]; tile.note = notes[index]
-            tile.name = name == "Sudoku" ? L(PetTheme.sudoku(avatarName?() ?? "")) : L(name == "Grab" ? "Snack Grab" : name)
+            tile.name = name == "Sudoku" ? L(PetTheme.sudoku(avatarName?() ?? "")) : L(name == "Grab" ? "Snack Grab" : name == "Moles" ? "Sleepy Moles" : name)
         }
     }
 
