@@ -699,7 +699,7 @@ final class GameStore {
                            Station(icon: "🍰", name: "Cake case", base: 60, cost: 1800),
                            Station(icon: "🧋", name: "Tea bar", base: 130, cost: 4500)]
     /// The signature dish each station can learn. A station that knows its dish earns half as much again.
-    static let dishes = ["Honey lemonade", "Double-chip cookies", "Spicy beef noodles", "Rainbow rolls", "Strawberry shortcake", "Brown sugar pearl tea"]
+    static let dishes = ["Honey lemonade", "Chip cookies", "Beef noodles", "Rainbow rolls", "Berry shortcake", "Pearl milk tea"]
     static let dishLevel = 3
     /// Helpers, hired once each: (icon, name, what they do, price).
     static let staff = [("🐹", "Hamster cashier", "Serves every customer for you, even while you are away", 400),

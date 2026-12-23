@@ -335,6 +335,116 @@ private final class MoleView: NSView {
     }
 }
 
+/// A picture of the shop: the pet behind its counter, what it sells, who is waiting and how full the till is.
+private final class ShopSceneView: NSView {
+    var sign = "" { didSet { needsDisplay = true } }
+    var face: NSImage? { didSet { needsDisplay = true } }
+    /// The icon of each station the shop owns, with its level.
+    var goods: [(icon: String, level: Int, dish: Bool)] = [] { didSet { needsDisplay = true } }
+    var staff: [Bool] = [] { didSet { needsDisplay = true } }
+    var decor: [Bool] = [] { didSet { needsDisplay = true } }
+    var waiting = 0 { didSet { needsDisplay = true } }
+    var till = 0.0 { didSet { needsDisplay = true } }
+    var tillText = "" { didSet { needsDisplay = true } }
+    var rush = false { didSet { needsDisplay = true } }
+    var shift = false { didSet { needsDisplay = true } }
+    private var beat = 0
+    private var clock: Timer?
+    override var isFlipped: Bool { true }
+
+    /// The scene moves gently while it is on screen: customers shuffle, steam rises.
+    override func viewDidMoveToWindow() {
+        clock?.invalidate(); clock = nil
+        guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let timer = Timer(timeInterval: 0.6, repeats: true) { [weak self] _ in
+            guard let self = self, self.window?.isVisible == true else { return }
+            self.beat += 1; self.needsDisplay = true
+        }
+        RunLoop.main.add(timer, forMode: .common); clock = timer
+    }
+
+    private func has(_ list: [Bool], _ index: Int) -> Bool { list.indices.contains(index) && list[index] }
+    private func put(_ glyph: String, _ size: CGFloat, _ x: CGFloat, _ y: CGFloat, alpha: CGFloat = 1) {
+        NSAttributedString(string: glyph, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.black.withAlphaComponent(alpha)]).draw(at: NSPoint(x: x, y: y))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let w = bounds.width, h = bounds.height
+        NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).addClip()
+        // Wall and floor.
+        NSColor(srgbRed: 0.99, green: 0.95, blue: 0.86, alpha: 1).setFill(); bounds.fill()
+        NSColor(srgbRed: 0.87, green: 0.78, blue: 0.64, alpha: 1).setFill(); NSRect(x: 0, y: h - 26, width: w, height: 26).fill()
+        // Awning: plain cloth, or stripes once the striped awning is bought.
+        let striped = has(decor, 5), scallops = 12, each = w / CGFloat(scallops)
+        for k in 0..<scallops {
+            let red = NSColor(srgbRed: 0.90, green: 0.42, blue: 0.36, alpha: 1), cream = NSColor(srgbRed: 0.99, green: 0.97, blue: 0.92, alpha: 1)
+            (striped ? (k % 2 == 0 ? red : cream) : NSColor(srgbRed: 0.55, green: 0.72, blue: 0.62, alpha: 1)).setFill()
+            NSRect(x: CGFloat(k) * each, y: 0, width: each + 0.5, height: 16).fill()
+            NSBezierPath(ovalIn: NSRect(x: CGFloat(k) * each, y: 8, width: each, height: 16)).fill()
+        }
+        // Things on the wall and hanging from the awning.
+        if has(decor, 2) { put("🖼️", 22, 26, 34) }
+        if has(decor, 4) { put("🎐", 20, 92, 20 + CGFloat(beat % 2)) }
+        if has(decor, 1) { put("🏮", 22, w - 58, 20 + CGFloat(beat % 2)) }
+        // The sign with the shop's name.
+        let centred = NSMutableParagraphStyle(); centred.alignment = .center
+        let name = NSAttributedString(string: sign, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor(srgbRed: 0.36, green: 0.24, blue: 0.14, alpha: 1), .paragraphStyle: centred])
+        let board = NSRect(x: (w - max(150, name.size().width + 28)) / 2, y: 24, width: max(150, name.size().width + 28), height: 24)
+        NSColor(srgbRed: 0.98, green: 0.88, blue: 0.62, alpha: 1).setFill()
+        let plank = NSBezierPath(roundedRect: board, xRadius: 8, yRadius: 8); plank.fill()
+        NSColor(srgbRed: 0.62, green: 0.44, blue: 0.24, alpha: 1).setStroke(); plank.lineWidth = 1.5; plank.stroke()
+        name.draw(in: NSRect(x: board.minX, y: board.minY + 4, width: board.width, height: 18))
+        if has(staff, 2) { put("🦜", 20, board.maxX - 12, board.minY - 16 - CGFloat(beat % 2)) }
+        // Floor pieces.
+        if has(decor, 0) { put("🪴", 26, 8, h - 56) }
+        if has(decor, 3) { put("⛲", 28, w - 40, h - 58) }
+        if has(staff, 1) { put("🦝", 22, 44 + CGFloat(beat % 4 < 2 ? 0 : 4), h - 50); put("🧹", 14, 66 + CGFloat(beat % 4 < 2 ? 0 : 4), h - 44) }
+        // The pet stands behind the counter.
+        let counter = NSRect(x: 84, y: h - 62, width: w - 250, height: 40)
+        if let face = face {
+            face.draw(in: NSRect(x: counter.minX + 4, y: counter.minY - 40 - (shift && beat % 2 == 0 ? 2 : 0), width: 54, height: 54), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        if shift { put("⚡", 15, counter.minX + 52, counter.minY - 44) }
+        // What is on sale sits on the counter; a station with its own dish steams.
+        var x = counter.minX + 64
+        if goods.isEmpty {
+            put("💤", 18, x, counter.minY - 26)
+        }
+        for item in goods {
+            put(item.icon, 24, x, counter.minY - 28)
+            if item.dish { put("✨", 11, x + 18, counter.minY - 34 - CGFloat(beat % 2) * 2) }
+            NSAttributedString(string: "\(item.level)", attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor(srgbRed: 0.45, green: 0.32, blue: 0.20, alpha: 1)])
+                .draw(at: NSPoint(x: x + 10, y: counter.minY - 2))
+            x += 34
+        }
+        // The counter itself, drawn last so the goods and the pet stand behind its top edge.
+        NSColor(srgbRed: 0.72, green: 0.52, blue: 0.34, alpha: 1).setFill()
+        NSBezierPath(roundedRect: counter, xRadius: 8, yRadius: 8).fill()
+        NSColor(srgbRed: 0.82, green: 0.63, blue: 0.44, alpha: 1).setFill()
+        NSBezierPath(roundedRect: NSRect(x: counter.minX - 4, y: counter.minY - 3, width: counter.width + 8, height: 9), xRadius: 4, yRadius: 4).fill()
+        // The till: a jar that fills with coins.
+        let jar = NSRect(x: counter.maxX - 40, y: counter.minY + 9, width: 30, height: 26)
+        NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.55).setFill(); NSBezierPath(roundedRect: jar, xRadius: 6, yRadius: 6).fill()
+        let level = CGFloat(max(0, min(1, till))) * (jar.height - 4)
+        NSColor(srgbRed: 0.96, green: 0.76, blue: 0.20, alpha: 1).setFill()
+        NSBezierPath(roundedRect: NSRect(x: jar.minX + 2, y: jar.maxY - 2 - level, width: jar.width - 4, height: level), xRadius: 4, yRadius: 4).fill()
+        let amount = NSAttributedString(string: tillText, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .bold), .foregroundColor: NSColor.white])
+        amount.draw(at: NSPoint(x: counter.minX + 10, y: counter.minY + 14))
+        if has(staff, 0) { put("🐹", 20, jar.minX - 24, counter.minY - 22) }
+        // Customers line up to the right of the counter. A rush brings a crowd.
+        let queue = ["🐰", "🐻", "🐼", "🦊", "🐨", "🐸"], count = rush ? 6 : waiting
+        for place in 0..<count {
+            let bob = CGFloat((beat + place) % 2) * 2
+            put(queue[place % queue.count], 24, counter.maxX + 14 + CGFloat(place % 3) * 30, h - 56 - CGFloat(place / 3) * 24 - bob)
+        }
+        if count > 0, !rush { put("💬", 13, counter.maxX + 30, h - 74 - CGFloat(beat % 2)) }
+        if rush {
+            let banner = NSAttributedString(string: "×3", attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .heavy), .foregroundColor: NSColor(srgbRed: 0.85, green: 0.25, blue: 0.20, alpha: 1)])
+            banner.draw(at: NSPoint(x: counter.maxX + 96, y: 52 - CGFloat(beat % 2) * 2))
+        }
+    }
+}
+
 private final class GrabView: NSView {
     var game: GrabGame? { didSet { needsDisplay = true } }
     var symbols: [String] = []
@@ -704,6 +814,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var dishButtons: [NSButton] = [], staffButtons: [NSButton] = [], decorButtons: [NSButton] = []
     private let shopGoal = text("", 11, wrap: 420)
     private var rushButton: NSButton?
+    private let shopScene = ShopSceneView()
     private let moleView = MoleView(), moleHud = text("", 13, .medium), moleNote = text("", 13, wrap: 400)
     private var moleButton: NSButton?, moleTired = false, moleStart = Date()
     private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
@@ -736,7 +847,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     func reset() { grabTimer?.invalidate(); grabTimer = nil; grabPaused = false; snakeTimer?.invalidate(); snakeTimer = nil; snakeWaiting = false; snakePaused = false; pondTimer?.invalidate(); pondTimer = nil; mineTimer?.invalidate(); mineTimer = nil; mine.round = nil; popover?.close(); popover = nil; content = nil }
 
     private func build() {
-        let frame = NSRect(x: 0, y: 0, width: 480, height: 524)
+        let frame = NSRect(x: 0, y: 0, width: 480, height: 640)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
         let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage()]
@@ -1082,13 +1193,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         stationLabels = []; stationButtons = []; dishButtons = []
         for index in GameStore.stations.indices {
             let label = text("", 12.5); label.alignment = .left
-            label.widthAnchor.constraint(equalToConstant: 212).isActive = true
+            label.widthAnchor.constraint(equalToConstant: 204).isActive = true
             let dish = ActionButton("") { [weak self] in
                 guard let self = self, self.store.learnDish(index) else { return }
                 self.shopNote.stringValue = String(format: L("New on the menu: %@! This station now earns half as much again."), L(GameStore.dishes[index]))
                 self.onCheer?(nil); self.refresh()
             }
-            dish.controlSize = .small; dish.font = .systemFont(ofSize: 11); dish.widthAnchor.constraint(equalToConstant: 74).isActive = true
+            dish.controlSize = .small; dish.font = .systemFont(ofSize: 11); dish.widthAnchor.constraint(equalToConstant: 66).isActive = true
             dishButtons.append(dish)
             let button = ActionButton("") { [weak self] in
                 guard let self = self else { return }
@@ -1102,7 +1213,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                     self.refresh()
                 }
             }
-            button.widthAnchor.constraint(equalToConstant: 128).isActive = true
+            button.widthAnchor.constraint(equalToConstant: 148).isActive = true
             stationLabels.append(label); stationButtons.append(button)
             rows.append(row([label, dish, button], gap: 6))
         }
@@ -1134,7 +1245,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         shopTitle.toolTip = help; shopRate.toolTip = help
         let tillColumn = column([tillLabel, tillBar], gap: 5)
         tillColumn.widthAnchor.constraint(equalToConstant: 250).isActive = true
-        return page(column([shopTitle, shopRate, row([tillColumn, collect], gap: 10), row([orderLabel, serve], gap: 10)] + rows + [shopNote, shopGoal], gap: 6))
+        shopScene.widthAnchor.constraint(equalToConstant: 430).isActive = true
+        shopScene.heightAnchor.constraint(equalToConstant: 156).isActive = true
+        shopScene.toolTip = help
+        return page(column([shopScene, shopRate, row([tillColumn, collect], gap: 10), row([orderLabel, serve], gap: 10)] + rows + [shopNote, shopGoal], gap: 6))
     }
 
     private func refreshShop() {
@@ -1143,7 +1257,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let stars = store.shopStars, rank = GameStore.ranks[store.shopRank].1
         let decor = store.shopDecor, staff = store.shopStaff, dishes = store.shopDishes
         let trimmings = zip(GameStore.decor, decor).filter { $0.1 }.map { $0.0.0 }.joined() + zip(GameStore.staff, staff).filter { $0.1 }.map { $0.0.0 }.joined()
-        shopTitle.stringValue = "🏪  " + L(rank) + "   ⭐ \(stars)" + (store.nextRankStars.map { "/\($0)" } ?? "") + (trimmings.isEmpty ? "" : "   " + trimmings)
+        _ = trimmings
+        shopScene.sign = L(rank) + "  ⭐ \(stars)" + (store.nextRankStars.map { "/\($0)" } ?? "")
+        shopScene.face = avatarImage?()
+        shopScene.goods = GameStore.stations.indices.filter { levels[$0] > 0 }.map { (icon: GameStore.stations[$0].icon, level: levels[$0], dish: dishes[$0]) }
+        shopScene.staff = staff; shopScene.decor = decor
+        shopScene.rush = store.rushSecondsLeft() > 0; shopScene.shift = store.shiftSeconds() > 0
         let shift = store.shiftSeconds()
         shopRate.textColor = .secondaryLabelColor
         shopRate.stringValue = rate == 0 ? L("Buy a lemonade stand to open your shop. It earns coins every hour, even while you work.")
@@ -1151,6 +1270,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
               + (shift > 0 ? "  ·  " + String(format: L("⚡ on shift: double for %d min"), (shift + 59) / 60) : "  ·  " + L("play a game to double it"))
         let pending = store.shopPending(), share = store.tillShare()
         tillBar.value = share
+        shopScene.till = share; shopScene.tillText = rate == 0 ? "" : "💰 " + Num.short(pending)
         tillLabel.stringValue = rate == 0 ? L("Till: closed") : store.tillFull() ? String(format: L("Till is full: %@ 💰"), Num.short(pending)) : String(format: L("In the till: %@ 💰"), Num.short(pending))
         collectButton?.title = String(format: L("Collect %@ 💰"), Num.short(pending)); collectButton?.isEnabled = pending > 0
         let rushLeft = store.rushSecondsLeft(), rushWait = store.rushWait()
@@ -1163,6 +1283,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         orderLabel.stringValue = staff[0] ? "🐹  " + String(format: L("Cashier served %d customers, into the till"), served) : rate == 0 ? "🧾  " + L("No customers yet") : waiting == 0 ? "🧾  " + L("Next customer within 20 min") : "🧾  " + String(format: L("%d customers waiting"), waiting)
         serveButton?.title = String(format: L("Serve  ·  +%@ 💰"), Num.short(store.orderPay)); serveButton?.isEnabled = waiting > 0
         serveButton?.isHidden = staff[0]
+        shopScene.waiting = waiting
         for (index, station) in GameStore.stations.enumerated() {
             let level = levels[index]
             stationLabels[index].stringValue = "\(station.icon) " + L(dishes[index] ? GameStore.dishes[index] : station.name) + (level > 0 ? String(format: L("   Lv %d  ·  %d/h"), level, store.stationRate(index)) : String(format: L("   +%d/h"), station.base))
