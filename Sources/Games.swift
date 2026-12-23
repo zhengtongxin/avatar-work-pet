@@ -397,10 +397,10 @@ private final class ShopSceneView: NSView {
         if has(staff, 2) { put("🦜", 20, board.maxX - 12, board.minY - 16 - CGFloat(beat % 2)) }
         // Floor pieces.
         if has(decor, 0) { put("🪴", 26, 8, h - 56) }
-        if has(decor, 3) { put("⛲", 28, w - 40, h - 58) }
+        if has(decor, 3) { put("⛲", 22, w - 30, h - 50) }
         if has(staff, 1) { put("🦝", 22, 44 + CGFloat(beat % 4 < 2 ? 0 : 4), h - 50); put("🧹", 14, 66 + CGFloat(beat % 4 < 2 ? 0 : 4), h - 44) }
         // The pet stands behind the counter.
-        let counter = NSRect(x: 84, y: h - 62, width: w - 250, height: 40)
+        let counter = NSRect(x: 84, y: h - 62, width: w - 210, height: 40)
         if let face = face {
             face.draw(in: NSRect(x: counter.minX + 4, y: counter.minY - 40 - (shift && beat % 2 == 0 ? 2 : 0), width: 54, height: 54), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
@@ -411,11 +411,11 @@ private final class ShopSceneView: NSView {
             put("💤", 18, x, counter.minY - 26)
         }
         for item in goods {
-            put(item.icon, 24, x, counter.minY - 28)
-            if item.dish { put("✨", 11, x + 18, counter.minY - 34 - CGFloat(beat % 2) * 2) }
+            put(item.icon, 21, x, counter.minY - 25)
+            if item.dish { put("✨", 10, x + 15, counter.minY - 31 - CGFloat(beat % 2) * 2) }
             NSAttributedString(string: "\(item.level)", attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor(srgbRed: 0.45, green: 0.32, blue: 0.20, alpha: 1)])
-                .draw(at: NSPoint(x: x + 10, y: counter.minY - 2))
-            x += 34
+                .draw(at: NSPoint(x: x + 8, y: counter.minY - 2))
+            x += 26
         }
         // The counter itself, drawn last so the goods and the pet stand behind its top edge.
         NSColor(srgbRed: 0.72, green: 0.52, blue: 0.34, alpha: 1).setFill()
@@ -435,12 +435,12 @@ private final class ShopSceneView: NSView {
         let queue = ["🐰", "🐻", "🐼", "🦊", "🐨", "🐸"], count = rush ? 6 : waiting
         for place in 0..<count {
             let bob = CGFloat((beat + place) % 2) * 2
-            put(queue[place % queue.count], 24, counter.maxX + 14 + CGFloat(place % 3) * 30, h - 56 - CGFloat(place / 3) * 24 - bob)
+            put(queue[place % queue.count], 21, counter.maxX + 10 + CGFloat(place % 3) * 25, h - 54 - CGFloat(place / 3) * 22 - bob)
         }
-        if count > 0, !rush { put("💬", 13, counter.maxX + 30, h - 74 - CGFloat(beat % 2)) }
+        if count > 0, !rush { put("💬", 12, counter.maxX + 26, h - 70 - CGFloat(beat % 2)) }
         if rush {
             let banner = NSAttributedString(string: "×3", attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .heavy), .foregroundColor: NSColor(srgbRed: 0.85, green: 0.25, blue: 0.20, alpha: 1)])
-            banner.draw(at: NSPoint(x: counter.maxX + 96, y: 52 - CGFloat(beat % 2) * 2))
+            banner.draw(at: NSPoint(x: counter.maxX + 60, y: 50 - CGFloat(beat % 2) * 2))
         }
     }
 }
@@ -1262,7 +1262,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         shopScene.face = avatarImage?()
         shopScene.goods = GameStore.stations.indices.filter { levels[$0] > 0 }.map { (icon: GameStore.stations[$0].icon, level: levels[$0], dish: dishes[$0]) }
         shopScene.staff = staff; shopScene.decor = decor
-        shopScene.rush = store.rushSecondsLeft() > 0; shopScene.shift = store.shiftSeconds() > 0
+        shopScene.rush = rate > 0 && store.rushSecondsLeft() > 0; shopScene.shift = store.shiftSeconds() > 0
         let shift = store.shiftSeconds()
         shopRate.textColor = .secondaryLabelColor
         shopRate.stringValue = rate == 0 ? L("Buy a lemonade stand to open your shop. It earns coins every hour, even while you work.")
