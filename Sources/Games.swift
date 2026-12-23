@@ -703,6 +703,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var collectButton: NSButton?, serveButton: NSButton?, stationLabels: [NSTextField] = [], stationButtons: [NSButton] = [], shopTimer: Timer?
     private var dishButtons: [NSButton] = [], staffButtons: [NSButton] = [], decorButtons: [NSButton] = []
     private let shopGoal = text("", 11, wrap: 420)
+    private var rushButton: NSButton?
     private let moleView = MoleView(), moleHud = text("", 13, .medium), moleNote = text("", 13, wrap: 400)
     private var moleButton: NSButton?, moleTired = false, moleStart = Date()
     private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
@@ -1118,10 +1119,16 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 guard let self = self, self.store.decorate(index) else { return }
                 self.shopNote.stringValue = String(format: L("%@ put up. Income +5%%."), L(GameStore.decor[index].1)); self.refresh()
             }
-            button.controlSize = .small; button.font = .systemFont(ofSize: 11); button.widthAnchor.constraint(equalToConstant: 102).isActive = true
+            button.controlSize = .small; button.font = .systemFont(ofSize: 11); button.widthAnchor.constraint(equalToConstant: 68).isActive = true
             return button
         }
-        rows.append(row(staffButtons, gap: 6)); rows.append(row(decorButtons, gap: 6))
+        let rush = ActionButton("") { [weak self] in
+            guard let self = self, self.store.startRush() else { return }
+            self.shopNote.stringValue = L("Rush hour! Triple income for 15 minutes."); self.onCheer?(nil); self.refresh()
+        }
+        rush.widthAnchor.constraint(equalToConstant: 420).isActive = true; rushButton = rush
+        rows.insert(rush, at: 0)
+        rows.append(row(staffButtons, gap: 6)); rows.append(row(decorButtons, gap: 4))
         shopGoal.textColor = .secondaryLabelColor
         let help = L("Your shop earns while you work, and the till holds 8 hours. Every game you play is a shift: 10 minutes of double income.")
         shopTitle.toolTip = help; shopRate.toolTip = help
@@ -1140,16 +1147,21 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let shift = store.shiftSeconds()
         shopRate.textColor = .secondaryLabelColor
         shopRate.stringValue = rate == 0 ? L("Buy a lemonade stand to open your shop. It earns coins every hour, even while you work.")
-            : String(format: L("Earning %d 💰 an hour"), rate) + (store.isFull() ? "  ·  " + L("😋 +20%") : "")
+            : String(format: L("Earning %@ 💰 an hour"), Num.short(rate)) + (store.isFull() ? "  ·  " + L("😋 +20%") : "")
               + (shift > 0 ? "  ·  " + String(format: L("⚡ on shift: double for %d min"), (shift + 59) / 60) : "  ·  " + L("play a game to double it"))
         let pending = store.shopPending(), share = store.tillShare()
         tillBar.value = share
-        tillLabel.stringValue = rate == 0 ? L("Till: closed") : store.tillFull() ? String(format: L("Till is full: %d 💰"), pending) : String(format: L("In the till: %d 💰"), pending)
-        collectButton?.title = String(format: L("Collect %d 💰"), pending); collectButton?.isEnabled = pending > 0
+        tillLabel.stringValue = rate == 0 ? L("Till: closed") : store.tillFull() ? String(format: L("Till is full: %@ 💰"), Num.short(pending)) : String(format: L("In the till: %@ 💰"), Num.short(pending))
+        collectButton?.title = String(format: L("Collect %@ 💰"), Num.short(pending)); collectButton?.isEnabled = pending > 0
+        let rushLeft = store.rushSecondsLeft(), rushWait = store.rushWait()
+        rushButton?.title = rushLeft > 0 ? String(format: L("📣 Rush hour: triple income for %d more min"), (rushLeft + 59) / 60)
+            : rushWait > 0 ? String(format: L("📣 Next rush in %d h %d min"), rushWait / 3600, rushWait % 3600 / 60)
+            : L("📣 Call a rush: triple income for 15 minutes")
+        rushButton?.isEnabled = rate > 0 && rushLeft == 0 && rushWait == 0
         let waiting = store.ordersWaiting()
         let served = store.servedByCashier()
         orderLabel.stringValue = staff[0] ? "🐹  " + String(format: L("Cashier served %d customers, into the till"), served) : rate == 0 ? "🧾  " + L("No customers yet") : waiting == 0 ? "🧾  " + L("Next customer within 20 min") : "🧾  " + String(format: L("%d customers waiting"), waiting)
-        serveButton?.title = String(format: L("Serve  ·  +%d 💰"), store.orderPay); serveButton?.isEnabled = waiting > 0
+        serveButton?.title = String(format: L("Serve  ·  +%@ 💰"), Num.short(store.orderPay)); serveButton?.isEnabled = waiting > 0
         serveButton?.isHidden = staff[0]
         for (index, station) in GameStore.stations.enumerated() {
             let level = levels[index]
@@ -1157,32 +1169,33 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let dish = dishButtons[index]
             // Kept in place but invisible until the station is bought, so every row lines up.
             dish.alphaValue = level == 0 ? 0 : 1
-            dish.title = dishes[index] ? "📖 ✓" : level < GameStore.dishLevel ? "📖 Lv \(GameStore.dishLevel)" : "📖 \(store.dishCost(index))"
+            dish.title = dishes[index] ? "📖 ✓" : level < GameStore.dishLevel ? "📖 Lv \(GameStore.dishLevel)" : "📖 " + Num.short(store.dishCost(index))
             dish.isEnabled = store.dishReady(index) && store.coins >= store.dishCost(index)
             dish.toolTip = dishes[index] ? String(format: L("On the menu: %@"), L(GameStore.dishes[index]))
                 : String(format: L("Research %@ for %d coins once this station is level %d. It then earns half as much again."), L(GameStore.dishes[index]), store.dishCost(index), GameStore.dishLevel)
             if let cost = store.stationCost(index) {
-                stationButtons[index].title = String(format: level == 0 ? L("Buy  ·  %d 💰") : L("Upgrade  ·  %d 💰"), cost)
+                stationButtons[index].title = String(format: level == 0 ? L("Buy  ·  %@ 💰") : L("Upgrade  ·  %@ 💰"), Num.short(cost))
                 stationButtons[index].isEnabled = store.coins >= cost
             } else {
                 stationButtons[index].title = L("Top level"); stationButtons[index].isEnabled = false
             }
         }
         for (index, helper) in GameStore.staff.enumerated() {
-            staffButtons[index].title = staff[index] ? "\(helper.0) " + L(helper.1) + " ✓" : "\(helper.0) " + String(format: L("Hire  ·  %d"), helper.3)
+            staffButtons[index].title = staff[index] ? "\(helper.0) " + L(helper.1) + " ✓" : "\(helper.0) " + String(format: L("Hire  ·  %@"), Num.short(helper.3))
             staffButtons[index].isEnabled = !staff[index] && rate > 0 && store.coins >= helper.3
             staffButtons[index].toolTip = L(helper.1) + ": " + L(helper.2)
         }
         for (index, item) in GameStore.decor.enumerated() {
-            decorButtons[index].title = decor[index] ? "\(item.0) ✓" : "\(item.0) \(item.2)"
-            decorButtons[index].isEnabled = !decor[index] && rate > 0 && store.coins >= item.2
-            decorButtons[index].toolTip = String(format: L("%@: income +5%%"), L(item.1))
+            let needed = GameStore.decorRank[index], open = store.shopRank >= needed
+            decorButtons[index].title = decor[index] ? "\(item.0) ✓" : open ? "\(item.0) " + Num.short(item.2) : "\(item.0) 🔒"
+            decorButtons[index].isEnabled = !decor[index] && open && rate > 0 && store.coins >= item.2
+            decorButtons[index].toolTip = String(format: L("%@: income +5%%"), L(item.1)) + (open ? "" : "  ·  " + String(format: L("needs a %@"), L(GameStore.ranks[needed].1)))
         }
         // A nudge towards the next thing worth saving for.
         if let goal = store.nextGoal(), rate > 0 {
             let hours = Double(goal.short) / Double(rate), name = L(GameStore.stations[goal.index].name)
-            shopGoal.stringValue = hours < 1 ? String(format: L("Next: %@, %d 💰 to go. Less than an hour at this rate."), name, goal.short)
-                : String(format: L("Next: %@, %d 💰 to go. About %d h at this rate, sooner if you play."), name, goal.short, Int(hours.rounded(.up)))
+            shopGoal.stringValue = hours < 1 ? String(format: L("Next: %@, %@ 💰 to go. Less than an hour at this rate."), name, Num.short(goal.short))
+                : String(format: L("Next: %@, %@ 💰 to go. About %d h at this rate, sooner if you play."), name, Num.short(goal.short), Int(hours.rounded(.up)))
         } else {
             shopGoal.stringValue = rate > 0 ? L("You can afford an upgrade right now.") : ""
         }
@@ -1271,7 +1284,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func refreshHub() {
         guard tiles.count == Self.games.count else { return }
-        hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %d coins"), store.energy, store.coins) + (store.isFull() ? "   ·   " + L("😋 +20%") : "")
+        hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %@ coins"), store.energy, Num.short(store.coins)) + (store.isFull() ? "   ·   " + L("😋 +20%") : "")
         let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢"]
         var notes = [L("dig for gold"), L("sell your catch"), L("up to 12 💰"), L("up to 10 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("up to 10 💰"), L("a win pays 8 💰"), L("free to play")]
         // Once there is a personal record, the tile shows it.

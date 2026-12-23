@@ -271,9 +271,18 @@ import Foundation
         precondition(takings == 9 + 6 * store.orderPay && store.collectShop(now: later(120)) == takings && store.servedByCashier(now: later(121)) == 0 && store.taskProgress(7, logs: []) == 1)
         precondition(store.hire(1, now: later(120)) && store.tillCap == 12 * 3600 && !store.tillFull(now: later(120 + 719)) && store.tillFull(now: later(120 + 720)))
         precondition(store.hire(2, now: later(120)) && store.orderGap == 720 && store.servedByCashier(now: later(120 + 720)) == 60 && store.servedByCashier(now: later(9999)) == 60)
+        // A rush triples 15 minutes, then rests for 4 hours. Big decorations need a bigger shop.
+        precondition(store.collectShop(now: later(2000)) > 0 && store.rushWait(now: later(2000)) == 0 && store.startRush(now: later(2000)) && !store.startRush(now: later(2010)))
+        precondition(store.rushSecondsLeft(now: later(2005)) == 600 && store.rushWait(now: later(2000 + 239)) == 60 && store.rushWait(now: later(2000 + 240)) == 0)
+        let calm = store.shopRate * 60 / 60
+        precondition(store.shopPending(now: later(2015)) - store.servedByCashier(now: later(2015)) * store.orderPay == store.shopRate * 45 / 60)
+        precondition(store.shopPending(now: later(2060)) - store.servedByCashier(now: later(2060)) * store.orderPay == calm + store.shopRate * 30 / 60)
+        store.coins = 99_999
+        precondition(store.shopRank < 2 && !store.decorate(4, now: later(2060)) && store.decorate(3, now: later(2060)))
+        precondition(Num.short(9500) == "9500" && Num.short(12_345) == "12.3k" && Num.short(250_900) == "250k" && Num.short(1_250_000) == "1.2M")
         store.coins = 0
         precondition(store.stationCost(0) == 82 && store.nextGoal()?.index == 1 && store.nextGoal()?.short == 80)
-        for key in ["levels", "since", "shift", "orders", "dishes", "staff", "decor"] { defaults.removeObject(forKey: "game.shop." + key) }
+        for key in ["levels", "since", "shift", "orders", "dishes", "staff", "decor", "rush"] { defaults.removeObject(forKey: "game.shop." + key) }
         store.coins = 0
 
         // Daily tasks: four a day, each collected once when done, then the bonus for all four.

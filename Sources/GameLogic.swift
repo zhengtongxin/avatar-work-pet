@@ -474,6 +474,16 @@ struct GrabGame {
 }
 
 /// `kind`: what is counted (water, walk, toilet, play, feed, fish or earn).
+enum Num {
+    /// A short way to write a big number: 9500, 12.3k, 250k, 1.2M.
+    static func short(_ value: Int) -> String {
+        if value < 10_000 { return "\(value)" }
+        if value < 100_000 { return String(format: "%.1fk", Double(value / 100) / 10) }
+        if value < 1_000_000 { return "\(value / 1000)k" }
+        return String(format: "%.1fM", Double(value / 100_000) / 10)
+    }
+}
+
 /// One thing the pet's shop can sell. Each level adds `base` coins an hour.
 struct Station { let icon: String; let name: String; let base: Int; let cost: Int }
 
@@ -696,7 +706,12 @@ final class GameStore {
                         ("🦝", "Raccoon cleaner", "Keeps the till tidy, so it holds 12 hours instead of 8", 1200),
                         ("🦜", "Parrot greeter", "Calls customers in: one every 12 minutes instead of 20", 3000)]
     /// Decorations, bought once each. Every one lifts income by 5%.
-    static let decor = [("🪴", "Potted plant", 150), ("🏮", "Paper lantern", 500), ("🖼️", "Painting", 1500), ("⛲", "Fountain", 5000)]
+    static let decor = [("🪴", "Potted plant", 150), ("🏮", "Paper lantern", 500), ("🖼️", "Painting", 1500), ("⛲", "Fountain", 5000),
+                        ("🎐", "Wind chime", 12_000), ("🎪", "Striped awning", 30_000)]
+    /// The shop rank each decoration needs; the last two only fit a bigger shop.
+    static let decorRank = [0, 0, 0, 0, 2, 4]
+    /// A rush triples income for 15 minutes and can be called once every 4 hours.
+    static let rushSeconds = 900, rushRest = 4 * 3600
     static let stationMax = 10
     /// The till holds at most this many hours of takings; a cleaner stretches it to 12.
     static let tillHours = 8
@@ -778,7 +793,7 @@ final class GameStore {
         }
     }
     @discardableResult func decorate(_ index: Int, now: Date = Date()) -> Bool {
-        guard Self.decor.indices.contains(index), !shopDecor[index], shopRate > 0 else { return false }
+        guard Self.decor.indices.contains(index), !shopDecor[index], shopRate > 0, shopRank >= Self.decorRank[index] else { return false }
         return spend(Self.decor[index].2, now: now) { setFlag("game.shop.decor", shopDecor, index) }
     }
 
@@ -789,6 +804,17 @@ final class GameStore {
         let time = Int(now.timeIntervalSince1970)
         shiftUntil = min(time + 3600, max(shiftUntil, time) + 600)
     }
+    private var rushStart: Int { get { d.integer(forKey: "game.shop.rush") } set { d.set(newValue, forKey: "game.shop.rush") } }
+    /// Seconds of the current rush left.
+    func rushSecondsLeft(now: Date = Date()) -> Int { max(0, rushStart + Self.rushSeconds - Int(now.timeIntervalSince1970)) }
+    /// Seconds until a rush can be called again; 0 when one is ready.
+    func rushWait(now: Date = Date()) -> Int { rushStart == 0 ? 0 : max(0, rushStart + Self.rushRest - Int(now.timeIntervalSince1970)) }
+    /// Calls a rush: 15 minutes of triple income.
+    @discardableResult func startRush(now: Date = Date()) -> Bool {
+        guard shopRate > 0, rushWait(now: now) == 0 else { return false }
+        rushStart = Int(now.timeIntervalSince1970)
+        return true
+    }
     /// Customers the cashier has served since the till was last emptied.
     func servedByCashier(now: Date = Date()) -> Int {
         guard shopStaff[0], shopRate > 0, ordersSince > 0 else { return 0 }
@@ -798,9 +824,11 @@ final class GameStore {
     func shopPending(now: Date = Date()) -> Int {
         let time = Int(now.timeIntervalSince1970)
         guard shopRate > 0, tillSince > 0, time > tillSince else { return 0 }
-        let plain = min(tillCap, time - tillSince)
+        let plain = min(tillCap, time - tillSince), end = tillSince + plain
         let doubled = min(plain, max(0, min(time, shiftUntil) - tillSince))
-        return withBonus(shopRate * (plain + doubled) / 3600, now: now) + servedByCashier(now: now) * orderPay
+        // A rush counts three times over, so it adds two more shares for the seconds it covers.
+        let rushed = max(0, min(end, rushStart + Self.rushSeconds) - max(tillSince, rushStart))
+        return withBonus(shopRate * (plain + doubled + 2 * rushed) / 3600, now: now) + servedByCashier(now: now) * orderPay
     }
     /// The till is full: nothing more is earned until it is emptied.
     func tillFull(now: Date = Date()) -> Bool { shopRate > 0 && tillSince > 0 && Int(now.timeIntervalSince1970) - tillSince >= tillCap }
