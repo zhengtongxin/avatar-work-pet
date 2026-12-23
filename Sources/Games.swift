@@ -121,9 +121,14 @@ private final class SudokuView: NSView {
                 if let face = face {
                     face.draw(in: cell.insetBy(dx: 1, dy: 1), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 } else { stamp("🐾", side * 0.6, in: cell) }
+                if bad.contains(index) {
+                    // A red ring on top, so a clash shows even over the pet's face.
+                    let ring = NSBezierPath(rect: cell.insetBy(dx: 1.5, dy: 1.5)); ring.lineWidth = 3
+                    NSColor(srgbRed: 0.90, green: 0.15, blue: 0.12, alpha: 1).setStroke(); ring.stroke()
+                }
             } else if puzzle.crosses.contains(index) {
                 stamp("✕", side * 0.5, in: cell)
-            } else if puzzle.covered(index) {
+            } else if !puzzle.solved, puzzle.covered(index) {
                 // A row, column or colour that already has its pet fades, so the open squares stand out.
                 NSColor(white: 0.25, alpha: 0.28).setFill(); cell.fill()
             }
