@@ -84,48 +84,63 @@ private func stamp(_ string: String, _ size: CGFloat, in rect: NSRect) {
     glyph.draw(in: NSRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height))
 }
 
+/// The board for the patch puzzle: coloured patches, the pet's face on chosen squares.
 private final class SudokuView: NSView {
-    var puzzle: Sudoku6? { didSet { needsDisplay = true } }
-    var symbols: [String] = [] { didSet { needsDisplay = true } }
-    var selected: Int? { didSet { needsDisplay = true } }
-    /// A picture whose squares are all tinted, to make scanning easier.
-    var highlight: Int? { didSet { needsDisplay = true } }
-    var onSelect: ((Int) -> Void)?
-    var onPick: ((Int) -> Void)?
+    var puzzle: PatchPuzzle? { didSet { needsDisplay = true } }
+    var face: NSImage? { didSet { needsDisplay = true } }
+    /// The square and whether the player is ruling it out instead of placing a pet.
+    var onTap: ((Int, Bool) -> Void)?
     override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-
-    /// Keys 1 to 6 place the matching picture.
-    override func keyDown(with event: NSEvent) {
-        if let key = event.charactersIgnoringModifiers, let number = Int(key), (1...6).contains(number) { onPick?(number - 1) }
-        else { super.keyDown(with: event) }
+    private func square(at event: NSEvent) -> Int? {
+        guard let size = puzzle?.size else { return nil }
+        let point = convert(event.locationInWindow, from: nil), side = bounds.width / CGFloat(size)
+        let x = Int(point.x / side), y = Int(point.y / side)
+        return x >= 0 && x < size && y >= 0 && y < size ? y * size + x : nil
     }
+    override func mouseDown(with event: NSEvent) { if let index = square(at: event) { onTap?(index, event.modifierFlags.contains(.control)) } }
+    override func rightMouseDown(with event: NSEvent) { if let index = square(at: event) { onTap?(index, true) } }
 
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        let point = convert(event.locationInWindow, from: nil), side = bounds.width / 6
-        onSelect?(min(5, max(0, Int(point.y / side))) * 6 + min(5, max(0, Int(point.x / side))))
+    /// A soft colour for each patch, spread around the colour wheel and alternating light and deep so neighbours differ.
+    private func tint(_ patch: Int, of count: Int) -> NSColor {
+        let step = (patch * 7) % count
+        return NSColor(hue: CGFloat(step) / CGFloat(count), saturation: patch % 2 == 0 ? 0.30 : 0.48, brightness: patch % 3 == 0 ? 0.98 : 0.88, alpha: 1)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).addClip()
-        NSColor.white.withAlphaComponent(0.85).setFill(); bounds.fill()
-        let side = bounds.width / 6
-        if let puzzle = puzzle {
-            for index in 0..<36 {
-                let cell = NSRect(x: CGFloat(index % 6) * side, y: CGFloat(index / 6) * side, width: side, height: side)
-                if puzzle.given[index] { NSColor(srgbRed: 0.93, green: 0.91, blue: 0.85, alpha: 1).setFill(); cell.fill() }
-                if let lit = highlight, puzzle.cells[index] == lit { NSColor(srgbRed: 0.99, green: 0.90, blue: 0.62, alpha: 1).setFill(); cell.fill() }
-                if selected == index { NSColor(srgbRed: 0.76, green: 0.89, blue: 0.78, alpha: 1).setFill(); cell.fill() }
-                if let value = puzzle.cells[index], symbols.indices.contains(value) { stamp(symbols[value], side * 0.56, in: cell) }
+        NSColor(white: 0.93, alpha: 1).setFill(); bounds.fill()
+        guard let puzzle = puzzle else {
+            stamp("🧩", 48, in: bounds); return
+        }
+        let size = puzzle.size, side = bounds.width / CGFloat(size), bad = puzzle.clashes()
+        for index in 0..<(size * size) {
+            let cell = NSRect(x: CGFloat(index % size) * side, y: CGFloat(index / size) * side, width: side, height: side)
+            tint(puzzle.patch[index], of: size).setFill(); cell.fill()
+            if puzzle.pets.contains(index) {
+                if bad.contains(index) { NSColor(srgbRed: 0.90, green: 0.25, blue: 0.20, alpha: 0.55).setFill(); cell.fill() }
+                if let face = face {
+                    face.draw(in: cell.insetBy(dx: 1, dy: 1), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                } else { stamp("🐾", side * 0.6, in: cell) }
+            } else if puzzle.crosses.contains(index) {
+                stamp("✕", side * 0.5, in: cell)
+            } else if puzzle.covered(index) {
+                // A row, column or colour that already has its pet fades, so the open squares stand out.
+                NSColor(white: 0.25, alpha: 0.28).setFill(); cell.fill()
             }
         }
-        // Thick lines mark the 2-by-3 boxes.
-        for k in 1..<6 {
-            NSColor(white: 0.25, alpha: k % 3 == 0 ? 0.75 : 0.18).setFill()
-            NSRect(x: CGFloat(k) * side - (k % 3 == 0 ? 1 : 0.5), y: 0, width: k % 3 == 0 ? 2 : 1, height: bounds.height).fill()
-            NSColor(white: 0.25, alpha: k % 2 == 0 ? 0.75 : 0.18).setFill()
-            NSRect(x: 0, y: CGFloat(k) * side - (k % 2 == 0 ? 1 : 0.5), width: bounds.width, height: k % 2 == 0 ? 2 : 1).fill()
+        // Thin lines between squares, thick ones between patches.
+        for index in 0..<(size * size) {
+            let x = CGFloat(index % size) * side, y = CGFloat(index / size) * side
+            if index % size < size - 1 {
+                let edge = puzzle.patch[index] != puzzle.patch[index + 1]
+                NSColor(white: 0.15, alpha: edge ? 0.9 : 0.12).setFill()
+                NSRect(x: x + side - (edge ? 1 : 0.5), y: y, width: edge ? 2 : 1, height: side).fill()
+            }
+            if index / size < size - 1 {
+                let edge = puzzle.patch[index] != puzzle.patch[index + size]
+                NSColor(white: 0.15, alpha: edge ? 0.9 : 0.12).setFill()
+                NSRect(x: x, y: y + side - (edge ? 1 : 0.5), width: side, height: edge ? 2 : 1).fill()
+            }
         }
     }
 }
@@ -817,8 +832,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let shopScene = ShopSceneView()
     private let moleView = MoleView(), moleHud = text("", 13, .medium), moleNote = text("", 13, wrap: 400)
     private var moleButton: NSButton?, moleTired = false, moleStart = Date()
-    private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 13)
-    private var sudokuButton: NSButton?, sudokuTired = false, palette: [NSButton] = []
+    private let sudokuView = SudokuView(), sudokuTitle = text("", 14, .semibold), sudokuNote = text("", 12.5, wrap: 430)
+    private var sudokuButton: NSButton?, sudokuTired = false, sudokuStart = Date(), boardPicker: NSSegmentedControl?
 
 
     private let grid = GridView(), scoreLabel = text("", 13, .medium)
@@ -1647,80 +1662,77 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     // MARK: Sudoku
 
+    private static let boardSizes = [6, 10, 20]
+    private var boardSize: Int {
+        let saved = UserDefaults.standard.integer(forKey: "game.boardSize")
+        return Self.boardSizes.contains(saved) ? saved : 20
+    }
+
     private func sudokuPage() -> NSView {
-        sudokuView.widthAnchor.constraint(equalToConstant: 276).isActive = true
-        sudokuView.heightAnchor.constraint(equalToConstant: 276).isActive = true
-        sudokuView.onSelect = { [weak self] index in
-            guard let self = self, let puzzle = self.sudokuView.puzzle else { return }
-            // An empty square is picked to fill; a filled one lights up every square with the same picture.
-            if let value = puzzle.cells[index] { self.sudokuView.selected = nil; self.sudokuView.highlight = value }
-            else { self.sudokuView.selected = index; self.sudokuView.highlight = nil }
+        sudokuView.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        sudokuView.heightAnchor.constraint(equalToConstant: 420).isActive = true
+        sudokuView.onTap = { [weak self] index, ruling in
+            guard let self = self, var puzzle = self.sudokuView.puzzle, !puzzle.solved else { return }
+            if ruling { puzzle.cross(index) } else { puzzle.toggle(index) }
+            self.sudokuView.puzzle = puzzle
+            if puzzle.solved { self.sudokuSolved(puzzle) }
+            else if !puzzle.clashes().isEmpty { self.sudokuNote.stringValue = L("Two share a row, a column or a colour. They are marked in red.") }
+            else { self.sudokuNote.stringValue = " " }
+            self.refreshSudoku()
         }
-        sudokuView.onPick = { [weak self] value in self?.placePicture(value) }
-        palette = (0..<6).map { value in ActionButton("") { [weak self] in self?.placePicture(value) } }
+        let sizes = NSSegmentedControl(labels: Self.boardSizes.map { "\($0)×\($0)" }, trackingMode: .selectOne, target: self, action: #selector(pickBoard(_:)))
+        sizes.controlSize = .small; sizes.selectedSegment = Self.boardSizes.firstIndex(of: boardSize) ?? 2
+        boardPicker = sizes
         let button = ActionButton("") { [weak self] in self?.startSudoku() }
         sudokuButton = button
-        if sudokuView.puzzle == nil { sudokuNote.stringValue = L("Fill the grid so no picture repeats.") }
-        let help = text(L("Every row, column and box holds each picture once. A clean solve pays 10 coins; each mistake costs 2. Keys 1 to 6 also place a picture."), 11, wrap: 360)
-        help.textColor = .secondaryLabelColor
         let hint = ActionButton("") { [weak self] in self?.sudokuHint() }
         hintButton = hint
-        return page(column([sudokuTitle, sudokuHud, sudokuView, row(palette, gap: 6), row([button, hint]), sudokuNote, help], gap: 6))
+        if sudokuView.puzzle == nil { sudokuNote.stringValue = L("One in every row, every column and every colour.") }
+        let help = text(L("Click a square to place or remove your pet. Right-click, or hold Control and click, to mark a square you have ruled out. Greyed squares are already covered."), 11, wrap: 430)
+        help.textColor = .secondaryLabelColor
+        return page(column([row([sudokuTitle, sudokuHud], gap: 12), sudokuView, row([sizes, button, hint], gap: 8), sudokuNote, help], gap: 6))
+    }
+
+    @objc private func pickBoard(_ sender: NSSegmentedControl) {
+        UserDefaults.standard.set(Self.boardSizes[sender.selectedSegment], forKey: "game.boardSize")
+        refreshSudoku()
     }
 
     private func startSudoku() {
         sudokuTired = startTired()
-        sudokuView.puzzle = Sudoku6.make(roll); sudokuView.selected = nil
-        sudokuNote.stringValue = sudokuTired ? L("No energy, so this game pays half.") : L("Pick an empty square, then pick what goes there.")
+        sudokuView.puzzle = PatchPuzzle.make(size: boardSize, roll); sudokuStart = Date()
+        sudokuNote.stringValue = sudokuTired ? L("No energy, so this game pays half.") : L("One in every row, every column and every colour.")
         refreshSudoku()
     }
 
-    private func placePicture(_ value: Int) {
-        guard var puzzle = sudokuView.puzzle, !puzzle.solved else { return }
-        guard let index = sudokuView.selected else { sudokuNote.stringValue = L("Pick an empty square first."); return }
-        let right = puzzle.place(value, at: index)
-        sudokuView.puzzle = puzzle
-        if !right {
-            sudokuNote.stringValue = String(format: L("That does not go there. Mistakes: %d"), puzzle.mistakes)
-        } else if puzzle.solved {
-            sudokuSolved(puzzle)
-        } else {
-            sudokuView.selected = nil; sudokuNote.stringValue = " "
-        }
-        refreshSudoku()
-    }
-
-    private func sudokuSolved(_ puzzle: Sudoku6) {
-        sudokuView.selected = nil
-        let paid = pay(Sudoku6.reward(mistakes: puzzle.mistakes), tired: sudokuTired)
-        sudokuNote.stringValue = String(format: L("Solved with %d mistakes. +%d 💰"), puzzle.mistakes, paid)
+    private func sudokuSolved(_ puzzle: PatchPuzzle) {
+        let seconds = Int(Date().timeIntervalSince(sudokuStart))
+        let paid = pay(PatchPuzzle.reward(size: puzzle.size), tired: sudokuTired)
+        sudokuNote.stringValue = String(format: L("Every row, column and colour has its pet, in %d s. +%d 💰"), seconds, paid)
         store.setRecord("sudoku", store.record("sudoku") + 1)
         onCheer?(nil)
     }
 
-    /// Fills the picked square, or the first empty one, for 2 coins.
+    /// Places one pet from the answer for 2 coins.
     private func sudokuHint() {
-        guard var puzzle = sudokuView.puzzle, !puzzle.solved, store.coins >= GameStore.sudokuHintCost,
-              let index = sudokuView.selected ?? puzzle.cells.firstIndex(where: { $0 == nil }), puzzle.reveal(index) else { return }
+        guard var puzzle = sudokuView.puzzle, !puzzle.solved, store.coins >= GameStore.sudokuHintCost, puzzle.hint() else { return }
         store.coins -= GameStore.sudokuHintCost
-        sudokuView.puzzle = puzzle; sudokuView.selected = nil
-        if puzzle.solved { sudokuSolved(puzzle) } else { sudokuNote.stringValue = L("One square filled in for you.") }
+        sudokuView.puzzle = puzzle
+        if puzzle.solved { sudokuSolved(puzzle) } else { sudokuNote.stringValue = L("One pet placed for you.") }
         refreshSudoku()
     }
 
     private func refreshSudoku() {
-        let pictures = symbols
-        sudokuView.symbols = pictures
-        let active = sudokuView.puzzle.map { !$0.solved } ?? false
-        for (value, button) in palette.enumerated() {
-            button.title = pictures.indices.contains(value) ? pictures[value] : "?"
-            button.isEnabled = active
-        }
+        sudokuView.face = avatarImage?()
+        let puzzle = sudokuView.puzzle
+        let active = puzzle.map { !$0.solved } ?? false
         sudokuTitle.stringValue = L(PetTheme.sudoku(avatarName?() ?? ""))
-        sudokuHud.stringValue = String(format: L("Mistakes %d   ·   Solved %d   ·   ⚡ %d"), sudokuView.puzzle?.mistakes ?? 0, store.record("sudoku"), store.energy)
-        sudokuButton?.title = startTitle(active ? L("Restart") : L("New puzzle"))
+        sudokuHud.stringValue = String(format: L("Placed %d/%d   ·   Solved %d   ·   ⚡ %d"), puzzle?.pets.count ?? 0, puzzle?.size ?? boardSize, store.record("sudoku"), store.energy)
+        let fresh = String(format: L("New %d×%d  ·  win %d 💰"), boardSize, boardSize, PatchPuzzle.reward(size: boardSize))
+        sudokuButton?.title = store.energy > 0 ? fresh + "  ·  ⚡ 1" : fresh + "  ·  " + L("half")
         hintButton?.title = String(format: L("Hint  ·  %d 💰"), GameStore.sudokuHintCost)
         hintButton?.isEnabled = active && store.coins >= GameStore.sudokuHintCost
+        boardPicker?.isEnabled = true
     }
 
     // MARK: Fishing

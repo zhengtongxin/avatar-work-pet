@@ -427,7 +427,6 @@ enum Lang {
         "Memory": "好记性",
         "Finish Match in 10 tries or fewer": "配对 10 次以内完成",
         "Solver": "解题高手",
-        "Solve 5 sudoku puzzles": "解出 5 道数独",
         "Strategist": "棋手",
         "Win 3 Gomoku games": "五子棋赢 3 局",
         "Quick paws": "快手",
@@ -548,7 +547,16 @@ enum Lang {
         "Rush hour! Triple income for 15 minutes.": "高峰期来了！15 分钟内收入三倍。",
         "📣 Rush hour: triple income for %d more min": "📣 高峰期：三倍收入还剩 %d 分钟",
         "📣 Next rush in %d h %d min": "📣 下一次高峰还要 %d 小时 %d 分钟",
-        "📣 Call a rush: triple income for 15 minutes": "📣 发起高峰期：15 分钟收入三倍"
+        "📣 Call a rush: triple income for 15 minutes": "📣 发起高峰期：15 分钟收入三倍",
+        "Two share a row, a column or a colour. They are marked in red.": "有两只在同一行、同一列或同一种颜色里，已经标红。",
+        "One in every row, every column and every colour.": "每一行、每一列、每一种颜色里，都只放一只。",
+        "Click a square to place or remove your pet. Right-click, or hold Control and click, to mark a square you have ruled out. Greyed squares are already covered.": "点一下格子放上或拿走宠物。右键点击，或按住 Control 再点，可以给排除掉的格子打叉。变灰的格子表示那一行、那一列或那种颜色已经有了。",
+        "Every row, column and colour has its pet, in %d s. +%d 💰": "每一行、每一列、每种颜色都放好了，用时 %d 秒。+%d 💰",
+        "One pet placed for you.": "帮你放好了一只。",
+        "Placed %d/%d   ·   Solved %d   ·   ⚡ %d": "已放 %d/%d   ·   已解 %d 题   ·   ⚡ %d",
+        "New %d×%d  ·  win %d 💰": "新的 %d×%d  ·  赢 %d 💰",
+        "half": "金币减半",
+        "Solve 5 patch puzzles": "解出 5 道色块谜题"
     ]
 }
 

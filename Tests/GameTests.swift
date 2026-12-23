@@ -223,6 +223,22 @@ import Foundation
         precondition(careful.state == .won && careful.open.count == 71)
         field.mark(mole); field.tap(mole, roll); precondition(field.state == .lost && field.woken == mole)
         field.tap(0, roll); precondition(field.state == .lost)
+        // Patch puzzle: one pet per row, column and colour.
+        for width in [6, 8, 20] {
+            let board = PatchPuzzle.make(size: width, roll)
+            precondition(board.patch.count == width * width && Set(board.patch) == Set(0..<width) && Set(board.answer) == Set(0..<width))
+            for row in 0..<width { precondition(board.patch[row * width + board.answer[row]] == row) }
+            if width <= 8 { precondition(PatchPuzzle.count(size: width, patch: board.patch, limit: 2) == 1) }
+            var play = board
+            play.toggle(0); play.toggle(1)
+            precondition(play.clashes() == [0, 1] && !play.solved && play.covered(2) && play.covered(width))
+            play.cross(5); precondition(play.crosses == [5]); play.cross(5); play.cross(0); precondition(play.crosses.isEmpty)
+            var hints = 0
+            while play.hint() { hints += 1 }
+            precondition(play.solved && hints <= width && play.clashes().isEmpty && !play.hint())
+            play.toggle(3); precondition(play.pets.count == width)
+        }
+        precondition(PatchPuzzle.reward(size: 6) == 5 && PatchPuzzle.reward(size: 10) == 10 && PatchPuzzle.reward(size: 20) == 25)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)

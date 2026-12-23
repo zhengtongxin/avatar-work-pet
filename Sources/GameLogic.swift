@@ -249,6 +249,104 @@ struct Sudoku6 {
     }
 }
 
+/// A square board cut into coloured patches, as many patches as the board is wide.
+/// The goal: one pet in every row, every column and every colour.
+struct PatchPuzzle {
+    let size: Int
+    /// The patch each square belongs to.
+    var patch: [Int]
+    /// One way to finish: the column of the pet in each row. Boards up to 8 wide have no other way.
+    var answer: [Int]
+    var pets = Set<Int>()
+    /// Squares the player has ruled out.
+    var crosses = Set<Int>()
+
+    /// Coins for a finished board.
+    static func reward(size: Int) -> Int { size <= 6 ? 5 : size <= 10 ? 10 : 25 }
+
+    /// Ways to place the pets, counted up to `limit`.
+    static func count(size: Int, patch: [Int], limit: Int) -> Int {
+        var columns = [Bool](repeating: false, count: size), patches = [Bool](repeating: false, count: size)
+        func place(_ row: Int) -> Int {
+            if row == size { return 1 }
+            var total = 0
+            for column in 0..<size where !columns[column] && !patches[patch[row * size + column]] {
+                columns[column] = true; patches[patch[row * size + column]] = true
+                total += place(row + 1)
+                columns[column] = false; patches[patch[row * size + column]] = false
+                if total >= limit { break }
+            }
+            return total
+        }
+        return place(0)
+    }
+
+    /// Picks an answer, then grows one patch outwards from each of its squares until the board is covered.
+    /// Small boards are redrawn until they have a single answer.
+    static func make(size: Int, _ roll: (Int) -> Int) -> PatchPuzzle {
+        var best: PatchPuzzle?
+        for _ in 0..<(size <= 8 ? 300 : 1) {
+            let answer = Shuffle.indexes(size, roll)
+            var patch = [Int](repeating: -1, count: size * size)
+            for row in 0..<size { patch[row * size + answer[row]] = row }
+            var open = size * size - size
+            while open > 0 {
+                // Any empty square next to a patch may join it.
+                var edge: [(Int, Int)] = []
+                for index in 0..<(size * size) where patch[index] < 0 {
+                    let x = index % size, y = index / size
+                    if x > 0, patch[index - 1] >= 0 { edge.append((index, patch[index - 1])) }
+                    if x < size - 1, patch[index + 1] >= 0 { edge.append((index, patch[index + 1])) }
+                    if y > 0, patch[index - size] >= 0 { edge.append((index, patch[index - size])) }
+                    if y < size - 1, patch[index + size] >= 0 { edge.append((index, patch[index + size])) }
+                }
+                let pick = edge[roll(edge.count)]
+                patch[pick.0] = pick.1; open -= 1
+            }
+            let puzzle = PatchPuzzle(size: size, patch: patch, answer: answer)
+            best = puzzle
+            if size > 8 || count(size: size, patch: patch, limit: 2) == 1 { break }
+        }
+        return best!
+    }
+
+    /// Squares that break a rule: two pets sharing a row, a column or a colour.
+    func clashes() -> Set<Int> {
+        var bad = Set<Int>()
+        let list = Array(pets)
+        for (i, a) in list.enumerated() {
+            for b in list[(i + 1)...] where a / size == b / size || a % size == b % size || patch[a] == patch[b] {
+                bad.insert(a); bad.insert(b)
+            }
+        }
+        return bad
+    }
+    var solved: Bool { pets.count == size && clashes().isEmpty }
+    /// True when a pet elsewhere already covers this square's row, column or colour.
+    func covered(_ index: Int) -> Bool {
+        pets.contains { $0 != index && ($0 / size == index / size || $0 % size == index % size || patch[$0] == patch[index]) }
+    }
+
+    /// Puts a pet on a square, or takes it away.
+    mutating func toggle(_ index: Int) {
+        guard patch.indices.contains(index), !solved else { return }
+        if pets.contains(index) { pets.remove(index) } else { pets.insert(index); crosses.remove(index) }
+    }
+    /// Marks or unmarks a square as ruled out.
+    mutating func cross(_ index: Int) {
+        guard patch.indices.contains(index), !solved, !pets.contains(index) else { return }
+        if crosses.contains(index) { crosses.remove(index) } else { crosses.insert(index) }
+    }
+    /// Places one pet from the answer, clearing whatever stood in its way. False when nothing is left to give.
+    @discardableResult mutating func hint() -> Bool {
+        guard !solved, let row = (0..<size).first(where: { !pets.contains($0 * size + answer[$0]) }) else { return false }
+        let spot = row * size + answer[row]
+        pets = pets.filter { !($0 / size == row || $0 % size == answer[row] || patch[$0] == patch[spot]) }
+        pets.insert(spot); crosses.remove(spot)
+        return true
+    }
+}
+
 /// Sixteen cards, eight pairs.
 struct MemoryGame {
     enum Outcome { case ignored, first, match, miss }
@@ -932,7 +1030,7 @@ final class GameStore {
                          Badge(id: "mine", icon: "⛏️", name: "Gold rush", need: "Dig up 20 coins in one go", coins: 15),
                          Badge(id: "snake", icon: "🐍", name: "Long snake", need: "Eat 15 bites in one Snake game", coins: 15),
                          Badge(id: "match", icon: "🃏", name: "Memory", need: "Finish Match in 10 tries or fewer", coins: 15),
-                         Badge(id: "sudoku", icon: "🧩", name: "Solver", need: "Solve 5 sudoku puzzles", coins: 15),
+                         Badge(id: "sudoku", icon: "🧩", name: "Solver", need: "Solve 5 patch puzzles", coins: 15),
                          Badge(id: "gomoku", icon: "⚫", name: "Strategist", need: "Win 3 Gomoku games", coins: 20),
                          Badge(id: "grab", icon: "🧺", name: "Quick paws", need: "Grab 20 treats in one game", coins: 15),
                          Badge(id: "2048", icon: "🔢", name: "2048!", need: "Make the 2048 tile", coins: 50),
