@@ -1155,7 +1155,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let level = levels[index]
             stationLabels[index].stringValue = "\(station.icon) " + L(dishes[index] ? GameStore.dishes[index] : station.name) + (level > 0 ? String(format: L("   Lv %d  ·  %d/h"), level, store.stationRate(index)) : String(format: L("   +%d/h"), station.base))
             let dish = dishButtons[index]
-            dish.isHidden = level == 0
+            // Kept in place but invisible until the station is bought, so every row lines up.
+            dish.alphaValue = level == 0 ? 0 : 1
             dish.title = dishes[index] ? "📖 ✓" : level < GameStore.dishLevel ? "📖 Lv \(GameStore.dishLevel)" : "📖 \(store.dishCost(index))"
             dish.isEnabled = store.dishReady(index) && store.coins >= store.dishCost(index)
             dish.toolTip = dishes[index] ? String(format: L("On the menu: %@"), L(GameStore.dishes[index]))
