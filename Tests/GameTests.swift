@@ -257,7 +257,23 @@ import Foundation
         defaults.set([10, 0, 0, 0, 0, 0], forKey: "game.shop.levels")
         precondition(store.shopStars == 10 && store.shopRank == 1 && store.shopRate == 21 && store.stationCost(0) == nil && store.nextRankStars == 12)
         store.coins = 99_999; precondition(!store.buyStation(0, now: later(700)) && store.buyStation(5, now: later(700)) && store.shopLevels[5] == 1)
+        // Dishes, helpers and decorations.
         for key in ["levels", "since", "shift", "orders"] { defaults.removeObject(forKey: "game.shop." + key) }
+        store.coins = 10_000
+        precondition(!store.hire(0, now: opening) && !store.decorate(0, now: opening) && !store.learnDish(0, now: opening))
+        precondition(store.buyStation(0, now: opening) && store.buyStation(0, now: opening) && !store.dishReady(0) && store.buyStation(0, now: opening) && store.dishReady(0))
+        precondition(store.shopRate == 6 && store.dishCost(0) == 60 && store.learnDish(0, now: opening) && !store.learnDish(0, now: opening) && store.stationRate(0) == 9 && store.shopRate == 9)
+        precondition(store.decorate(0, now: opening) && !store.decorate(0, now: opening) && store.decorate(1, now: opening) && store.shopRate == 9 * 110 / 100)
+        // No cashier: customers wait. With one, they are served into the till.
+        precondition(store.ordersWaiting(now: later(65)) == 3 && store.servedByCashier(now: later(65)) == 0 && store.tillCap == 8 * 3600 && store.orderGap == 1200)
+        precondition(store.hire(0, now: later(60)) && store.ordersWaiting(now: later(200)) == 0 && store.servedByCashier(now: later(60)) == 3 && store.servedByCashier(now: later(120)) == 6)
+        let takings = store.shopPending(now: later(120))
+        precondition(takings == 9 + 6 * store.orderPay && store.collectShop(now: later(120)) == takings && store.servedByCashier(now: later(121)) == 0 && store.taskProgress(7, logs: []) == 1)
+        precondition(store.hire(1, now: later(120)) && store.tillCap == 12 * 3600 && !store.tillFull(now: later(120 + 719)) && store.tillFull(now: later(120 + 720)))
+        precondition(store.hire(2, now: later(120)) && store.orderGap == 720 && store.servedByCashier(now: later(120 + 720)) == 60 && store.servedByCashier(now: later(9999)) == 60)
+        store.coins = 0
+        precondition(store.stationCost(0) == 82 && store.nextGoal()?.index == 1 && store.nextGoal()?.short == 80)
+        for key in ["levels", "since", "shift", "orders", "dishes", "staff", "decor"] { defaults.removeObject(forKey: "game.shop." + key) }
         store.coins = 0
 
         // Daily tasks: four a day, each collected once when done, then the bonus for all four.
@@ -273,6 +289,7 @@ import Foundation
         precondition(!store.checkInReady && !GameStore.badges.contains { store.badgeReady($0.id) })
         let purse = store.coins, power = store.energy
         for _ in 0..<3 { store.notePlay(); store.catchFish(Fishing.all[1]) }
+        store.noteTill()
         store.coins += 15
         precondition(store.feed(0))
         defaults.removeObject(forKey: "game.fedUntil")
