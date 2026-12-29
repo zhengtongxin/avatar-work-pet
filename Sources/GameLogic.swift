@@ -281,6 +281,13 @@ struct DealRound {
     var offerNumber = 0
     var finished = false
     var result = 0
+    var swapped = false
+
+    var lastOtherIndex: Int? {
+        guard let ownIndex = ownIndex, opened.count == cases.count - 2 else { return nil }
+        return cases.indices.first { $0 != ownIndex && !opened.contains($0) }
+    }
+    var canChooseFinal: Bool { !finished && offer == nil && lastOtherIndex != nil }
 
     static func make(_ roll: (Int) -> Int) -> DealRound {
         DealRound(cases: Shuffle.indexes(prizes.count, roll).map { prizes[$0] })
@@ -294,7 +301,7 @@ struct DealRound {
     /// Reveals a case and creates the next expert offer at each scheduled point.
     @discardableResult mutating func open(_ index: Int) -> Int? {
         guard own != nil, cases.indices.contains(index), index != ownIndex,
-              !opened.contains(index), offer == nil, !finished else { return nil }
+              !opened.contains(index), offer == nil, !finished, lastOtherIndex == nil else { return nil }
         opened.insert(index)
         let count = opened.count
         guard Self.offerAt.contains(count) else { return cases[index] }
@@ -320,8 +327,14 @@ struct DealRound {
     }
 
     mutating func keepCase() -> Int {
-        guard let own = own, !finished else { return result }
+        guard let own = own, canChooseFinal else { return result }
         result = own; finished = true
+        return result
+    }
+
+    mutating func swapCase() -> Int {
+        guard canChooseFinal, let index = lastOtherIndex else { return result }
+        result = cases[index]; swapped = true; finished = true
         return result
     }
 }
@@ -1146,7 +1159,7 @@ final class GameStore {
     /// Counts a game that was started, for the daily task.
     func notePlay() { var values = daily; values["games"] = (values["games"] ?? 0) + 1; daily = values; addShift() }
 
-    /// The first briefcase round is free each day. Further rounds cost 20 energy.
+    /// The first briefcase round is free each day. Further rounds cost 10 energy.
     @discardableResult func beginDealRound() -> Bool {
         regenerateEnergy()
         var values = daily
