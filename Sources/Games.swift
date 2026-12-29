@@ -810,7 +810,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var picker: NSSegmentedControl?
     /// The four sections at the top, then the games reached from the Games page.
     private static let sections = ["Shop", "Pet", "Games", "Tasks", "Week"]
-    private static let games = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048"]
+    private static let games = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let names = sections + games
     private var back: NSButton?
     private var tiles: [Tile] = []
@@ -877,6 +877,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var sudokuUndo: NSButton?, sudokuButton: NSButton?, sudokuTired = false, sudokuStart = Date(), boardPicker: NSSegmentedControl?
 
 
+    private let dealHud = text("", 13, .medium), dealNote = text("", 12, wrap: 420), dealOffer = text("", 20, .semibold)
+    private var dealRound: DealRound?, dealActive = false, dealStarted = false
+    private var dealCases: [NSButton] = [], dealStart: NSButton?, dealAccept: NSButton?, dealReject: NSButton?, dealKeep: NSButton?
+    private let higherHud = text("", 14, .medium), higherNote = text("", 13)
+    private var higherNumber: Int?, higherScore = 0, higherActive = false, higherTired = false, higherHigher: NSButton?, higherLower: NSButton?, higherStart: NSButton?
+    private let diceHud = text("", 14, .medium), diceNote = text("", 13)
+    private var diceStart: NSButton?, diceTired = false
+
     private let grid = GridView(), scoreLabel = text("", 13, .medium)
     private var board = Board2048()
     private let roll: (Int) -> Int = { Int.random(in: 0..<$0) }
@@ -920,7 +928,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let frame = NSRect(x: 0, y: 0, width: 480, height: 640)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage()]
+        let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(), dealPage(), higherPage(), dicePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
@@ -970,7 +978,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshTasks(); refreshGrab(); refreshShop(); refreshMoles()
+        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshTasks(); refreshGrab(); refreshShop(); refreshMoles(); refreshDeal(); refreshHigher(); refreshDice()
     }
 
     // MARK: Pet
@@ -1364,7 +1372,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         cafeRound = CafeRush(menu: menu, cashier: staff[0], cleaner: staff[1], greeter: staff[2], roll)
         cafeClock = ProcessInfo.processInfo.systemUptime
         cafeNote.stringValue = cafeTired ? L("No energy, so this game pays half.") : L("Tap the dishes in order. Serve quickly for tips!")
-        let timer = Timer(timeInterval: 0.20, repeats: true) { [weak self] _ in self?.tickCafe() }
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.tickCafe() }
         RunLoop.main.add(timer, forMode: .common); cafeTimer = timer
         refreshCafe()
     }
@@ -1406,7 +1414,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if cafeNote.stringValue.isEmpty { cafeNote.stringValue = L("Tap the dishes in order. Serve quickly for tips!") }
         cafeStart?.title = active ? L("Serving…") : startTitle(L("Start cafe shift"))
         cafeStart?.isEnabled = !active && store.shopRate > 0
-        for (i, button) in cafeButtons.enumerated() { button.isEnabled = active && (game?.menu.contains(i) ?? false) && (game?.readyIn ?? 1) <= 0 }
+        for (i, button) in cafeButtons.enumerated() { button.isEnabled = active && (game?.menu.contains(i) ?? false) }
     }
 
     private func refreshShop() {
@@ -1558,7 +1566,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         // Kept short: the numbers, the eight games, one button. The rules sit in a tooltip.
         tasks.isHidden = false
         hubHud.toolTip = help.stringValue; lucky.toolTip = help.stringValue
-        return page(column([strip, hubHud, row(Array(tiles[0..<3]), gap: 10), row(Array(tiles[3..<6]), gap: 10), row(Array(tiles[6..<9]), gap: 10), row([lucky, tasks], gap: 8), hubToday, hubEnergy], gap: 8))
+        return page(column([strip, hubHud, row(Array(tiles[0..<3]), gap: 10), row(Array(tiles[3..<6]), gap: 10), row(Array(tiles[6..<9]), gap: 10), row(Array(tiles[9..<12]), gap: 10), row([lucky, tasks], gap: 8), hubToday, hubEnergy], gap: 8))
     }
 
     /// The countdown remains current even when no coins or energy have changed.
@@ -1573,8 +1581,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func refreshHub() {
         guard tiles.count == Self.games.count else { return }
         hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %@ coins"), store.energy, Num.short(store.coins)) + (store.isFull() ? "   ·   " + L("😋 Games +50%") : "")
-        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢"]
-        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play")]
+        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "💼", "🔼", "🎲"]
+        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("beat the expert offer"), L("guess the next card"), L("roll for coins")]
         // Once there is a personal record, the tile shows it.
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
@@ -1586,6 +1594,142 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             tile.icon = icons[index]; tile.note = notes[index]
             tile.name = name == "Sudoku" ? L(PetTheme.sudoku(avatarName?() ?? "")) : L(name == "Grab" ? "Snack Grab" : name == "Moles" ? "Sleepy Moles" : name)
         }
+    }
+
+    // MARK: Deal or No Deal
+
+    private func dealPage() -> NSView {
+        dealCases = (0..<12).map { index in
+            let button = ActionButton(String(format: "💼 %02d", index + 1)) { [weak self] in self?.pressDealCase(index) }
+            button.widthAnchor.constraint(equalToConstant: 96).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 42).isActive = true
+            return button
+        }
+        let start = ActionButton("") { [weak self] in self?.startDeal() }; dealStart = start
+        let accept = ActionButton(L("Take the offer")) { [weak self] in self?.acceptDeal() }; dealAccept = accept
+        let reject = ActionButton(L("No deal")) { [weak self] in self?.rejectDeal() }; dealReject = reject
+        let keep = ActionButton(L("Keep my case")) { [weak self] in self?.keepDealCase() }; dealKeep = keep
+        return page(column([dealHud, row(Array(dealCases[0..<4]), gap: 6), row(Array(dealCases[4..<8]), gap: 6), row(Array(dealCases[8..<12]), gap: 6), dealOffer, row([accept, reject], gap: 8), keep, dealNote, start], gap: 9))
+    }
+
+    private func startDeal() {
+        guard store.beginDealRound() else { dealNote.stringValue = L("You need 20 energy for another round today."); refreshDeal(); return }
+        dealRound = DealRound.make(roll); dealActive = true; dealStarted = true
+        dealNote.stringValue = L("Choose one case to keep, then open three cases for the expert's first offer.")
+        refreshDeal()
+    }
+
+    private func pressDealCase(_ index: Int) {
+        guard dealActive, var game = dealRound else { return }
+        if game.own == nil {
+            guard game.chooseOwn(index) else { return }
+            dealNote.stringValue = L("Your case is locked. Open the other cases to reveal prizes.")
+        } else if let prize = game.open(index) {
+            dealNote.stringValue = String(format: L("Case %02d contains %@."), index + 1, Num.short(prize))
+        } else { return }
+        dealRound = game; refreshDeal()
+    }
+
+    private func acceptDeal() {
+        guard var game = dealRound, let offer = game.offer else { return }
+        let wins = (game.own ?? 0) > offer
+        let paid = pay(game.accept(), tired: false)
+        dealRound = game; dealActive = false
+        dealNote.stringValue = wins ? String(format: L("Your case beat the offer. You take %@ 💰."), Num.short(paid)) : L("Your case was below the offer. No money this round.")
+        refresh()
+    }
+
+    private func rejectDeal() {
+        guard var game = dealRound else { return }
+        game.reject(); dealRound = game
+        dealNote.stringValue = L("No deal. Open more cases, or keep your own case for its prize.")
+        refreshDeal()
+    }
+
+    private func keepDealCase() {
+        guard var game = dealRound else { return }
+        let paid = pay(game.keepCase(), tired: false)
+        dealRound = game; dealActive = false
+        dealNote.stringValue = String(format: L("You kept your case and won %@ 💰."), Num.short(paid))
+        refresh()
+    }
+
+    private func refreshDeal() {
+        let game = dealRound
+        dealHud.stringValue = store.dealPlayedToday
+            ? String(format: L("⚡ %d · Daily free round used · another round costs 20 ⚡"), store.energy)
+            : String(format: L("⚡ %d · Your first round today is free"), store.energy)
+        for index in dealCases.indices {
+            if let game = game, game.ownIndex == index { dealCases[index].title = "🔒 " + L("Your case") }
+            else if let game = game, game.opened.contains(index) { dealCases[index].title = String(format: L("%02d · %@"), index + 1, Num.short(game.cases[index])) }
+            else { dealCases[index].title = String(format: L("💼 %02d"), index + 1) }
+            dealCases[index].isEnabled = dealActive && game?.offer == nil && game?.ownIndex != index && !(game?.opened.contains(index) ?? false)
+        }
+        dealOffer.stringValue = game?.offer.map { String(format: L("Expert offer: %@ 💰"), Num.short($0)) } ?? ""
+        dealAccept?.isHidden = game?.offer == nil || !dealActive
+        dealReject?.isHidden = game?.offer == nil || !dealActive
+        dealKeep?.isHidden = !dealActive || game?.own == nil
+        dealStart?.title = store.dealPlayedToday ? L("Play another round · ⚡ 20") : L("Start today's free round")
+        dealStart?.isEnabled = !dealActive && (!store.dealPlayedToday || store.energy >= 20)
+        if !dealStarted { dealNote.stringValue = L("Pick a case, open cases, then take an offer if your case is worth more. No deal lets you keep playing.") }
+    }
+
+    // MARK: Higher or Lower
+
+    private func higherPage() -> NSView {
+        higherHigher = ActionButton(L("Higher")) { [weak self] in self?.guessHigher(true) }
+        higherLower = ActionButton(L("Lower")) { [weak self] in self?.guessHigher(false) }
+        higherStart = ActionButton(L("Start")) { [weak self] in self?.startHigher() }
+        return page(column([text(L("Guess the next card"), 19, .semibold), higherHud, row([higherHigher!, higherLower!], gap: 12), higherNote, higherStart], gap: 12))
+    }
+
+    private func startHigher() {
+        higherTired = startTired(); higherNumber = roll(13) + 1; higherScore = 0; higherActive = true
+        higherNote.stringValue = L("Will the next card be higher or lower?")
+        refreshHigher()
+    }
+
+    private func guessHigher(_ higher: Bool) {
+        guard higherActive, let current = higherNumber else { return }
+        let next = roll(13) + 1
+        if (higher && next > current) || (!higher && next < current) { higherScore += 1 }
+        higherNumber = next
+        if higherScore >= 5 || next == current {
+            let paid = pay(higherScore * 3, tired: higherTired)
+            higherNote.stringValue = String(format: L("Round over: %d correct · +%d 💰"), higherScore, paid)
+            higherActive = false
+        } else { higherNote.stringValue = String(format: L("The next card was %d. Keep going."), next) }
+        refreshHigher()
+    }
+
+    private func refreshHigher() {
+        higherHud.stringValue = higherNumber.map { String(format: L("Current card: %d · Correct: %d/5 · ⚡ %d"), $0, higherScore, store.energy) } ?? L("Start a round to draw a card.")
+        higherHigher?.isEnabled = higherActive; higherLower?.isEnabled = higherActive
+        higherStart?.title = higherActive ? L("Playing…") : startTitle(L("New round"))
+        higherStart?.isEnabled = !higherActive
+    }
+
+    // MARK: Lucky Dice
+
+    private func dicePage() -> NSView {
+        diceStart = ActionButton(L("Roll the dice")) { [weak self] in self?.rollDice() }
+        return page(column([text(L("Lucky Dice"), 19, .semibold), diceHud, diceNote, diceStart!], gap: 12))
+    }
+
+    private func rollDice() {
+        diceTired = startTired()
+        let face = roll(6) + 1
+        let prize = [0, 1, 2, 4, 8, 16, 40][face]
+        let paid = pay(prize, tired: diceTired)
+        diceHud.stringValue = String(format: L("You rolled %d · +%d 💰"), face, paid)
+        diceNote.stringValue = L("A new roll starts another round and uses 1 energy.")
+        diceStart?.title = startTitle(L("Roll again"))
+    }
+
+    private func refreshDice() {
+        if diceHud.stringValue.isEmpty { diceHud.stringValue = L("Roll once for a quick coin prize.") }
+        diceStart?.title = startTitle(L("Roll the dice"))
+        diceStart?.isEnabled = true
     }
 
     // MARK: Tasks
