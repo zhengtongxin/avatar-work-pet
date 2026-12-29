@@ -464,8 +464,9 @@ final class PetView: NSView {
         // The hat comes off while the pet is moving about.
         if let worn = accessory, playing == nil {
             let centred = NSMutableParagraphStyle(); centred.alignment = .center
-            NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 25), .paragraphStyle: centred])
-                .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY - 3, width: Self.avatarBox.width, height: 32))
+            // Keep hats and bows seated on the standardized head position instead of floating above the avatar.
+            NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 22), .paragraphStyle: centred])
+                .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY + 2, width: Self.avatarBox.width, height: 30))
         }
         NSGraphicsContext.restoreGraphicsState()
         // A photo gets a small picture for each move; a well-fed pet jumps with a heart.
