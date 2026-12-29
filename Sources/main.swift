@@ -37,6 +37,8 @@ final class App: NSObject, NSApplicationDelegate {
         if let id = Bundle.main.bundleIdentifier {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
+        let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+        let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: prefs.bool(forKey: "welcomed"))
         prefs.register(defaults: ["collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
@@ -100,6 +102,11 @@ final class App: NSObject, NSApplicationDelegate {
             window.setFrameOrigin(NSPoint(x: area.maxX - window.frame.width - 24, y: area.maxY - window.frame.height - 24))
         }
         window.orderFrontRegardless()
+        if updateGift > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.pet.flash(String(format: L("🎁 Update gift: +%d energy"), updateGift), seconds: 6)
+            }
+        }
         if firstLaunch { DispatchQueue.main.async { [weak self] in self?.welcome() } }
         prefs.set(true, forKey: "welcomed")
         checkDaily()

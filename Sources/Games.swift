@@ -1624,7 +1624,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         guard content != nil else { return }
         hubEnergy.textColor = .secondaryLabelColor
         let recharge = store.nextEnergySeconds().map { String(format: L("Next ⚡ in %d min · Natural cap %d"), max(1, ($0 + 59) / 60), store.energyRegenLimit) } ?? String(format: L("Natural recharge full · Cap %d"), store.energyRegenLimit)
-        hubEnergy.stringValue = recharge + "\n" + String(format: L("Success bonus %d/6 ⚡ today · Feed, fortune and tasks earn more"), store.earnedGameEnergy) + "\n" + String(format: L("Total energy cap: %d"), GameStore.energyCap)
+        hubEnergy.stringValue = recharge + "\n" + String(format: L("Success bonus %d/6 ⚡ today · Feed, fortune and tasks earn more"), store.earnedGameEnergy) + "\n" + String(format: L("Daily energy cap: %d"), GameStore.energyCap) + (store.updateBonusEnergy > 0 ? "\n" + String(format: L("🎁 Update bonus remaining: %d ⚡"), store.updateBonusEnergy) : "")
         hubEnergy.isHidden = false
     }
 

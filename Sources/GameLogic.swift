@@ -1164,8 +1164,7 @@ final class GameStore {
         regenerateEnergy()
         var values = daily
         if values["dealPlayed"] == 1 {
-            guard energy >= 10 else { return false }
-            values["energy"] = energy - 10
+            guard deductEnergy(10, values: &values, now: Date()) else { return false }
         }
         values["dealPlayed"] = 1
         values["games"] = (values["games"] ?? 0) + 1
@@ -1581,7 +1580,7 @@ final class GameStore {
         return gain
     }
     func nextEnergySeconds(now: Date = Date()) -> Int? {
-        guard energy < energyRegenLimit else { return nil }
+        guard regularEnergy < energyRegenLimit else { return nil }
         let time = Int(now.timeIntervalSince1970)
         let savedAnchor = daily["regenAt"] ?? 0
         let anchor = savedAnchor > 0 ? savedAnchor : time
@@ -1594,13 +1593,26 @@ final class GameStore {
     /// Spend one point after applying any due natural recovery.
     @discardableResult func consumeEnergy(now: Date = Date()) -> Bool {
         regenerateEnergy(now: now)
-        guard energy > 0 else { return false }
         var values = daily
-        values["energy"] = energy - 1
+        guard deductEnergy(1, values: &values, now: now) else { return false }
+        daily = values; onChange?(); return true
+    }
+
+    /// Spend today's ordinary energy first, then the persistent update gift balance.
+    private func deductEnergy(_ cost: Int, values: inout [String: Int], now: Date) -> Bool {
+        let regular = min(Self.energyCap, max(0, values["energy"] ?? startEnergy))
+        guard regular + updateBonusEnergy >= cost else { return false }
+        let spent = min(regular, cost)
+        values["energy"] = regular - spent
+        if cost > spent {
+            var state = updateEnergyState
+            state["balance"] = updateBonusEnergy - (cost - spent)
+            updateEnergyState = state
+        }
         if values["energy"]! < energyRegenLimit && (values["regenAt"] ?? 0) == 0 {
             values["regenAt"] = Int(now.timeIntervalSince1970)
         }
-        daily = values; onChange?(); return true
+        return true
     }
     /// Reward actual success, not starting and immediately quitting a game.
     /// Two qualifying rounds or 2048 milestones earn one energy, up to six daily.
@@ -1631,10 +1643,39 @@ final class GameStore {
     /// What the basket sells for right now.
     func sellValue(now: Date = Date()) -> Int { arcadePay(basketValue, now: now) }
 
-    /// Spent on digs and casts. 5 a day, plus what logging earns.
+    /// Update gifts are stored outside daily progress, so they survive midnight and the ordinary cap.
+    private var updateEnergyState: [String: Int] {
+        get { d.dictionary(forKey: "game.updateEnergy") as? [String: Int] ?? [:] }
+        set { d.set(newValue, forKey: "game.updateEnergy") }
+    }
+    var updateBonusEnergy: Int { max(0, updateEnergyState["balance"] ?? 0) }
+    private var regularEnergy: Int { min(Self.energyCap, max(0, daily["energy"] ?? startEnergy)) }
+
+    /// The first launch of a higher build grants 50 energy only once. No reward for downgrades.
+    @discardableResult func grantUpdateEnergy(build: Int, existingInstall: Bool) -> Int {
+        var state = updateEnergyState
+        let previous = state["build"] ?? 0
+        guard build > previous else { return 0 }
+        let gift = previous > 0 || existingInstall ? 50 : 0
+        state["build"] = build
+        state["balance"] = updateBonusEnergy + gift
+        updateEnergyState = state
+        if gift > 0 { onChange?() }
+        return gift
+    }
+
+    /// Total spendable energy: ordinary daily energy plus unspent version gifts.
     var energy: Int {
-        get { min(Self.energyCap, max(0, daily["energy"] ?? startEnergy)) }
-        set { var values = daily; values["energy"] = min(Self.energyCap, max(0, newValue)); daily = values; onChange?() }
+        get { regularEnergy + updateBonusEnergy }
+        set {
+            let total = max(0, newValue)
+            var state = updateEnergyState
+            let bonus = min(updateBonusEnergy, total)
+            if bonus != updateBonusEnergy { state["balance"] = bonus; updateEnergyState = state }
+            var values = daily
+            values["energy"] = min(Self.energyCap, total - bonus)
+            daily = values; onChange?()
+        }
     }
     /// Fish caught but not sold yet.
     var basket: [String: Int] {
