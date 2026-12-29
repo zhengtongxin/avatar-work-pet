@@ -73,10 +73,10 @@ final class App: NSObject, NSApplicationDelegate {
         pet.onCoins = { [weak self] in self?.openPlay() }
         pet.onFortune = { [weak self] in
             guard let self = self, self.gameStore.fortune == nil else { return }
-            _ = self.gameStore.drawFortune(Int.random(in: 0..<Fortune.lines.count))
+            _ = self.gameStore.drawDailyFortune { Int.random(in: 0..<$0) }
             self.refresh()
             self.pet.play(.pop)
-            self.pet.flash(String(format: L("⚡ +1  ·  %d energy to play"), self.gameStore.energy))
+            self.pet.flash(String(format: L("⚡ +%d  ·  %d energy to play"), GameStore.fortuneEnergy, self.gameStore.energy))
         }
         lastCoins = gameStore.coins
         gameStore.onChange = { [weak self] in
@@ -290,6 +290,9 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func refresh() {
+        gameStore.regenerateEnergy()
+        playWindow.refreshEnergyClock()
+        pet.hungry = !gameStore.isFull(); pet.energy = gameStore.energy; pet.gift = gameStore.giftWaiting(logs: activity.counts())
         ringReminders()
         pet.fortune = fortuneText()
         let counts = activity.counts(); if counts != pet.counts { pet.counts = counts }

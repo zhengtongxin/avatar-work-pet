@@ -37,19 +37,19 @@ import Foundation
         precondition(GameStore(defaults: defaults).basket.isEmpty)
         defaults.removeObject(forKey: "game.fish"); defaults.removeObject(forKey: "game.coins")
         let store = GameStore(defaults: defaults); var day = "2026-12-15"; store.today = { day }
-        precondition(store.energy == 5 && !store.feed(0))
+        precondition(store.energy == 10 && !store.feed(0))
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         // Logging gives energy, never coins.
-        precondition(store.recordActivity(2, now: t0) && store.energy == 6 && store.coins == 0)
+        precondition(store.recordActivity(2, now: t0) && store.energy == 11 && store.coins == 0)
         for _ in 0..<10 { precondition(!store.recordActivity(2, now: t0.addingTimeInterval(60))) }
-        precondition(store.energy == 6 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 1740)
+        precondition(store.energy == 11 && store.wait(for: 2, now: t0.addingTimeInterval(60)) == 1740)
         // Logging a different activity does not get around the wait.
-        precondition(!store.recordActivity(1, now: t0.addingTimeInterval(60)) && !store.recordActivity(0, now: t0.addingTimeInterval(1700)) && store.energy == 6)
-        precondition(store.recordActivity(1, now: t0.addingTimeInterval(1800)) && store.energy == 7)
-        store.undoActivity(1); precondition(store.energy == 6 && store.earnedToday == 1)
-        store.undoActivity(1); precondition(store.energy == 6)
+        precondition(!store.recordActivity(1, now: t0.addingTimeInterval(60)) && !store.recordActivity(0, now: t0.addingTimeInterval(1700)) && store.energy == 11)
+        precondition(store.recordActivity(1, now: t0.addingTimeInterval(1800)) && store.energy == 12)
+        store.undoActivity(1); precondition(store.energy == 11 && store.earnedToday == 1)
+        store.undoActivity(1); precondition(store.energy == 11)
         for step in 1...40 { store.recordActivity(step % 3, now: t0.addingTimeInterval(1800 + Double(step) * 1900)) }
-        precondition(store.earnedToday == 15 && store.energy == 20 && store.coins == 0)
+        precondition(store.earnedToday == 15 && store.energy == 25 && store.coins == 0)
         // Fish pay only when sold.
         store.catchFish(Fishing.all[4]); store.catchFish(Fishing.all[0])
         precondition(store.coins == 0 && store.fish["🦀"] == 1 && store.basketValue == 6)
@@ -62,10 +62,11 @@ import Foundation
         precondition(store.feed(0) && store.coins == 5 && store.xp == 10)
         // The biscuit keeps the pet full for 6 hours, and a full pet earns a fifth more.
         precondition(store.isFull() && store.fullSeconds() > 5 * 3600 && store.fullSeconds() <= 6 * 3600)
+        precondition(store.arcadePay(10) == 15)
         precondition(store.withBonus(10) == 12 && store.withBonus(4) == 4 && !store.isFull(now: Date().addingTimeInterval(7 * 3600)))
         precondition(store.withBonus(10, now: Date().addingTimeInterval(7 * 3600)) == 10)
         defaults.removeObject(forKey: "game.fedUntil")
-        precondition(!store.isFull() && store.startEnergy == 5)
+        precondition(!store.isFull() && store.startEnergy == 10)
         // Levels: more energy each morning and fewer old boots.
         precondition(PetCare.perk(level: 1) == 0 && PetCare.perk(level: 3) == 2 && PetCare.perk(level: 9) == 5)
         precondition(Fishing.pick(3, level: 6).icon == "🥾" && Fishing.pick(4, level: 6).icon == "🐟" && Fishing.pick(99, level: 6).icon == "🐳")
@@ -76,7 +77,7 @@ import Foundation
         store.coins = 160
         precondition(store.chooseAccessory(1) && store.coins == 10 && store.wearing == "🎀")
         precondition(store.chooseAccessory(1) && store.wearing == nil && store.coins == 10 && store.chooseAccessory(1) && store.wearing == "🎀")
-        precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 10 && store.energy == 21)
+        precondition(store.drawFortune(3) == 3 && store.drawFortune(9) == 3 && store.coins == 10 && store.energy == 29)
         // Each 2048 game pays at 512, 1024 and 2048, once per game.
         let money = store.coins
         precondition(store.nextTilePay(top: 64)?.tile == 512 && store.record("snake") == 0)
@@ -90,7 +91,49 @@ import Foundation
         precondition(WeekStats.streak([]) == 0 && WeekStats.streak([1, 0, 2, 3]) == 2 && WeekStats.streak([1, 2, 0]) == 2 && WeekStats.streak([1, 0, 0]) == 0)
         store.board = fresh; precondition(GameStore(defaults: defaults).board == fresh)
         day = "2026-12-16"
-        precondition(store.energy == 5 && store.fortune == nil && store.earnedToday == 0 && store.coins == 33)
+        precondition(store.energy == 10 && store.fortune == nil && store.earnedToday == 0 && store.coins == 33)
+
+        // Renewable energy, fed recovery, success limit and non-repeating fortunes.
+        let rechargeName = name + ".Recharge"
+        let rechargeDefaults = UserDefaults(suiteName: rechargeName)!
+        defer { rechargeDefaults.removePersistentDomain(forName: rechargeName) }
+        let recharge = GameStore(defaults: rechargeDefaults)
+        var rechargeDay = "2027-01-01"; recharge.today = { rechargeDay }
+        precondition(recharge.energy == 10 && recharge.energyRegenLimit == 12)
+        precondition(recharge.regenerateEnergy(now: t0) == 0 && recharge.nextEnergySeconds(now: t0) == 600)
+        precondition(recharge.regenerateEnergy(now: t0.addingTimeInterval(599)) == 0)
+        precondition(recharge.regenerateEnergy(now: t0.addingTimeInterval(600)) == 1 && recharge.energy == 11)
+        precondition(recharge.regenerateEnergy(now: t0.addingTimeInterval(1200)) == 1 && recharge.energy == 12)
+        precondition(recharge.regenerateEnergy(now: t0.addingTimeInterval(3600)) == 0 && recharge.nextEnergySeconds(now: t0.addingTimeInterval(3600)) == nil)
+        let t1 = t0.addingTimeInterval(3600)
+        precondition(recharge.consumeEnergy(now: t1) && recharge.energy == 11)
+        precondition(recharge.regenerateEnergy(now: t1.addingTimeInterval(600)) == 1)
+        recharge.energy = 0; recharge.coins = 15
+        let t2 = t1.addingTimeInterval(600)
+        precondition(recharge.feed(0, now: t2) && recharge.energy == 2)
+        precondition(recharge.nextEnergySeconds(now: t2) == 300 && recharge.arcadePay(10, now: t2) == 15)
+        precondition(recharge.regenerateEnergy(now: t2.addingTimeInterval(299)) == 0)
+        precondition(recharge.regenerateEnergy(now: t2.addingTimeInterval(300)) == 1 && recharge.energy == 3)
+        let t3 = t2.addingTimeInterval(300)
+        rechargeDefaults.set(Int(t3.timeIntervalSince1970) + 100, forKey: "game.fedUntil")
+        precondition(recharge.nextEnergySeconds(now: t3) == 500)
+        precondition(recharge.regenerateEnergy(now: t3.addingTimeInterval(499)) == 0)
+        precondition(recharge.regenerateEnergy(now: t3.addingTimeInterval(500)) == 1)
+        precondition(recharge.recordGameFinish(baseCoins: 2) == 0)
+        let startingPower = recharge.energy
+        for _ in 0..<20 { recharge.recordGameFinish(baseCoins: 3) }
+        precondition(recharge.energy == startingPower + 6 && recharge.earnedGameEnergy == 6)
+        precondition(GameStore.checkInEnergy(day: 1) == 3 && GameStore.checkInEnergy(day: 7) == 5)
+        precondition(Fortune.lines.count == 128 && Set(Fortune.lines.map { $0.text }).count == 128)
+        var draws = Set<Int>()
+        for index in 0..<31 {
+            rechargeDay = "fortune-\(index)"
+            let draw = recharge.drawDailyFortune { _ in 0 }
+            precondition(draws.insert(draw).inserted && recharge.energy == recharge.startEnergy + 2)
+            precondition(recharge.drawDailyFortune { $0 - 1 } == draw && recharge.energy == recharge.startEnergy + 2)
+        }
+        rechargeDay = "fortune-31"
+        precondition(recharge.drawDailyFortune { _ in 0 } == 0 && recharge.fortuneHistory.count == 30)
 
         // Miner: a find straight below the claw comes up and pays; a miss pays nothing; the clock ends the dig.
         var dig = MinerRound(items: [MinerRound.Item(kind: .gold, x: 180, y: 200, radius: 15, value: 3, speed: 115)])
@@ -271,6 +314,11 @@ import Foundation
             perfect.step(0.4, roll)
         }
         precondition(perfect.served == CafeRush.maxOrders && perfect.bestCombo == 8 && perfect.earned > 60)
+        var helped = CafeRush(menu: [0], cashier: true, cleaner: true, greeter: true) { _ in 0 }
+        precondition(helped.orderLimit == 10 && helped.patience == 11)
+        precondition(helped.serve(0, roll) == 1)
+        helped.step(0.4, roll)
+        precondition(helped.serve(0, roll) == 2 && helped.earned == 8)
         precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 6)
         precondition(ArcadeEconomy.reward(10, stars: 17) == 60 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
         // Golden snake food and treat combo rewards.
@@ -372,7 +420,7 @@ import Foundation
         precondition(collected == list.reduce(0) { $0 + GameStore.tasks[$1].coins })
         let unset = (0..<GameStore.tasks.count).first { !list.contains($0) }!
         precondition(store.claimTask(unset, logs: logs) == 0)
-        precondition(store.claimAllTasks() == 6 && store.claimAllTasks() == 0 && store.energy == power + 1 && !store.giftWaiting(logs: logs))
+        precondition(store.claimAllTasks() == 6 && store.claimAllTasks() == 0 && store.energy == power + 9 && !store.giftWaiting(logs: logs))
         precondition(store.coins == purse + collected + 6)
         for id in GameStore.badges.map({ $0.id }) where store.badgeReady(id) { store.claimBadge(id) }
         day = "2027-03-02"

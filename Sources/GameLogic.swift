@@ -3,11 +3,11 @@ import Foundation
 /// Raising the pet: coins buy snacks (XP) and accessories.
 enum PetCare {
     /// `hours`: how long the snack keeps the pet full.
-    struct Snack { let name: String; let icon: String; let cost: Int; let xp: Int; let hours: Int }
+    struct Snack { let name: String; let icon: String; let cost: Int; let xp: Int; let hours: Int; let energy: Int }
     struct Accessory { let name: String; let icon: String; let cost: Int }
-    static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10, hours: 6),
-                         Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25, hours: 12),
-                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60, hours: 30)]
+    static let snacks = [Snack(name: "Biscuit", icon: "🍪", cost: 15, xp: 10, hours: 6, energy: 2),
+                         Snack(name: "Milk", icon: "🥛", cost: 30, xp: 25, hours: 12, energy: 4),
+                         Snack(name: "Cake", icon: "🍰", cost: 60, xp: 60, hours: 30, energy: 8)]
     static let accessories = [Accessory(name: "Flower", icon: "🌸", cost: 100),
                               Accessory(name: "Bow", icon: "🎀", cost: 150),
                               Accessory(name: "Cap", icon: "🧢", cost: 220),
@@ -19,6 +19,8 @@ enum PetCare {
     static func perk(level: Int) -> Int { min(5, max(0, level - 1)) }
     /// A full pet earns a fifth more coins, rounded down.
     static func boost(_ coins: Int) -> Int { coins * 6 / 5 }
+    /// Active games get a larger reward for caring for the pet.
+    static func gameBoost(_ coins: Int) -> Int { coins * 3 / 2 }
     /// Half pay for a game played without energy. A real reward never drops to nothing.
     static func halved(_ coins: Int) -> Int { coins > 0 ? max(1, coins / 2) : 0 }
     /// XP at which a level starts.
@@ -95,7 +97,103 @@ enum Fortune {
         (3, "Not every day needs a headline."),
         (3, "Stretch your shoulders; they have carried a lot."),
         (3, "Write it down before you forget it."),
-        (3, "An early night is today's best plan.")]
+        (3, "An early night is today's best plan."),
+        (0, "A thoughtful reply opens a new door."),
+        (0, "Your quiet effort gets noticed."),
+        (0, "A clever shortcut saves the day."),
+        (0, "Good news finds its way to you."),
+        (0, "A difficult conversation goes smoothly."),
+        (0, "You find exactly what you need."),
+        (0, "A fresh idea makes things click."),
+        (0, "Your patience pays off beautifully."),
+        (0, "A tiny surprise makes you smile."),
+        (0, "The right person lends a hand."),
+        (0, "An unexpected compliment lifts you."),
+        (0, "A bold little step brings progress."),
+        (0, "What seemed stuck begins to move."),
+        (0, "A promising idea becomes real."),
+        (0, "Your kindness comes back to you."),
+        (0, "A lucky detail makes the difference."),
+        (0, "Good timing is on your side."),
+        (0, "A solution appears in plain sight."),
+        (0, "You handle a surprise with grace."),
+        (0, "A plan finally falls into place."),
+        (0, "A small reward feels truly earned."),
+        (0, "You are closer than you think."),
+        (0, "A useful connection finds you."),
+        (0, "A little courage brings a big smile."),
+        (1, "A tidy desk clears your thoughts."),
+        (1, "Your next idea deserves a chance."),
+        (1, "A friend brings an unexpected laugh."),
+        (1, "Small changes make work feel lighter."),
+        (1, "You find a better way to begin."),
+        (1, "A kind word stays with you."),
+        (1, "Something familiar feels fresh again."),
+        (1, "Your effort is adding up."),
+        (1, "A clear plan gives you confidence."),
+        (1, "A useful lesson stays with you."),
+        (1, "A favourite tune lifts your mood."),
+        (1, "A simple fix brings relief."),
+        (1, "Your best ideas need breathing room."),
+        (1, "A little focus takes you far."),
+        (1, "A friendly face brightens your day."),
+        (1, "You learn something worth keeping."),
+        (1, "A fresh perspective helps you grow."),
+        (1, "Your pet believes in you."),
+        (1, "A comfortable rhythm finds you."),
+        (1, "A small choice brings peace."),
+        (1, "A task feels easier after a break."),
+        (1, "A useful note saves future effort."),
+        (1, "A shared laugh brings people closer."),
+        (1, "A pleasant surprise awaits."),
+        (2, "Give your eyes a little rest."),
+        (2, "Make space for a deep breath."),
+        (2, "Pick progress over perfection."),
+        (2, "Begin with the smallest step."),
+        (2, "A pause can be productive too."),
+        (2, "Put the tangled thoughts on paper."),
+        (2, "Let the easy task build momentum."),
+        (2, "Ask for help before feeling stuck."),
+        (2, "Treat yourself with kindness."),
+        (2, "A little movement brings new energy."),
+        (2, "Your pace is perfectly yours."),
+        (2, "Keep what matters within reach."),
+        (2, "Take a sip and reset."),
+        (2, "A question can unlock a solution."),
+        (2, "Let a messy draft be a beginning."),
+        (2, "Finish what is within reach."),
+        (2, "Protect a pocket of quiet."),
+        (2, "Release what you cannot control."),
+        (2, "A softer approach may work better."),
+        (2, "Notice the little victories."),
+        (2, "You can change your approach."),
+        (2, "Give your shoulders a stretch."),
+        (2, "Keep your favourite snack nearby."),
+        (2, "Try curiosity instead of worry."),
+        (3, "Steady steps are still progress."),
+        (3, "Not every problem needs fixing."),
+        (3, "Your quiet moments have value."),
+        (3, "Leave some room for yourself."),
+        (3, "You do not have to rush."),
+        (3, "A clean workspace feels peaceful."),
+        (3, "Choose the effort you can sustain."),
+        (3, "Patience is a useful skill."),
+        (3, "Your pet is happy you are here."),
+        (3, "A routine can be comforting."),
+        (3, "Let your mind wander for a moment."),
+        (3, "A little order feels reassuring."),
+        (3, "Today is enough as it is."),
+        (3, "Rest is part of doing well."),
+        (3, "A familiar task builds confidence."),
+        (3, "Do what you can with care."),
+        (3, "A simple plan suits a steady day."),
+        (3, "You deserve a peaceful moment."),
+        (3, "Leave perfection to another day."),
+        (3, "Small comforts make a difference."),
+        (3, "The world can wait a little."),
+        (3, "Your next breath is a fresh start."),
+        (3, "Enjoy the familiar things."),
+        (3, "Let your pet keep you company.")]
 }
 
 /// One 30-second dig: a claw swings from the top, drops when fired, and pulls up whatever it hits.
@@ -480,19 +578,22 @@ struct CafeRush {
     static let duration = 45.0
     static let maxOrders = 8
     let menu: [Int]
+    let cashier: Bool, cleaner: Bool, greeter: Bool
+    var orderLimit: Int { Self.maxOrders + (greeter ? 2 : 0) }
+    var patienceLimit: Double { max(4, 9 - Double(served) * 0.5) + (cleaner ? 2 : 0) }
     var order: [Int] = []
     var progress = 0, served = 0, combo = 0, bestCombo = 0, earned = 0
     var left = CafeRush.duration, patience = 0.0, readyIn = 0.0
-    var over: Bool { left <= 0 || served >= Self.maxOrders || menu.isEmpty }
-    init(menu: [Int], _ roll: (Int) -> Int) {
-        self.menu = menu
+    var over: Bool { left <= 0 || served >= orderLimit || menu.isEmpty }
+    init(menu: [Int], cashier: Bool = false, cleaner: Bool = false, greeter: Bool = false, _ roll: (Int) -> Int) {
+        self.menu = menu; self.cashier = cashier; self.cleaner = cleaner; self.greeter = greeter
         next(roll)
     }
     private mutating func next(_ roll: (Int) -> Int) {
         guard !over else { order = []; return }
         let count = 2 + min(2, served / 2)
         order = (0..<count).map { _ in menu[roll(menu.count)] }
-        progress = 0; patience = max(4, 9 - Double(served) * 0.5)
+        progress = 0; patience = patienceLimit
     }
     mutating func step(_ dt: Double, _ roll: (Int) -> Int) {
         guard !over else { return }
@@ -512,7 +613,7 @@ struct CafeRush {
         progress += 1
         guard progress == order.count else { return 1 }
         served += 1; combo += 1; bestCombo = max(bestCombo, combo)
-        earned += 3 + min(5, combo) + order.count
+        earned += 3 + min(5, combo) + order.count + (cashier ? 2 : 0)
         next(roll)
         return 2
     }
@@ -1001,9 +1102,9 @@ final class GameStore {
     static let dishes = ["Honey lemonade", "Chip cookies", "Beef noodles", "Rainbow rolls", "Berry shortcake", "Pearl milk tea"]
     static let dishLevel = 3
     /// Helpers, hired once each: (icon, name, what they do, price).
-    static let staff = [("🐹", "Hamster cashier", "Serves every customer for you, even while you are away", 400),
-                        ("🦝", "Raccoon cleaner", "Keeps the till tidy, so it holds 12 hours instead of 8", 1200),
-                        ("🦜", "Parrot greeter", "Calls customers in: one every 12 minutes instead of 20", 3000)]
+    static let staff = [("🐹", "Hamster cashier", "Automatically serves waiting customers into the till. Adds 2 base coins to every completed cafe order.", 400),
+                        ("🦝", "Raccoon cleaner", "Extends till storage from 8 to 12 hours. Adds 2 seconds of patience to each cafe customer.", 1200),
+                        ("🦜", "Parrot greeter", "Brings a passive customer every 12 instead of 20 minutes. Raises the cafe shift limit from 8 to 10 orders.", 3000)]
     /// Decorations, bought once each. Every one lifts income by 5%.
     static let decor = [("🪴", "Potted plant", 150), ("🏮", "Paper lantern", 500), ("🖼️", "Painting", 1500), ("⛲", "Fountain", 5000),
                         ("🎐", "Wind chime", 12_000), ("🎪", "Striped awning", 30_000)]
@@ -1047,7 +1148,10 @@ final class GameStore {
     }
     var passiveShopRate: Int { ArcadeEconomy.passiveRate(shopRate, stars: shopStars) }
     var arcadeMultiplier: Int { ArcadeEconomy.multiplier(stars: shopStars) }
-    func arcadePay(_ base: Int, now: Date = Date()) -> Int { withBonus(ArcadeEconomy.reward(base, stars: shopStars), now: now) }
+    func arcadePay(_ base: Int, now: Date = Date()) -> Int {
+        let reward = ArcadeEconomy.reward(base, stars: shopStars)
+        return isFull(now: now) ? PetCare.gameBoost(reward) : reward
+    }
     /// Seconds of takings the till can hold.
     var tillCap: Int { (shopStaff[1] ? 12 : Self.tillHours) * 3600 }
     /// Seconds between customers.
@@ -1224,7 +1328,7 @@ final class GameStore {
         guard checkInReady else { return 0 }
         let day = nextStreak, paid = Self.checkInCoins(day: day)
         d.set(day, forKey: "game.streak"); d.set(today(), forKey: "game.checkIn")
-        if day % 7 == 0 { var values = daily; values["energy"] = (values["energy"] ?? startEnergy) + 1; daily = values }
+        var values = daily; values["energy"] = (values["energy"] ?? startEnergy) + Self.checkInEnergy(day: day); daily = values
         coins += paid
         return paid
     }
@@ -1287,14 +1391,14 @@ final class GameStore {
     /// Collects a finished task. Returns the coins paid.
     @discardableResult func claimTask(_ index: Int, logs: [Int]) -> Int {
         guard taskReady(index, logs: logs) else { return 0 }
-        var values = daily; values["task\(index)"] = 1; daily = values
+        var values = daily; values["task\(index)"] = 1; values["energy"] = (values["energy"] ?? startEnergy) + Self.taskEnergy; daily = values
         coins += Self.tasks[index].coins
         return Self.tasks[index].coins
     }
     /// All four done: 6 coins and 1 energy.
     @discardableResult func claimAllTasks() -> Int {
         guard allTasksReady else { return 0 }
-        var values = daily; values["taskAll"] = 1; values["energy"] = (values["energy"] ?? startEnergy) + 1; daily = values
+        var values = daily; values["taskAll"] = 1; values["energy"] = (values["energy"] ?? startEnergy) + Self.allTasksEnergy; daily = values
         coins += Self.allTasksCoins
         return Self.allTasksCoins
     }
@@ -1319,6 +1423,7 @@ final class GameStore {
         boardPaid = tile
         let paid = arcadePay(due, now: now)
         coins += paid
+        recordGameFinish(baseCoins: due)
         return paid
     }
     static func reward(forTile tile: Int) -> Int { [128: 3, 256: 5, 512: 8, 1024: 12][tile] ?? (tile >= 2048 ? 20 : 0) }
@@ -1354,8 +1459,78 @@ final class GameStore {
         set { d.set(today(), forKey: "game.day"); d.set(newValue, forKey: "game.daily") }
     }
     var level: Int { PetCare.level(xp: xp) }
-    /// Energy the day starts with: 5, plus 1 for each pet level above 1, up to 10.
-    var startEnergy: Int { 5 + PetCare.perk(level: level) }
+    /// A larger daily pool, plus permanent pet-level bonuses.
+    var startEnergy: Int { 10 + PetCare.perk(level: level) }
+    var energyRegenLimit: Int { 12 + PetCare.perk(level: level) }
+    static let regenInterval = 600
+    static let fortuneEnergy = 2
+    static let taskEnergy = 1
+    static let allTasksEnergy = 3
+    static func checkInEnergy(day: Int) -> Int { day % 7 == 0 ? 5 : 3 }
+
+    /// Restore energy from elapsed real time; a fed pet recharges twice as fast.
+    /// Other sources can exceed the natural recharge limit and are never removed by it.
+    @discardableResult func regenerateEnergy(now: Date = Date()) -> Int {
+        var values = daily
+        let current = values["energy"] ?? startEnergy
+        let time = Int(now.timeIntervalSince1970)
+        let anchor = values["regenAt"] ?? 0
+        if current >= energyRegenLimit {
+            if anchor != 0 { values["regenAt"] = 0; daily = values }
+            return 0
+        }
+        guard anchor > 0, time >= anchor else {
+            values["regenAt"] = time; daily = values; return 0
+        }
+        let elapsed = time - anchor
+        let fedSpan = min(elapsed, max(0, fedUntil - anchor))
+        let credit = elapsed + fedSpan
+        let gain = min(energyRegenLimit - current, credit / Self.regenInterval)
+        guard gain > 0 else { return 0 }
+        let used = gain * Self.regenInterval
+        let consumed = used <= 2 * fedSpan ? used / 2 : used - fedSpan
+        values["regenAt"] = current + gain >= energyRegenLimit ? 0 : anchor + consumed
+        values["energy"] = current + gain
+        daily = values; onChange?()
+        return gain
+    }
+    func nextEnergySeconds(now: Date = Date()) -> Int? {
+        guard energy < energyRegenLimit else { return nil }
+        let time = Int(now.timeIntervalSince1970)
+        let savedAnchor = daily["regenAt"] ?? 0
+        let anchor = savedAnchor > 0 ? savedAnchor : time
+        let elapsed = max(0, time - anchor)
+        let credit = elapsed + min(elapsed, max(0, fedUntil - anchor))
+        let needed = max(0, Self.regenInterval - credit)
+        let fedRemaining = max(0, fedUntil - time)
+        return needed <= 2 * fedRemaining ? (needed + 1) / 2 : needed - fedRemaining
+    }
+    /// Spend one point after applying any due natural recovery.
+    @discardableResult func consumeEnergy(now: Date = Date()) -> Bool {
+        regenerateEnergy(now: now)
+        guard energy > 0 else { return false }
+        var values = daily
+        values["energy"] = energy - 1
+        if values["energy"]! < energyRegenLimit && (values["regenAt"] ?? 0) == 0 {
+            values["regenAt"] = Int(now.timeIntervalSince1970)
+        }
+        daily = values; onChange?(); return true
+    }
+    /// Reward actual success, not starting and immediately quitting a game.
+    /// Two qualifying rounds or 2048 milestones earn one energy, up to six daily.
+    @discardableResult func recordGameFinish(baseCoins: Int) -> Int {
+        guard baseCoins >= 3 else { return 0 }
+        var values = daily
+        let count = min(12, (values["rewardRounds"] ?? 0) + 1)
+        guard count > (values["rewardRounds"] ?? 0) else { return 0 }
+        values["rewardRounds"] = count
+        let gain = count % 2 == 0 ? 1 : 0
+        values["energy"] = (values["energy"] ?? startEnergy) + gain
+        daily = values
+        if gain > 0 { onChange?() }
+        return gain
+    }
+    var earnedGameEnergy: Int { (daily["rewardRounds"] ?? 0) / 2 }
 
     /// The pet stays full until this moment (seconds since 1970).
     private var fedUntil: Int {
@@ -1428,11 +1603,17 @@ final class GameStore {
 
     /// A snack gives XP and keeps the pet full for some hours, up to 48 hours ahead.
     func feed(_ index: Int, now: Date = Date()) -> Bool {
+        guard PetCare.snacks.indices.contains(index) else { return false }
         let snack = PetCare.snacks[index]
         guard coins >= snack.cost else { return false }
+        regenerateEnergy(now: now)
         let time = Int(now.timeIntervalSince1970)
         fedUntil = min(time + 48 * 3600, max(fedUntil, time) + snack.hours * 3600)
-        var values = daily; values["fed"] = 1; daily = values
+        var values = daily; values["fed"] = 1
+        values["energy"] = (values["energy"] ?? startEnergy) + snack.energy
+        // Do not apply the new fed multiplier retroactively to time before feeding.
+        values["regenAt"] = values["energy"]! >= energyRegenLimit ? 0 : time
+        daily = values
         xp += snack.xp; coins -= snack.cost
         return true
     }
@@ -1463,11 +1644,20 @@ final class GameStore {
         return paid
     }
 
-    /// One draw a day; the first draw gives 1 energy.
+    /// Keep the last thirty draws across days; old saved indices stay valid.
+    var fortuneHistory: [Int] { d.array(forKey: "game.fortuneHistory") as? [Int] ?? [] }
+    func drawDailyFortune(_ roll: (Int) -> Int) -> Int {
+        if let drawn = fortune { return drawn }
+        let available = Fortune.lines.indices.filter { !fortuneHistory.contains($0) }
+        return drawFortune(available.isEmpty ? roll(Fortune.lines.count) : available[roll(available.count)])
+    }
     func drawFortune(_ roll: Int) -> Int {
         if let drawn = fortune { return drawn }
-        var values = daily; values["fortune"] = roll; values["energy"] = (values["energy"] ?? startEnergy) + 1; daily = values
-        onChange?()
-        return roll
+        let index = Fortune.lines.indices.contains(roll) ? roll : 0
+        d.set(Array((fortuneHistory + [index]).suffix(30)), forKey: "game.fortuneHistory")
+        var values = daily; values["fortune"] = index
+        values["energy"] = (values["energy"] ?? startEnergy) + Self.fortuneEnergy
+        daily = values; onChange?()
+        return index
     }
 }

@@ -825,7 +825,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
-    private let xpBar = ProgressBar(), petNote = text(" ", 12)
+    private let xpBar = ProgressBar(), petNote = text(" ", 12, wrap: 410)
     private var snackButtons: [NSButton] = [], accessoryButtons: [NSButton] = []
 
     private enum Cast { case idle, waiting, bite }
@@ -843,7 +843,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let mine = MinerView(), mineNote = text("", 13), mineHud = text("", 13, .medium)
     private var mineButton: NSButton?
     private var mineTimer: Timer?
-    private let fullLabel = text("", 12, .medium, wrap: 360), perkLabel = text("", 11, wrap: 360)
+    private let fullLabel = text("", 12, .medium, wrap: 400), perkLabel = text("", 11, wrap: 400)
 
     /// The chosen avatar's name, which sets the pictures the games use.
     var avatarName: (() -> String)?
@@ -981,11 +981,17 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         xpBar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         snackButtons = PetCare.snacks.indices.map { index in ActionButton("") { [weak self] in self?.feed(index) } }
         accessoryButtons = PetCare.accessories.indices.map { index in ActionButton("") { [weak self] in self?.dress(index) } }
-        let help = text(L("Earn coins by digging in the mine and selling fish. Both use energy, which you get by logging water, walks and toilet breaks."), 11, wrap: 340)
+        let help = text(L("Feeding raises XP permanently. Full pets also earn 20% more passive shop income."), 11, wrap: 400)
         help.textColor = .secondaryLabelColor
         fullLabel.alignment = .center; perkLabel.alignment = .center; perkLabel.textColor = .secondaryLabelColor
-        return page(column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold), row(snackButtons),
-                            text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 6))
+        let snacks = PetCare.snacks.enumerated().map { index, snack -> NSView in
+            let details = text(String(format: L("⚡ +%d · +%d XP · %d h full"), snack.energy, snack.xp, snack.hours), 12, wrap: 264)
+            details.alignment = .left; details.widthAnchor.constraint(equalToConstant: 252).isActive = true
+            snackButtons[index].widthAnchor.constraint(equalToConstant: 156).isActive = true
+            return row([details, snackButtons[index]], gap: 8)
+        }
+        return page(verticalViewport(column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold)] + snacks +
+                            [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 6), width: 430, height: 530))
     }
 
     private func feed(_ index: Int) {
@@ -993,7 +999,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if store.feed(index) {
             let level = PetCare.level(xp: store.xp)
             if level > before { onCheer?(String(format: L("🎉 Level %d!"), level)) } else { onFed?() }
-            petNote.stringValue = level > before ? String(format: L("Level up! Your pet is now level %d."), level) : String(format: L("Yum! +%d XP, full for %d more hours"), snack.xp, snack.hours)
+            petNote.stringValue = level > before ? String(format: L("Level %d! +%d energy · +%d XP"), level, snack.energy, snack.xp) : String(format: L("Yum! +%d energy · +%d XP"), snack.energy, snack.xp)
         } else { petNote.stringValue = L("Not enough coins yet.") }
         refreshPet()
     }
@@ -1011,15 +1017,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         levelLabel.stringValue = String(format: L("Level %d"), level)
         xpBar.value = Double(xp - floor) / Double(max(1, next - floor))
         let hours = (store.fullSeconds() + 3599) / 3600
-        fullLabel.stringValue = hours > 0 ? String(format: L("😋 Full for %d h  ·  every game pays 20%% more"), hours) : L("🍽️ Hungry  ·  feed me and every game pays 20% more")
+        fullLabel.stringValue = hours > 0 ? String(format: L("😋 Full for %d h · Games +50%% · Recharge ×2"), hours) : L("🍽️ Hungry · Feed for +50% game rewards and faster recharge")
         let perk = PetCare.perk(level: level)
         perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each day and luckier fishing, per level.")
-            : String(format: L("Level bonus: +%d energy each day, luckier fishing"), perk)
+            : String(format: L("Level bonus: +%d daily energy, higher recharge cap, luckier fishing"), perk)
         coinLabel.stringValue = String(format: L("💰 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]
             button.title = "\(snack.icon) \(L(snack.name)) · \(snack.cost)"
-            button.toolTip = String(format: L("+%d XP, full for %d more hours"), snack.xp, snack.hours)
+            button.toolTip = String(format: L("⚡ +%d · +%d XP · %d h full"), snack.energy, snack.xp, snack.hours)
             button.isEnabled = store.coins >= snack.cost
         }
         for (index, button) in accessoryButtons.enumerated() {
@@ -1046,8 +1052,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func startDig() {
         guard mineTimer == nil else { return }
         // No energy: the dig still runs, for half the coins.
-        let tired = store.energy == 0
-        if !tired { store.energy -= 1 }
+        let tired = !store.consumeEnergy()
         store.notePlay()
         mine.miner = avatarImage?()
         var round = MinerRound.make(roll); round.half = tired
@@ -1073,6 +1078,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         if round.finished {
             mineTimer?.invalidate(); mineTimer = nil
+            store.recordGameFinish(baseCoins: round.earned)
             mineNote.stringValue = String(format: L("Time is up. You dug up %d coins."), store.arcadePay(round.earned))
             if round.earned > store.record("mine") { store.setRecord("mine", round.earned); mineNote.stringValue += "  " + L("New record!") }
         }
@@ -1092,8 +1098,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     /// Takes 1 energy for a game. True means there was none, which halves the reward.
     private func startTired() -> Bool {
-        let tired = store.energy == 0
-        if !tired { store.energy -= 1 }
+        let tired = !store.consumeEnergy()
         store.notePlay()
         return tired
     }
@@ -1101,6 +1106,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func pay(_ coins: Int, tired: Bool) -> Int {
         let paid = store.arcadePay(tired ? PetCare.halved(coins) : coins)
         if paid > 0 { store.coins += paid }
+        store.recordGameFinish(baseCoins: coins)
         return paid
     }
 
@@ -1311,9 +1317,22 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 self.shopNote.stringValue = String(format: L("%@ joined the shop."), L(GameStore.staff[index].1)); self.refresh()
             }
             button.controlSize = .small; button.widthAnchor.constraint(equalToConstant: 136).isActive = true
-            let name = text(GameStore.staff[index].0 + "  " + L(GameStore.staff[index].1), 12, wrap: 265)
-            name.alignment = .left; name.widthAnchor.constraint(equalToConstant: 268).isActive = true
-            rows.append(row([name, button], gap: 6))
+            let helper = GameStore.staff[index]
+            let name = text(helper.0 + "  " + L(helper.1), 12, .medium, wrap: 240)
+            name.alignment = .left
+            let summaries = ["Auto-service · +2 coins/order", "12 h storage · +2 s patience", "Faster arrivals · 10 orders/shift"]
+            let benefit = text(L(summaries[index]), 11, wrap: 240)
+            benefit.alignment = .left; benefit.textColor = .secondaryLabelColor
+            let details = column([name, benefit], gap: 2); details.alignment = .leading
+            details.widthAnchor.constraint(equalToConstant: 242).isActive = true
+            let explanation = L(helper.2)
+            for view in [name, benefit, details] as [NSView] { view.toolTip = explanation }
+            let info = ActionButton("ⓘ") {
+                let alert = NSAlert(); alert.messageText = L(helper.1); alert.informativeText = explanation
+                alert.addButton(withTitle: L("OK")); alert.runModal()
+            }
+            info.toolTip = explanation; info.setAccessibilityLabel(L(helper.1)); info.widthAnchor.constraint(equalToConstant: 28).isActive = true
+            rows.append(row([details, button, info], gap: 6))
             return button
         }
         rows.append(text(L("Decorations"), 12, .semibold))
@@ -1339,7 +1358,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let menu = store.shopLevels.indices.filter { store.shopLevels[$0] > 0 }
         guard !menu.isEmpty else { return }
         cafeTired = startTired()
-        cafeRound = CafeRush(menu: menu, roll)
+        let staff = store.shopStaff
+        cafeRound = CafeRush(menu: menu, cashier: staff[0], cleaner: staff[1], greeter: staff[2], roll)
         cafeClock = ProcessInfo.processInfo.systemUptime
         cafeNote.stringValue = cafeTired ? L("No energy, so this game pays half.") : L("Tap the dishes in order. Serve quickly for tips!")
         let timer = Timer(timeInterval: 0.20, repeats: true) { [weak self] _ in self?.tickCafe() }
@@ -1375,9 +1395,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func refreshCafe() {
         let active = cafeTimer != nil
         let game = cafeRound
-        cafeHud.stringValue = active ? String(format: L("%d s · Orders %d/8 · Combo ×%d"), Int((game?.left ?? 0).rounded(.up)), game?.served ?? 0, game?.combo ?? 0)
+        cafeHud.stringValue = active ? String(format: L("%d s · Orders %d/%d · Combo ×%d"), Int((game?.left ?? 0).rounded(.up)), game?.served ?? 0, game?.orderLimit ?? 8, game?.combo ?? 0)
             : String(format: L("45-second cafe shift · Rewards ×%d"), store.arcadeMultiplier)
-        cafeProgress.value = active ? min(1, max(0, (game?.patience ?? 0) / 9)) : 0
+        cafeProgress.value = active ? min(1, max(0, (game?.patience ?? 0) / (game?.patienceLimit ?? 9))) : 0
         if let game = game, active {
             cafeOrder.stringValue = game.order.enumerated().map { i, station in i < game.progress ? "✓" : GameStore.stations[station].icon }.joined(separator: "   ")
         } else { cafeOrder.stringValue = "🧾   🍽️   💰" }
@@ -1460,7 +1480,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         // While Play is open the till keeps counting up.
         if shopTimer == nil {
             let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
-                if self?.popover?.isShown == true { self?.refreshShop() }
+                if self?.popover?.isShown == true { self?.refreshShop(); self?.refreshHub(); self?.refreshPet() }
             }
             RunLoop.main.add(timer, forMode: .common); shopTimer = timer
         }
@@ -1534,25 +1554,30 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let strip = row([intro, gotIt], gap: 8)
         strip.isHidden = UserDefaults.standard.bool(forKey: "game.guided"); guide = strip
         // Kept short: the numbers, the eight games, one button. The rules sit in a tooltip.
-        tasks.isHidden = true
+        tasks.isHidden = false
         hubHud.toolTip = help.stringValue; lucky.toolTip = help.stringValue
-        return page(column([strip, hubHud, row(Array(tiles[0..<3]), gap: 10), row(Array(tiles[3..<6]), gap: 10), row(Array(tiles[6..<9]), gap: 10), lucky, hubToday, hubEnergy], gap: 9))
+        return page(column([strip, hubHud, row(Array(tiles[0..<3]), gap: 10), row(Array(tiles[3..<6]), gap: 10), row(Array(tiles[6..<9]), gap: 10), row([lucky, tasks], gap: 8), hubToday, hubEnergy], gap: 8))
+    }
+
+    /// The countdown remains current even when no coins or energy have changed.
+    func refreshEnergyClock() {
+        guard content != nil else { return }
+        hubEnergy.textColor = .secondaryLabelColor
+        let recharge = store.nextEnergySeconds().map { String(format: L("Next ⚡ in %d min · Natural cap %d"), max(1, ($0 + 59) / 60), store.energyRegenLimit) } ?? String(format: L("Natural recharge full · Cap %d"), store.energyRegenLimit)
+        hubEnergy.stringValue = recharge + "\n" + String(format: L("Success bonus %d/6 ⚡ today · Feed, fortune and tasks earn more"), store.earnedGameEnergy)
+        hubEnergy.isHidden = false
     }
 
     private func refreshHub() {
         guard tiles.count == Self.games.count else { return }
-        hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %@ coins"), store.energy, Num.short(store.coins)) + (store.isFull() ? "   ·   " + L("😋 +20%") : "")
+        hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %@ coins"), store.energy, Num.short(store.coins)) + (store.isFull() ? "   ·   " + L("😋 Games +50%") : "")
         let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢"]
         var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play")]
         // Once there is a personal record, the tile shows it.
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
         if store.bestTile >= 128 { notes[8] = String(format: L("best tile %d"), store.bestTile) }
-        let wait = store.wait(for: 0)
-        hubEnergy.textColor = NSColor(srgbRed: 0.72, green: 0.40, blue: 0.10, alpha: 1)
-        hubEnergy.stringValue = store.energy > 0 ? "" : wait > 0 ? String(format: L("Out of energy. Log water, a walk or a break in %d min for more, or play now for half coins."), (wait + 59) / 60)
-            : L("Out of energy. Log water, a walk or a break on the card for more, or play now for half coins.")
-        hubEnergy.isHidden = store.energy > 0
+        refreshEnergyClock()
         hubToday.stringValue = String(format: L("Today: %d games played, %d coins earned"), store.taskProgress(2, logs: []), store.taskProgress(6, logs: [])) + " · " + String(format: L("Game rewards ×%d"), store.arcadeMultiplier)
         for (index, tile) in tiles.enumerated() {
             let name = Self.games[index]
@@ -1572,7 +1597,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             guard let self = self else { return }
             let paid = self.store.claimCheckIn()
             guard paid > 0 else { return }
-            self.taskNote.stringValue = String(format: self.store.streak % 7 == 0 ? L("Day %d! +%d 💰 and ⚡ 1") : L("Checked in, day %d. +%d 💰"), self.store.streak, paid)
+            self.taskNote.stringValue = String(format: L("Day %d! +%d 💰 and +%d ⚡"), self.store.streak, paid, GameStore.checkInEnergy(day: self.store.streak))
             self.refresh()
         }
         check.widthAnchor.constraint(equalToConstant: 120).isActive = true; checkButton = check
@@ -1608,7 +1633,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let list = store.todayTasks
         let paid = place < list.count ? store.claimTask(list[place], logs: todayLogs) : store.claimAllTasks()
         guard paid > 0 else { return }
-        taskNote.stringValue = place < list.count ? String(format: L("Collected! +%d 💰"), paid) : String(format: L("All done! +%d 💰 and ⚡ 1"), paid)
+        taskNote.stringValue = place < list.count ? String(format: L("Collected! +%d 💰 and +%d ⚡"), paid, GameStore.taskEnergy) : String(format: L("All done! +%d 💰 and +%d ⚡"), paid, GameStore.allTasksEnergy)
         if place == list.count { onCheer?(nil) }
         refresh()
     }
@@ -1621,15 +1646,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let task = GameStore.tasks[index]
             let done = min(task.goal, store.taskProgress(index, logs: logs))
             taskLabels[place].stringValue = "\(task.icon)  " + String(format: L(task.title), task.goal) + (task.goal > 1 ? "   \(done)/\(task.goal)" : "")
-            taskButtons[place].title = store.taskClaimed(index) ? L("✓ Collected") : String(format: L("Collect %d 💰"), task.coins)
+            taskButtons[place].title = store.taskClaimed(index) ? L("✓ Collected") : String(format: L("%d 💰 + %d ⚡"), task.coins, GameStore.taskEnergy)
             taskButtons[place].isEnabled = store.taskReady(index, logs: logs)
         }
         taskLabels[list.count].stringValue = "🎁  " + L("Finish all four")
-        taskButtons[list.count].title = store.allTasksClaimed ? L("✓ Collected") : String(format: L("Collect %d 💰 + ⚡"), GameStore.allTasksCoins)
+        taskButtons[list.count].title = store.allTasksClaimed ? L("✓ Collected") : String(format: L("%d 💰 + %d ⚡"), GameStore.allTasksCoins, GameStore.allTasksEnergy)
         taskButtons[list.count].isEnabled = store.allTasksReady
         if let index = Self.sections.firstIndex(of: "Tasks") { picker?.setLabel(L("Tasks") + (store.giftWaiting(logs: logs) ? " 🎁" : ""), forSegment: index) }
         checkLabel.stringValue = "📅  " + (store.checkInReady ? String(format: L("Daily check-in  ·  day %d"), store.nextStreak) : String(format: L("Checked in  ·  day %d of your streak"), store.streak))
-        checkButton?.title = store.checkInReady ? String(format: L("Collect %d 💰"), GameStore.checkInCoins(day: store.nextStreak)) : L("✓ Collected")
+        checkButton?.title = store.checkInReady ? String(format: L("%d 💰 + %d ⚡"), GameStore.checkInCoins(day: store.nextStreak), GameStore.checkInEnergy(day: store.nextStreak)) : L("✓ Collected")
         checkButton?.isEnabled = store.checkInReady
         for (view, badge) in zip(badgeViews, GameStore.badges) {
             view.icon = badge.icon; view.name = L(badge.name)
@@ -1640,7 +1665,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let now = Date(), midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86400)
         let hours = Int(midnight.timeIntervalSince(now)) / 3600 + 1
         taskReset.textColor = .secondaryLabelColor
-        taskReset.stringValue = String(format: L("New tasks and check-in in about %d h. Finishing all four tasks gives 6 💰 and ⚡ 1."), hours)
+        taskReset.stringValue = String(format: L("New tasks in about %d h. Each task gives 1 energy; all four give 3 extra."), hours)
         let collected = list.filter { store.taskClaimed($0) }.count
         hubTasks?.title = String(format: L("Today's tasks: %d of 4 collected"), collected) + (store.giftWaiting(logs: logs) ? "  🎁" : "")
     }
@@ -1907,8 +1932,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func fishTapped() {
         switch cast {
         case .idle:
-            tiredCast = store.energy == 0
-            if !tiredCast { store.energy -= 1 }
+            tiredCast = !store.consumeEnergy()
             store.notePlay()
             cast = .waiting
             showPond(.waiting); fishNote.stringValue = L("Waiting for a bite…")
@@ -1922,6 +1946,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let draws = Fishing.draws(reaction: Date().timeIntervalSince(biteTime))
             let caught = Fishing.best((0..<draws).map { _ in Int.random(in: 0..<Fishing.total) }, level: store.level)
             store.catchFish(caught, half: tiredCast)
+            store.recordGameFinish(baseCoins: caught.coins)
             showPond(.caught(caught.icon))
             let reaction = Date().timeIntervalSince(biteTime), millis = Int((reaction * 1000).rounded())
             let fastest = store.record("reel")
@@ -1946,7 +1971,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func refreshFishing() {
         fishButton?.title = cast == .idle ? (store.energy > 0 ? String(format: L("Cast  ·  ⚡ 1  (you have %d)"), store.energy) : L("Cast  ·  no energy, half price")) : cast == .waiting ? L("Reel in") : L("Reel in!")
         let value = store.sellValue()
-        sellButton?.title = String(format: L("Sell catch  ·  %d coins"), value) + (value > 0 && store.isFull() ? L("  (full pet: +20%)") : "")
+        sellButton?.title = String(format: L("Sell catch  ·  %d coins"), value) + (value > 0 && store.isFull() ? L("  (full pet: +50%)") : "")
         // Hovering over the collection shows what each kind you have met sells for.
         collection.toolTip = Fishing.all.filter { (store.fish[$0.icon] ?? 0) > 0 }.map { "\($0.icon) \(L($0.name)): \($0.coins)" }.joined(separator: "\n")
         sellButton?.isEnabled = value > 0 || !store.basket.isEmpty
