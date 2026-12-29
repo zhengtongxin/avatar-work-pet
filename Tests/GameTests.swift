@@ -62,7 +62,7 @@ import Foundation
         precondition(store.feed(0) && store.coins == 5 && store.xp == 10)
         // The biscuit keeps the pet full for 6 hours, and a full pet earns a fifth more.
         precondition(store.isFull() && store.fullSeconds() > 5 * 3600 && store.fullSeconds() <= 6 * 3600)
-        precondition(store.arcadePay(10) == 15)
+        precondition(store.arcadePay(10) == 12)
         precondition(store.withBonus(10) == 12 && store.withBonus(4) == 4 && !store.isFull(now: Date().addingTimeInterval(7 * 3600)))
         precondition(store.withBonus(10, now: Date().addingTimeInterval(7 * 3600)) == 10)
         defaults.removeObject(forKey: "game.fedUntil")
@@ -111,7 +111,7 @@ import Foundation
         recharge.energy = 0; recharge.coins = 15
         let t2 = t1.addingTimeInterval(600)
         precondition(recharge.feed(0, now: t2) && recharge.energy == 2)
-        precondition(recharge.nextEnergySeconds(now: t2) == 300 && recharge.arcadePay(10, now: t2) == 15)
+        precondition(recharge.nextEnergySeconds(now: t2) == 300 && recharge.arcadePay(10, now: t2) == 12)
         precondition(recharge.regenerateEnergy(now: t2.addingTimeInterval(299)) == 0)
         precondition(recharge.regenerateEnergy(now: t2.addingTimeInterval(300)) == 1 && recharge.energy == 3)
         let t3 = t2.addingTimeInterval(300)
@@ -318,8 +318,8 @@ import Foundation
         precondition(helped.serve(0, roll) == 1)
         helped.step(0.4, roll)
         precondition(helped.serve(0, roll) == 2 && helped.earned == 8)
-        precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 6)
-        precondition(ArcadeEconomy.reward(10, stars: 17) == 60 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
+        precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 3)
+        precondition(ArcadeEconomy.reward(10, stars: 17) == 30 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
         // Golden snake food and treat combo rewards.
         var golden = SnakeGame.make(roll)
         golden.eaten = 4; golden.food = golden.body[0] + 1

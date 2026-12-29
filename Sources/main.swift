@@ -21,6 +21,11 @@ final class App: NSObject, NSApplicationDelegate {
     var timer: Timer?
     /// A newer published version, once one is known.
     var update: String?
+    private var updateInProgress = false
+    private var nextAutoAttempt: TimeInterval = 0
+    private var stagedUpdate: (folder: URL, automatic: Bool)?
+    private var autoUpdates: Bool { prefs.bool(forKey: "autoUpdates") }
+    private var canRestartForUpdate: Bool { !playWindow.isShowing && NSApp.modalWindow == nil }
     let gameStore = GameStore()
     lazy var playWindow = GameWindow(store: gameStore)
     var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0
@@ -39,7 +44,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
         let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: prefs.bool(forKey: "welcomed"))
-        prefs.register(defaults: ["collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
+        prefs.register(defaults: ["autoUpdates": true, "collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
         applySizeLimits()
@@ -150,6 +155,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         settings.addItem(withTitle: "Language · 语言", action: nil, keyEquivalent: "").submenu = languages
         settings.addItem(withTitle: L("Sounds"), action: #selector(toggleSounds(_:)), keyEquivalent: "").target = self
+        settings.addItem(withTitle: L("Automatic updates"), action: #selector(toggleAutoUpdates(_:)), keyEquivalent: "").target = self
         if #available(macOS 13.0, *) {
             settings.addItem(withTitle: L("Start at Login"), action: #selector(toggleLogin), keyEquivalent: "").target = self
         }
@@ -376,18 +382,34 @@ final class App: NSObject, NSApplicationDelegate {
         if a.runModal() == .alertFirstButtonReturn { moyu.show() }
     }
 
-    /// Once a day; an hour later if the Mac was offline.
+    /// Check every 30 minutes, retry network failures after 10 minutes.
     func checkDaily() {
-        let now = Date().timeIntervalSince1970, next = prefs.double(forKey: "nextUpdateCheck")
-        guard now >= next || next > now + 2 * 86_400 else { return }
-        prefs.set(now + 3600, forKey: "nextUpdateCheck")
+        let now = Date().timeIntervalSince1970
+        if let staged = stagedUpdate, (!staged.automatic || autoUpdates), canRestartForUpdate {
+            applyStagedUpdate(staged.folder, automatic: staged.automatic)
+            return
+        }
+        if let staged = stagedUpdate, staged.automatic && !autoUpdates {
+            try? FileManager.default.removeItem(at: staged.folder)
+            stagedUpdate = nil; updateInProgress = false
+        }
+        if autoUpdates, update != nil, !updateInProgress, now >= nextAutoAttempt {
+            if canRestartForUpdate { installUpdate(automatic: true) }
+            return
+        }
+        let next = prefs.double(forKey: "nextUpdateCheck")
+        guard now >= next || next > now + 1800 else { return }
+        prefs.set(now + 600, forKey: "nextUpdateCheck")
         Updates.check { [weak self] latest in
             guard let self = self, let latest = latest else { return }
-            self.prefs.set(now + 86_400, forKey: "nextUpdateCheck")
+            self.prefs.set(now + 1800, forKey: "nextUpdateCheck")
             self.found(latest)
-            // Interrupt once per version. After that the menu keeps offering it.
-            if let new = self.update, new != self.prefs.string(forKey: "remindedVersion") {
-                self.prefs.set(new, forKey: "remindedVersion"); self.offerUpdate(new)
+            if let new = self.update {
+                if self.autoUpdates {
+                    if self.canRestartForUpdate { self.installUpdate(automatic: true) }
+                } else if new != self.prefs.string(forKey: "remindedVersion") {
+                    self.prefs.set(new, forKey: "remindedVersion"); self.offerUpdate(new)
+                }
             }
         }
     }
@@ -421,37 +443,80 @@ final class App: NSObject, NSApplicationDelegate {
         if a.runModal() == .alertFirstButtonReturn { installUpdate() }
     }
 
-    /// Downloads and unpacks the latest release, then swaps it in for the running app.
-    func installUpdate() {
+    /// Download the exact announced version and validate it before touching the running app.
+    func installUpdate(automatic: Bool = false) {
+        guard !updateInProgress, let version = update, Updates.isNewer(version, than: Updates.current) else { return }
         let app = Bundle.main.bundleURL, files = FileManager.default
-        guard app.pathExtension == "app", files.isWritableFile(atPath: app.deletingLastPathComponent().path) else { manualUpdate(); return }
+        guard app.pathExtension == "app", files.isWritableFile(atPath: app.deletingLastPathComponent().path) else {
+            updateFailed(automatic: automatic); return
+        }
+        guard let url = URL(string: "https://github.com/zhengtongxin/avatar-work-pet/releases/download/v\(version)/Avatar-Work-Pet.zip") else { return }
+        let bundleIdentifier = Bundle.main.bundleIdentifier
+        updateInProgress = true
         statusItem.button?.title = L(" Updating…")
         let work = files.temporaryDirectory.appendingPathComponent("AvatarWorkPetUpdate-\(UUID().uuidString)")
-        // URLSession follows the Mac's proxy settings, so this also works on office networks.
-        URLSession.shared.downloadTask(with: Updates.download) { [weak self] file, response, _ in
+        URLSession.shared.downloadTask(with: url) { [weak self] file, response, _ in
             var ready = false
             if let file = file, (response as? HTTPURLResponse)?.statusCode == 200 {
                 let zip = work.appendingPathComponent("pet.zip")
+                let candidate = work.appendingPathComponent("Avatar Work Pet.app")
                 try? files.createDirectory(at: work, withIntermediateDirectories: true)
                 let unzip = Process(); unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
                 unzip.arguments = ["-x", "-k", zip.path, work.path]
                 if (try? files.moveItem(at: file, to: zip)) != nil, (try? unzip.run()) != nil {
                     unzip.waitUntilExit()
-                    ready = unzip.terminationStatus == 0
-                        && files.isExecutableFile(atPath: work.appendingPathComponent("Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet").path)
+                    if unzip.terminationStatus == 0,
+                       let bundle = Bundle(url: candidate), bundle.bundleIdentifier == bundleIdentifier,
+                       bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == version,
+                       files.isExecutableFile(atPath: candidate.appendingPathComponent("Contents/MacOS/AvatarWorkPet").path) {
+                        let verify = Process(); verify.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+                        verify.arguments = ["--verify", "--strict", candidate.path]
+                        if (try? verify.run()) != nil { verify.waitUntilExit(); ready = verify.terminationStatus == 0 }
+                    }
                 }
             }
             DispatchQueue.main.async {
-                guard let self = self else { return }
-                // The old app is only removed once the new one is fully downloaded and unpacked.
-                let swap = Process(); swap.executableURL = URL(fileURLWithPath: "/bin/zsh")
-                swap.arguments = ["-c", "sleep 2; rm -rf \"$2\" && mv \"$1/Avatar Work Pet.app\" \"$2\"; open \"$2\"; rm -rf \"$1\"", "zsh", work.path, app.path]
-                guard ready, (try? swap.run()) != nil else {
-                    self.statusItem.button?.title = L(" Update"); self.manualUpdate(); return
+                guard let self = self else { try? files.removeItem(at: work); return }
+                guard ready else { try? files.removeItem(at: work); self.updateFailed(automatic: automatic); return }
+                self.stagedUpdate = (work, automatic)
+                if !automatic || (self.autoUpdates && self.canRestartForUpdate) {
+                    self.applyStagedUpdate(work, automatic: automatic)
                 }
-                NSApp.terminate(nil)
             }
         }.resume()
+    }
+
+    private func updateFailed(automatic: Bool) {
+        updateInProgress = false; stagedUpdate = nil
+        statusItem.button?.title = L(" Update")
+        nextAutoAttempt = Date().timeIntervalSince1970 + 1800
+        if !automatic { manualUpdate() }
+    }
+
+    private func applyStagedUpdate(_ work: URL, automatic: Bool) {
+        let app = Bundle.main.bundleURL
+        let swap = Process(); swap.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        // Retain the old app until the new one has been moved in and opened successfully.
+        let script = """
+        sleep 2
+        backup="$2.backup-$$"
+        if mv "$2" "$backup"; then
+            if mv "$1/Avatar Work Pet.app" "$2"; then
+                if open -g "$2"; then rm -rf "$backup"; else rm -rf "$2"; mv "$backup" "$2"; open -g "$2"; fi
+            else
+                rm -rf "$2"; mv "$backup" "$2"; open -g "$2"
+            fi
+        else
+            open -g "$2"
+        fi
+        rm -rf "$1"
+        """
+        swap.arguments = ["-c", script, "zsh", work.path, app.path]
+        guard (try? swap.run()) != nil else {
+            try? FileManager.default.removeItem(at: work); updateFailed(automatic: automatic); return
+        }
+        stagedUpdate = nil
+        NSApp.terminate(nil)
     }
 
     func manualUpdate() {
@@ -490,6 +555,11 @@ final class App: NSObject, NSApplicationDelegate {
     /// A soft system sound, only when the owner has turned Sounds on.
     func ding(_ name: String) {
         if prefs.bool(forKey: "sounds") { NSSound(named: NSSound.Name(name))?.play() }
+    }
+
+    @objc func toggleAutoUpdates(_ sender: NSMenuItem) {
+        prefs.set(!autoUpdates, forKey: "autoUpdates")
+        if autoUpdates { prefs.set(0, forKey: "nextUpdateCheck"); nextAutoAttempt = 0; checkDaily() }
     }
 
     @objc func toggleSounds(_ sender: NSMenuItem) {
@@ -552,6 +622,7 @@ extension App: NSMenuDelegate, NSMenuItemValidation {
             item.state = item.representedObject as? String == (Lang.choice ?? "auto") ? .on : .off
         }
         menu.items.first(where: { $0.action == #selector(toggleSounds(_:)) })?.state = prefs.bool(forKey: "sounds") ? .on : .off
+        menu.items.first(where: { $0.action == #selector(toggleAutoUpdates(_:)) })?.state = autoUpdates ? .on : .off
         for item in menu.items where item.action == #selector(setReminder(_:)) {
             item.state = item.tag == prefs.integer(forKey: "reminderMinutes") ? .on : .off
         }

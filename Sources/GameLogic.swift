@@ -20,7 +20,7 @@ enum PetCare {
     /// A full pet earns a fifth more coins, rounded down.
     static func boost(_ coins: Int) -> Int { coins * 6 / 5 }
     /// Active games get a larger reward for caring for the pet.
-    static func gameBoost(_ coins: Int) -> Int { coins * 3 / 2 }
+    static func gameBoost(_ coins: Int) -> Int { coins * 6 / 5 }
     /// Half pay for a game played without energy. A real reward never drops to nothing.
     static func halved(_ coins: Int) -> Int { coins > 0 ? max(1, coins / 2) : 0 }
     /// XP at which a level starts.
@@ -690,7 +690,7 @@ struct CafeRush {
 
 /// Scale active rewards with shop progression so established players can still earn meaningful coins.
 enum ArcadeEconomy {
-    static func multiplier(stars: Int) -> Int { 1 + min(11, max(0, stars) / 3) }
+    static func multiplier(stars: Int) -> Int { 1 + min(2, max(0, stars) / 3) }
     static func reward(_ base: Int, stars: Int) -> Int { max(0, base) * multiplier(stars: stars) }
     static func passiveRate(_ rate: Int, stars: Int) -> Int {
         let threshold = 30 + max(0, stars)
@@ -1100,11 +1100,69 @@ final class GameStore {
         return f.string(from: date)
     }
 
+    // The old balance stays intact; only future spending counts toward collection status.
+    var lifetimeSpent: Int { max(0, d.integer(forKey: "game.lifetimeSpent")) }
+    private func recordSpending(_ amount: Int) {
+        if amount > 0 { d.set(lifetimeSpent + amount, forKey: "game.lifetimeSpent") }
+    }
+    static let spendingRanks = [(0, "Member"), (10_000, "Collector"), (100_000, "VIP"), (500_000, "Diamond VIP"), (1_000_000, "Pet Tycoon"), (5_000_000, "Pet Emperor")]
+    var spendingRank: String { Self.spendingRanks.last(where: { $0.0 <= lifetimeSpent })?.1 ?? "Member" }
+
+    struct LuxuryItem {
+        let id: String; let name: String; let icon: String; let cost: Int
+    }
+    static let luxuryItems = [
+        LuxuryItem(id: "home.cottage", name: "Garden cottage", icon: "🏡", cost: 5_000),
+        LuxuryItem(id: "home.villa", name: "Lakeside villa", icon: "🏘️", cost: 50_000),
+        LuxuryItem(id: "home.palace", name: "Royal palace", icon: "🏰", cost: 500_000),
+        LuxuryItem(id: "style.royal", name: "Royal wardrobe", icon: "👑", cost: 10_000),
+        LuxuryItem(id: "style.star", name: "Starlight collection", icon: "🌟", cost: 75_000),
+        LuxuryItem(id: "style.diamond", name: "Diamond collection", icon: "💎", cost: 200_000),
+        LuxuryItem(id: "branch.garden", name: "Garden café", icon: "🌷", cost: 50_000),
+        LuxuryItem(id: "branch.ocean", name: "Ocean restaurant", icon: "🐚", cost: 250_000),
+        LuxuryItem(id: "branch.sky", name: "Sky restaurant", icon: "🌌", cost: 1_000_000)]
+    var luxuryOwned: [String] { d.stringArray(forKey: "game.luxuryOwned") ?? [] }
+    var luxurySelected: [String: String] {
+        get { d.dictionary(forKey: "game.luxurySelected") as? [String: String] ?? [:] }
+        set { d.set(newValue, forKey: "game.luxurySelected") }
+    }
+    static let weeklyItems = [
+        LuxuryItem(id: "lantern", name: "Moon lantern", icon: "🏮", cost: 5_000),
+        LuxuryItem(id: "snow", name: "Snow globe", icon: "❄️", cost: 15_000),
+        LuxuryItem(id: "music", name: "Music box", icon: "🎵", cost: 30_000),
+        LuxuryItem(id: "gem", name: "Crystal trophy", icon: "🏆", cost: 60_000),
+        LuxuryItem(id: "star", name: "Golden star", icon: "🌟", cost: 100_000)]
+    private var weekNumber: Int {
+        let start = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        return Int((start.timeIntervalSince1970 + 3 * 86_400 + 43_200) / (7 * 86_400))
+    }
+    var weeklyItem: LuxuryItem {
+        let item = Self.weeklyItems[weekNumber % Self.weeklyItems.count]
+        return LuxuryItem(id: "weekly.\(weekNumber)", name: item.name, icon: item.icon, cost: item.cost)
+    }
+    var weeklyCollectionCount: Int { luxuryOwned.filter { $0.hasPrefix("weekly.") }.count }
+    @discardableResult func buyLuxury(_ item: LuxuryItem) -> Bool {
+        // Validate the identifier against the current catalogue (including this week's offer).
+        guard let canonical = (Self.luxuryItems + [weeklyItem]).first(where: { $0.id == item.id }) else { return false }
+        let group = String(canonical.id.split(separator: ".")[0])
+        var selections = luxurySelected
+        if luxuryOwned.contains(canonical.id) {
+            guard group != "weekly" else { return false }
+            selections[group] = canonical.id; luxurySelected = selections; onChange?(); return true
+        }
+        guard coins >= canonical.cost else { return false }
+        d.set(luxuryOwned + [canonical.id], forKey: "game.luxuryOwned")
+        selections[group] = canonical.id; luxurySelected = selections
+        coins -= canonical.cost
+        return true
+    }
+
     var coins: Int {
         get { d.integer(forKey: "game.coins") }
         set {
             let before = d.integer(forKey: "game.coins")
             d.set(max(0, newValue), forKey: "game.coins")
+            if newValue < before { recordSpending(before - max(0, newValue)) }
             // Coins that come in today count towards the "earn" task.
             if newValue > before { var values = daily; values["won"] = (values["won"] ?? 0) + newValue - before; daily = values }
             onChange?()
@@ -1260,6 +1318,7 @@ final class GameStore {
         let time = Int(now.timeIntervalSince1970)
         if ordersSince == 0 { ordersSince = time }
         if tillSince == 0 { tillSince = time }
+        recordSpending(min(cost, earned))
         coins += earned - cost
         return true
     }
@@ -1500,12 +1559,18 @@ final class GameStore {
         set { d.set(newValue, forKey: "game.boardPaid") }
     }
     static let tilePay = [(512, 3), (1024, 8), (2048, 25)]
+    static let daily2048CoinLimit = 500
+    var remaining2048Coins: Int { max(0, Self.daily2048CoinLimit - (daily["2048Coins"] ?? 0)) }
     /// Every 2048 game pays when it first reaches 512, 1024 and 2048. Returns the coins paid, with the bonus of a full pet.
     func gameTile(_ tile: Int, now: Date = Date()) -> Int {
         let due = Self.tilePay.filter { $0.0 <= tile && $0.0 > boardPaid }.reduce(0) { $0 + $1.1 }
         guard due > 0 else { return 0 }
         boardPaid = tile
-        let paid = arcadePay(due, now: now)
+        let paid = min(remaining2048Coins, arcadePay(due, now: now))
+        guard paid > 0 else { return 0 }
+        var values = daily
+        values["2048Coins"] = (values["2048Coins"] ?? 0) + paid
+        daily = values
         coins += paid
         recordGameFinish(baseCoins: due)
         return paid
