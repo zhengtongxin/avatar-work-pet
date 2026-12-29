@@ -879,7 +879,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private let dealHud = text("", 13, .medium), dealNote = text("", 12, wrap: 420), dealOffer = text("", 20, .semibold)
     private var dealRound: DealRound?, dealActive = false, dealStarted = false
-    private var dealCases: [NSButton] = [], dealStart: NSButton?, dealAccept: NSButton?, dealReject: NSButton?, dealKeep: NSButton?
+    private var dealCases: [NSButton] = [], dealPrizes: [NSTextField] = [], dealStart: NSButton?, dealAccept: NSButton?, dealReject: NSButton?, dealKeep: NSButton?
     private let higherHud = text("", 14, .medium), higherNote = text("", 13)
     private var higherNumber: Int?, higherScore = 0, higherActive = false, higherTired = false, higherHigher: NSButton?, higherLower: NSButton?, higherStart: NSButton?
     private let diceHud = text("", 14, .medium), diceNote = text("", 13)
@@ -1609,7 +1609,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let accept = ActionButton(L("Take the offer")) { [weak self] in self?.acceptDeal() }; dealAccept = accept
         let reject = ActionButton(L("No deal")) { [weak self] in self?.rejectDeal() }; dealReject = reject
         let keep = ActionButton(L("Keep my case")) { [weak self] in self?.keepDealCase() }; dealKeep = keep
-        return page(column([dealHud, row(Array(dealCases[0..<4]), gap: 6), row(Array(dealCases[4..<8]), gap: 6), row(Array(dealCases[8..<12]), gap: 6), dealOffer, row([accept, reject], gap: 8), keep, dealNote, start], gap: 9))
+        dealPrizes = DealRound.prizes.sorted().map { _ in text("", 12, .medium) }
+        let prizeLeft = column(Array(dealPrizes[0..<6]), gap: 2)
+        let prizeRight = column(Array(dealPrizes[6..<12]), gap: 2)
+        let prizeTable = column([text(L("Prize board · crossed out = opened"), 12, .semibold), row([prizeLeft, prizeRight], gap: 32)], gap: 4)
+        return page(column([dealHud, row(Array(dealCases[0..<4]), gap: 6), row(Array(dealCases[4..<8]), gap: 6), row(Array(dealCases[8..<12]), gap: 6), prizeTable, dealOffer, row([accept, reject], gap: 8), keep, dealNote, start], gap: 8))
     }
 
     private func startDeal() {
@@ -1660,10 +1664,22 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             ? String(format: L("⚡ %d · Daily free round used · another round costs 10 ⚡"), store.energy)
             : String(format: L("⚡ %d · Your first round today is free"), store.energy)
         for index in dealCases.indices {
-            if let game = game, game.ownIndex == index { dealCases[index].title = "🔒 " + L("Your case") }
-            else if let game = game, game.opened.contains(index) { dealCases[index].title = String(format: L("%02d · %@"), index + 1, Num.short(game.cases[index])) }
-            else { dealCases[index].title = String(format: L("💼 %02d"), index + 1) }
+            if let game = game, let ownIndex = game.ownIndex, ownIndex == index {
+                dealCases[index].title = game.finished ? String(format: L("Your case · %@"), Num.short(game.cases[index])) : "🔒 " + L("Your case")
+            } else if let game = game, game.opened.contains(index) {
+                dealCases[index].title = String(format: L("%02d · %@"), index + 1, Num.short(game.cases[index]))
+            } else { dealCases[index].title = String(format: L("💼 %02d"), index + 1) }
             dealCases[index].isEnabled = dealActive && game?.offer == nil && game?.ownIndex != index && !(game?.opened.contains(index) ?? false)
+        }
+        let removed = Set(game.map { state in state.opened.map { state.cases[$0] } } ?? [])
+        for (index, prize) in DealRound.prizes.sorted().enumerated() {
+            let label = dealPrizes[index]
+            let amount = Num.short(prize)
+            label.alignment = .center
+            label.attributedStringValue = NSAttributedString(string: (removed.contains(prize) ? "✕  " : "   ") + amount,
+                attributes: [.strikethroughStyle: removed.contains(prize) ? NSUnderlineStyle.single.rawValue : 0,
+                             .foregroundColor: removed.contains(prize) ? NSColor.tertiaryLabelColor : NSColor.labelColor,
+                             .font: NSFont.systemFont(ofSize: 12, weight: .medium)])
         }
         dealOffer.stringValue = game?.offer.map { String(format: L("Expert offer: %@ 💰"), Num.short($0)) } ?? ""
         dealAccept?.isHidden = game?.offer == nil || !dealActive
