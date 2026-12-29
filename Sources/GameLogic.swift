@@ -275,6 +275,7 @@ struct DealRound {
     static let offerAt = [3, 6, 9, 10]
     var cases: [Int]
     var own: Int?
+    var ownIndex: Int?
     var opened = Set<Int>()
     var offer: Int?
     var offerNumber = 0
@@ -287,15 +288,13 @@ struct DealRound {
 
     mutating func chooseOwn(_ index: Int) -> Bool {
         guard cases.indices.contains(index), own == nil else { return false }
-        own = cases[index]; return true
+        ownIndex = index; own = cases[index]; return true
     }
 
     /// Reveals a case and creates the next expert offer at each scheduled point.
     @discardableResult mutating func open(_ index: Int) -> Int? {
-        guard own != nil, cases.indices.contains(index), index != cases.firstIndex(of: own!) || cases.filter({ $0 == own! }).count > 1,
+        guard own != nil, cases.indices.contains(index), index != ownIndex,
               !opened.contains(index), offer == nil, !finished else { return nil }
-        // The player's case is represented by its selected index, even if another case has the same prize.
-        if index == ownIndex { return nil }
         opened.insert(index)
         let count = opened.count
         guard Self.offerAt.contains(count) else { return cases[index] }
@@ -307,9 +306,7 @@ struct DealRound {
         return cases[index]
     }
 
-    private var ownIndex: Int { cases.firstIndex(of: own ?? -1) ?? -1 }
-
-    /// Accepting only pays when the player's case is worth more than the expert's number.
+    /// Accepting pays the offer only when the player's case is worth more.
     mutating func accept() -> Int {
         guard let own = own, let offer = offer, !finished else { return result }
         result = own > offer ? offer : 0
