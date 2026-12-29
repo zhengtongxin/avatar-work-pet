@@ -68,6 +68,8 @@ struct Avatar: Equatable {
 
     /// Hand-drawn action frames from the app bundle, 256 pixels square with the pet standing near the bottom.
     private static var frames: [String: NSImage] = [:]
+    // Desktop smoke fixtures run outside the app bundle; use the actual bundled artwork in their screenshots.
+    static var frameDirectoryForTests: URL? { didSet { forgetFrames() } }
     /// Forget loaded pictures, after new frames have been downloaded.
     static func forgetFrames() { frames = [:] }
     func frame(_ action: String, _ index: Int) -> NSImage? {
@@ -76,7 +78,9 @@ struct Avatar: Equatable {
         // Frames inside the app come first, then the ones downloaded from the art repository.
         let name = String(format: "%02d", index)
         let downloaded = AvatarStore.shared.file(rawValue, "\(action)/\(name).png")
+        let fixture = Self.frameDirectoryForTests?.appendingPathComponent("\(rawValue)/\(action)/\(name).png")
         guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Frames/\(rawValue)/\(action)")
+                ?? (fixture.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil })
                 ?? (FileManager.default.fileExists(atPath: downloaded.path) ? downloaded : nil),
               let image = NSImage(contentsOf: url) else { return nil }
         Self.frames[key] = image

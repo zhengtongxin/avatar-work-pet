@@ -111,6 +111,17 @@ enum DesktopSmoke {
         precondition(dashboard.active && dashboard.snapshot != nil)
         precondition(MoyuWindow(defaults: prefs).active)
         window.orderOut(nil)
+        // Verify every cat action frame and use the real bundled artwork in the screenshots.
+        Avatar.frameDirectoryForTests = URL(fileURLWithPath: "Resources/Frames", isDirectory: true)
+        defer { Avatar.frameDirectoryForTests = nil }
+        for (action, milliseconds) in Avatar.timing {
+            for index in milliseconds.indices {
+                guard let image = Avatar.cat.frame(action, index), let bitmap = image.representations.first as? NSBitmapImageRep else {
+                    preconditionFailure("Missing bundled cat frame: \(action)/\(index)")
+                }
+                precondition(bitmap.pixelsWide == 256 && bitmap.pixelsHigh == 256 && bitmap.hasAlpha)
+            }
+        }
         // Capture the actual native game screens in both languages for visual review in CI.
         let oldLanguage = Lang.choice
         defer { Lang.choice = oldLanguage }
