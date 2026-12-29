@@ -300,12 +300,11 @@ import Foundation
             play.toggle(right); precondition(play.pets.isEmpty && !play.hint())
         }
         precondition(PatchPuzzle.reward(size: 6) < PatchPuzzle.reward(size: 8) && PatchPuzzle.reward(size: 20) > PatchPuzzle.reward(size: 10))
-        // Cafe: ordered preparation, cooldown, combo, wrong dish, impatience and completion.
+        // Cafe: ordered preparation is immediate, with combos, wrong dish, impatience and completion.
         var cafe = CafeRush(menu: [0, 1]) { _ in 0 }
         precondition(cafe.order == [0, 0] && cafe.serve(1, roll) == -1 && cafe.combo == 0)
-        precondition(cafe.serve(0, roll) == 0)
-        cafe.step(0.4, roll); precondition(cafe.serve(0, roll) == 1)
-        cafe.step(0.4, roll); precondition(cafe.serve(0, roll) == 2 && cafe.served == 1 && cafe.combo == 1 && cafe.earned == 6)
+        precondition(cafe.serve(0, roll) == 1)
+        precondition(cafe.serve(0, roll) == 2 && cafe.served == 1 && cafe.combo == 1 && cafe.earned == 6)
         cafe.step(12, roll); precondition(cafe.combo == 0 && cafe.progress == 0)
         cafe.step(45, roll); precondition(cafe.over && cafe.serve(0, roll) == 0)
         var perfect = CafeRush(menu: [0]) { _ in 0 }
