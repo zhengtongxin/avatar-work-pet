@@ -41,7 +41,7 @@ private final class PlayingCardFace: NSView {
     }
 }
 
-private func text(_ string: String, _ size: CGFloat = 13, _ weight: NSFont.Weight = .regular, wrap: CGFloat? = nil) {
+private func text(_ string: String, _ size: CGFloat = 13, _ weight: NSFont.Weight = .regular, wrap: CGFloat? = nil) -> NSTextField {
     let view = wrap == nil ? NSTextField(labelWithString: string) : NSTextField(wrappingLabelWithString: string)
     view.font = .systemFont(ofSize: size, weight: weight)
     view.alignment = .center
