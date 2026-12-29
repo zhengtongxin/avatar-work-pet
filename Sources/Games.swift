@@ -862,6 +862,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var collectButton: NSButton?, serveButton: NSButton?, stationLabels: [NSTextField] = [], stationButtons: [NSButton] = [], shopTimer: Timer?
     private var stationStats: [NSTextField] = []
     private var shopServicePane: NSView?, shopManagementPane: NSView?
+    private weak var shopModePicker: NSSegmentedControl?
     private let cafeHud = text("", 13, .semibold, wrap: 420), cafeOrder = text("", 24, .semibold, wrap: 420)
     private let cafeNote = text("", 12, wrap: 420), cafeProgress = ProgressBar()
     private var cafeButtons: [NSButton] = [], cafeStart: NSButton?
@@ -903,8 +904,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if content == nil { build() }
         open(section)
         if section == "Sudoku" && sudokuView.puzzle == nil { startSudoku() }
-        shopServicePane?.isHidden = management
-        shopManagementPane?.isHidden = !management
+        if section == "Shop", let mode = shopModePicker {
+            mode.selectedSegment = management ? 1 : 0; pickShopMode(mode)
+        }
         refresh()
         let view = content!
         view.layoutSubtreeIfNeeded()
@@ -946,7 +948,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     /// Lights the right section and shows the way back while a game is open.
     private func syncSections() {
         let current = tabs.selectedTabViewItem?.identifier as? String ?? "Pet"
-        picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? 1
+        picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? 2
         back?.isHidden = !Self.games.contains(current)
     }
 
@@ -981,7 +983,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         xpBar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         snackButtons = PetCare.snacks.indices.map { index in ActionButton("") { [weak self] in self?.feed(index) } }
         accessoryButtons = PetCare.accessories.indices.map { index in ActionButton("") { [weak self] in self?.dress(index) } }
-        let help = text(L("Feeding raises XP permanently. Full pets also earn 20% more passive shop income."), 11, wrap: 400)
+        let help = text(L("Feeding permanently raises XP. Full pets: passive shop income +20%"), 11, wrap: 400)
         help.textColor = .secondaryLabelColor
         fullLabel.alignment = .center; perkLabel.alignment = .center; perkLabel.textColor = .secondaryLabelColor
         let snacks = PetCare.snacks.enumerated().map { index, snack -> NSView in
@@ -1017,7 +1019,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         levelLabel.stringValue = String(format: L("Level %d"), level)
         xpBar.value = Double(xp - floor) / Double(max(1, next - floor))
         let hours = (store.fullSeconds() + 3599) / 3600
-        fullLabel.stringValue = hours > 0 ? String(format: L("😋 Full for %d h · Games +50%% · Recharge ×2"), hours) : L("🍽️ Hungry · Feed for +50% game rewards and faster recharge")
+        fullLabel.stringValue = hours > 0 ? String(format: L("😋 Full for %d h · Games +50%% · Recharge ×2"), hours) : L("🍽️ Hungry · Feed for faster recharge and game rewards +50%")
         let perk = PetCare.perk(level: level)
         perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each day and luckier fishing, per level.")
             : String(format: L("Level bonus: +%d daily energy, higher recharge cap, luckier fishing"), perk)
@@ -1349,7 +1351,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let management = column([shopTitle] + rows + [shopGoal], gap: 5)
         shopManagementPane = management; management.isHidden = true
         let mode = NSSegmentedControl(labels: [L("Cafe service"), L("Manage shop")], trackingMode: .selectOne, target: self, action: #selector(pickShopMode(_:)))
-        mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        shopModePicker = mode; mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
         return page(column([mode, verticalViewport(column([service, management, shopNote], gap: 8), width: 430, height: 510)], gap: 8))
     }
 
