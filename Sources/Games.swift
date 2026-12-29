@@ -502,7 +502,7 @@ private final class ShopSceneView: NSView {
             put(item.icon, 18, x, counter.minY - 21)
             if item.dish && index == 0 { put("✨", 9, x + 14, counter.minY - 25 - CGFloat(beat % 2)) }
         }
-        if goods.count > featured.count { put("+\\(goods.count - featured.count)", 10, counter.minX + 178, counter.minY - 17) }
+        if goods.count > featured.count { put("+\(goods.count - featured.count)", 10, counter.minX + 178, counter.minY - 17) }
 
         NSColor(srgbRed: 0.72, green: 0.52, blue: 0.34, alpha: 1).setFill()
         NSBezierPath(roundedRect: counter, xRadius: 8, yRadius: 8).fill()
