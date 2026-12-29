@@ -1680,7 +1680,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         higherHigher = ActionButton(L("Higher")) { [weak self] in self?.guessHigher(true) }
         higherLower = ActionButton(L("Lower")) { [weak self] in self?.guessHigher(false) }
         higherStart = ActionButton(L("Start")) { [weak self] in self?.startHigher() }
-        return page(column([text(L("Guess the next card"), 19, .semibold), higherHud, row([higherHigher!, higherLower!], gap: 12), higherNote, higherStart], gap: 12))
+        return page(column([text(L("Guess the next card"), 19, .semibold), higherHud, row([higherHigher!, higherLower!], gap: 12), higherNote, higherStart!], gap: 12))
     }
 
     private func startHigher() {
