@@ -873,6 +873,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
     private let xpBar = ProgressBar(), petNote = text(" ", 12, wrap: 410)
     private var snackButtons: [NSButton] = [], accessoryButtons: [NSButton] = []
+    private var snackDetails: [NSTextField] = []
+    private let feedingHud = text("", 12, .semibold, wrap: 410)
 
     private enum Cast { case idle, waiting, bite }
     private var cast = Cast.idle
@@ -1044,23 +1046,29 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let help = text(L("Feeding permanently raises XP. Full pets: passive shop income +20%"), 11, wrap: 400)
         help.textColor = .secondaryLabelColor
         fullLabel.alignment = .center; perkLabel.alignment = .center; perkLabel.textColor = .secondaryLabelColor
+        snackDetails = []
         let snacks = PetCare.snacks.enumerated().map { index, snack -> NSView in
             let details = text(String(format: L("⚡ +%d · +%d XP · %d h full"), snack.energy, snack.xp, snack.hours), 12, wrap: 264)
             details.alignment = .left; details.widthAnchor.constraint(equalToConstant: 252).isActive = true
+            snackDetails.append(details)
             snackButtons[index].widthAnchor.constraint(equalToConstant: 156).isActive = true
             return row([details, snackButtons[index]], gap: 8)
         }
-        return page(verticalViewport(column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold)] + snacks +
+        return page(verticalViewport(column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold), feedingHud] + snacks +
                             [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 6), width: 430, height: 530))
     }
 
     private func feed(_ index: Int) {
         let snack = PetCare.snacks[index], before = PetCare.level(xp: store.xp)
+        let previousEnergy = store.feedingEnergyToday
         if store.feed(index) {
+            let gained = max(0, store.feedingEnergyToday - previousEnergy)
             let level = PetCare.level(xp: store.xp)
             if level > before { onCheer?(String(format: L("🎉 Level %d!"), level)) } else { onFed?() }
-            petNote.stringValue = level > before ? String(format: L("Level %d! +%d energy · +%d XP"), level, snack.energy, snack.xp) : String(format: L("Yum! +%d energy · +%d XP"), snack.energy, snack.xp)
-        } else { petNote.stringValue = L("Not enough coins yet.") }
+            petNote.stringValue = level > before ? String(format: L("Level %d! +%d energy · +%d XP"), level, gained, snack.xp) : String(format: L("Yum! +%d energy · +%d XP"), gained, snack.xp)
+        } else {
+            petNote.stringValue = store.feedingsToday >= GameStore.dailyFeedingLimit ? L("Feeding limit reached. Come back tomorrow!") : L("Not enough coins yet.")
+        }
         refreshPet()
     }
 
@@ -1082,11 +1090,16 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each day and luckier fishing, per level.")
             : String(format: L("Level bonus: +%d daily energy, higher recharge cap, luckier fishing"), perk)
         coinLabel.stringValue = String(format: L("💰 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
+        let feedingLimitReached = store.feedingsToday >= GameStore.dailyFeedingLimit
+        feedingHud.stringValue = String(format: L("Today: %d/%d feedings · %d/%d energy earned"), store.feedingsToday, GameStore.dailyFeedingLimit, store.feedingEnergyToday, GameStore.dailyFeedingEnergyLimit)
+        feedingHud.textColor = feedingLimitReached ? .secondaryLabelColor : .labelColor
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]
             button.title = "\(snack.icon) \(L(snack.name)) · \(snack.cost)"
-            button.toolTip = String(format: L("⚡ +%d · +%d XP · %d h full"), snack.energy, snack.xp, snack.hours)
-            button.isEnabled = store.coins >= snack.cost
+            let details = String(format: L("⚡ +%d · +%d XP · %d h full"), store.feedingEnergyReward(index), snack.xp, snack.hours)
+            button.toolTip = feedingLimitReached ? L("Feeding limit reached. Come back tomorrow!") : details
+            if snackDetails.indices.contains(index) { snackDetails[index].stringValue = details }
+            button.isEnabled = !feedingLimitReached && store.coins >= snack.cost
         }
         for (index, button) in accessoryButtons.enumerated() {
             let item = PetCare.accessories[index], owned = store.owned.contains(item.icon)

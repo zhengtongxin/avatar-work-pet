@@ -1547,6 +1547,16 @@ final class GameStore {
     var startEnergy: Int { 10 + PetCare.perk(level: level) }
     var energyRegenLimit: Int { 12 + PetCare.perk(level: level) }
     static let energyCap = 30
+    static let dailyFeedingLimit = 5
+    static let dailyFeedingEnergyLimit = 40
+    var feedingsToday: Int { min(Self.dailyFeedingLimit, max(0, daily["feedingCount"] ?? (daily["fed"] ?? 0))) }
+    var feedingEnergyToday: Int { min(Self.dailyFeedingEnergyLimit, max(0, daily["feedingEnergy"] ?? 0)) }
+
+    /// Only the energy actually added to the ordinary pool counts as a feeding reward.
+    func feedingEnergyReward(_ index: Int) -> Int {
+        guard PetCare.snacks.indices.contains(index), feedingsToday < Self.dailyFeedingLimit else { return 0 }
+        return max(0, min(PetCare.snacks[index].energy, Self.dailyFeedingEnergyLimit - feedingEnergyToday, Self.energyCap - regularEnergy))
+    }
     static let regenInterval = 600
     static let fortuneEnergy = 2
     static let taskEnergy = 1
@@ -1733,12 +1743,16 @@ final class GameStore {
     func feed(_ index: Int, now: Date = Date()) -> Bool {
         guard PetCare.snacks.indices.contains(index) else { return false }
         let snack = PetCare.snacks[index]
-        guard coins >= snack.cost else { return false }
+        guard feedingsToday < Self.dailyFeedingLimit, coins >= snack.cost else { return false }
         regenerateEnergy(now: now)
+        let reward = feedingEnergyReward(index)
         let time = Int(now.timeIntervalSince1970)
         fedUntil = min(time + 48 * 3600, max(fedUntil, time) + snack.hours * 3600)
-        var values = daily; values["fed"] = 1
-        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + snack.energy)
+        var values = daily
+        values["feedingCount"] = feedingsToday + 1
+        values["feedingEnergy"] = feedingEnergyToday + reward
+        values["fed"] = 1
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + reward)
         // Do not apply the new fed multiplier retroactively to time before feeding.
         values["regenAt"] = values["energy"]! >= energyRegenLimit ? 0 : time
         daily = values

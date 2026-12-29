@@ -308,6 +308,8 @@ enum Lang {
         "Next holiday: %@": "下一个假期：%@",
         "%d hr  %d min  %d sec of paid work": "要上 %d 小时 %d 分 %d 秒的班",
         "SNACKS": "零食",
+        "Today: %d/%d feedings · %d/%d energy earned": "今日喂食：%d/%d 次 · 已获能量 %d/%d",
+        "Feeding limit reached. Come back tomorrow!": "今天喂食次数已用完，明天再来！",
         "ACCESSORIES": "饰品",
         "Not enough coins yet.": "金币还不够。",
         "COLLECTION": "图鉴",
