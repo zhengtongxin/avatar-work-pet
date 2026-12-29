@@ -68,10 +68,11 @@ struct Avatar: Equatable {
 
     /// Hand-drawn action frames from the app bundle, 256 pixels square with the pet standing near the bottom.
     private static var frames: [String: NSImage] = [:]
+    private static var idleBoundsCache: [String: NSRect] = [:]
     // Desktop smoke fixtures run outside the app bundle; use the actual bundled artwork in their screenshots.
     static var frameDirectoryForTests: URL? { didSet { forgetFrames() } }
     /// Forget loaded pictures, after new frames have been downloaded.
-    static func forgetFrames() { frames = [:] }
+    static func forgetFrames() { frames = [:]; idleBoundsCache = [:] }
     func frame(_ action: String, _ index: Int) -> NSImage? {
         let key = "\(rawValue)/\(action)/\(index)"
         if let image = Self.frames[key] { return image }
@@ -81,17 +82,66 @@ struct Avatar: Equatable {
         let fixture = Self.frameDirectoryForTests?.appendingPathComponent("\(rawValue)/\(action)/\(name).png")
         guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Frames/\(rawValue)/\(action)")
                 ?? (fixture.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil })
-                ?? (FileManager.default.fileExists(atPath: downloaded.path) ? downloaded : nil),
+                ?? ((action == "idle" || AvatarStore.shared.isComplete(rawValue)) && FileManager.default.fileExists(atPath: downloaded.path) ? downloaded : nil),
               let image = NSImage(contentsOf: url) else { return nil }
         Self.frames[key] = image
         return image
+    }
+
+    /// Visible pixels of the resting frame, in the sprite's top-left coordinate space.
+    private var idleBounds: NSRect? {
+        if let cached = Self.idleBoundsCache[rawValue] { return cached }
+        guard let image = frame("idle", 0), let data = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: data), bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0 else { return nil }
+        var x0 = bitmap.pixelsWide, y0 = bitmap.pixelsHigh, x1 = -1, y1 = -1
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                if let pixel = bitmap.colorAt(x: x, y: y), pixel.alphaComponent > 0.30 {
+                    x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                }
+            }
+        }
+        guard x1 >= x0, y1 >= y0 else { return nil }
+        let sx = 256.0 / CGFloat(bitmap.pixelsWide), sy = 256.0 / CGFloat(bitmap.pixelsHigh)
+        let result = NSRect(x: CGFloat(x0)*sx, y: CGFloat(y0)*sy,
+                            width: CGFloat(x1-x0+1)*sx, height: CGFloat(y1-y0+1)*sy)
+        Self.idleBoundsCache[rawValue] = result
+        return result
+    }
+
+    /// Keep the same resting baseline as the bundled cat, without changing scale between actions.
+    private var restingFrameRect: NSRect {
+        var rect = Self.frameRect
+        if let bounds = idleBounds {
+            let unit = rect.width / 256
+            rect.origin.y += (210 - bounds.maxY) * unit
+            rect.origin.x += (128 - bounds.midX) * unit
+        }
+        return rect
+    }
+
+    /// Draw owned headwear just above the visible head; never over the face.
+    var headwearRect: NSRect {
+        guard let b = idleBounds else {
+            return NSRect(x: Self.box.midX - 10, y: Self.box.minY - 7, width: 20, height: 22)
+        }
+        let r = restingFrameRect, unit = r.width / 256
+        let top = r.minY + b.minY * unit
+        return NSRect(x: r.minX + b.midX * unit - 10, y: max(Self.frameRect.minY, top - 15),
+                      width: 20, height: 22)
+    }
+
+    /// These avatars have separately illustrated poses; the view animates each pose continuously.
+    var usesPoseAnimation: Bool {
+        ["bear", "capybara", "cinnamoroll", "frog", "panda", "penguin", "tutu", "kirby",
+         "kriswu", "littleprince", "nailong", "pleasantgoat", "snorlax", "wolffy"].contains(rawValue)
     }
 
     /// Draws into the current flipped context. The pet may reach a little outside the circle when it jumps or waves.
     /// Without the bundled frames it falls back to the vector drawing below.
     func draw(action: String = "idle", index: Int = 0, menuBadge: Bool = false) {
         if let image = frame(action, index) ?? frame("idle", 0) {
-            image.draw(in: Self.frameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            image.draw(in: restingFrameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             return
         }
         NSGraphicsContext.saveGraphicsState()
@@ -116,8 +166,15 @@ struct Avatar: Equatable {
     var thumbnail: NSImage {
         NSImage(size: NSSize(width: 28, height: 28), flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.scaleBy(x: rect.width / Self.box.width, y: rect.height / Self.box.height)
-            ctx.translateBy(x: -Self.box.minX, y: -Self.box.minY)
+            let canvas = self.restingFrameRect
+            let unit = canvas.width / 256
+            let bounds = self.idleBounds.map { NSRect(x: canvas.minX + $0.minX * unit, y: canvas.minY + $0.minY * unit,
+                                                      width: $0.width * unit, height: $0.height * unit) } ?? Self.box
+            let inset = rect.insetBy(dx: 2, dy: 2)
+            let factor = min(inset.width / max(1, bounds.width), inset.height / max(1, bounds.height))
+            ctx.translateBy(x: inset.midX, y: inset.midY)
+            ctx.scaleBy(x: factor, y: factor)
+            ctx.translateBy(x: -bounds.midX, y: -bounds.midY)
             self.draw(menuBadge: true)
             return true
         }

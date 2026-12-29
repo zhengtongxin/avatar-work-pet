@@ -456,6 +456,25 @@ final class PetView: NSView {
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
         } else if let playing = playing {
+            if character.usesPoseAnimation {
+                let t = phase, envelope = sin(.pi * t), wave = sin(2 * .pi * t)
+                let anchor = NSPoint(x: Self.avatarBox.midX, y: Self.avatarBox.maxY - 4)
+                var pose = AffineTransform(translationByX: anchor.x, byY: anchor.y)
+                switch playing.action {
+                case "hello": pose.rotate(byDegrees: 7 * sin(6 * .pi * t) * envelope)
+                case "sleep": pose.scale(x: 1 + 0.025 * sin(4 * .pi * t), y: 1 - 0.035 * sin(4 * .pi * t))
+                case "stretch": pose.scale(x: 1 - 0.06 * envelope, y: 1 + 0.10 * envelope)
+                case "jump": pose.translate(x: 0, y: -12 * envelope); pose.scale(x: 1 - 0.05 * envelope, y: 1 + 0.05 * envelope)
+                case "shake": pose.rotate(byDegrees: 8 * sin(8 * .pi * t) * envelope)
+                case "toilet": pose.translate(x: 0, y: -2 * abs(sin(6 * .pi * t)))
+                case "run": pose.translate(x: 5 * sin(4 * .pi * t), y: -6 * abs(sin(4 * .pi * t))); pose.rotate(byDegrees: 5 * sin(4 * .pi * t))
+                case "drink": pose.rotate(byDegrees: -9 * envelope)
+                case "offwork": pose.translate(x: 0, y: -6 * abs(sin(4 * .pi * t))); pose.rotate(byDegrees: 6 * wave)
+                default: break
+                }
+                pose.translate(x: -anchor.x, y: -anchor.y)
+                (pose as NSAffineTransform).concat()
+            }
             // Find the frame for this moment.
             var left = Int(phase * CGFloat(playing.times.reduce(0, +))), index = 0
             while index < playing.times.count - 1, left >= playing.times[index] { left -= playing.times[index]; index += 1 }
@@ -465,12 +484,15 @@ final class PetView: NSView {
         if let worn = accessory, playing == nil {
             let centred = NSMutableParagraphStyle(); centred.alignment = .center
             // Keep hats and bows seated on the standardized head position instead of floating above the avatar.
-            NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 22), .paragraphStyle: centred])
-                .draw(in: NSRect(x: Self.avatarBox.minX, y: Self.avatarBox.minY + 2, width: Self.avatarBox.width, height: 30))
+            let head = avatar == nil ? character.headwearRect : NSRect(x: Self.avatarBox.midX - 10, y: Self.avatarBox.minY - 7, width: 20, height: 22)
+            NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 17), .paragraphStyle: centred])
+                .draw(in: head)
         }
         NSGraphicsContext.restoreGraphicsState()
         // A photo gets a small picture for each move; a well-fed pet jumps with a heart.
-        if phase < 1, let glyph = (playing == nil ? motion.glyph : nil) ?? (motion == .hop && !hungry ? "❤️" : nil) {
+        let poseGlyph: String? = playing?.action == "drink" && ["cinnamoroll", "tutu"].contains(character.rawValue) ? "💧" :
+            (playing?.action == "toilet" && ["penguin", "snorlax"].contains(character.rawValue) ? "🚽" : nil)
+        if phase < 1, let glyph = (playing == nil ? motion.glyph : poseGlyph) ?? (motion == .hop && !hungry ? "❤️" : nil) {
             let shown = min(1, 5 * sin(.pi * phase)), lift = motion == .flop ? 6 * phase : 2 * sin(8 * .pi * phase)
             NSAttributedString(string: glyph, attributes: [.font: NSFont.systemFont(ofSize: 17), .foregroundColor: NSColor.black.withAlphaComponent(shown)])
                 .draw(at: NSPoint(x: Self.avatarBox.maxX - 20, y: Self.avatarBox.minY - 2 - lift))

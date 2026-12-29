@@ -13,8 +13,20 @@ final class AvatarStore {
     }
 
     func info(_ id: String) -> AvatarInfo? { remote.first { $0.id == id } }
-    func file(_ id: String, _ path: String) -> URL { folder.appendingPathComponent(id).appendingPathComponent(path) }
-    private func marker(_ avatar: AvatarInfo) -> URL { folder.appendingPathComponent(avatar.id).appendingPathComponent("complete-v\(avatar.version ?? 1)") }
+    private func versionFolder(_ avatar: AvatarInfo) -> URL {
+        let root = folder.appendingPathComponent(avatar.id)
+        let version = avatar.version ?? 1
+        // Retain an already complete legacy cache until the manifest advances.
+        if FileManager.default.fileExists(atPath: root.appendingPathComponent("complete-v\(version)").path) { return root }
+        return root.appendingPathComponent("v\(version)", isDirectory: true)
+    }
+    func file(_ id: String, _ path: String) -> URL {
+        if let avatar = info(id) { return versionFolder(avatar).appendingPathComponent(path) }
+        return folder.appendingPathComponent(id).appendingPathComponent(path)
+    }
+    private func marker(_ avatar: AvatarInfo) -> URL {
+        versionFolder(avatar).appendingPathComponent("complete-v\(avatar.version ?? 1)")
+    }
     /// All frames of this avatar are on this Mac, in the version the manifest names.
     func isComplete(_ id: String) -> Bool { info(id).map { FileManager.default.fileExists(atPath: marker($0).path) } ?? false }
 
@@ -47,7 +59,7 @@ final class AvatarStore {
             if left == 0 { done(); return }
             for avatar in missing {
                 self.fetch("\(avatar.id)/idle/00.png") { picture in
-                    if let picture = picture, AvatarCatalog.isPNG(picture) { self.save(picture, self.file(avatar.id, "idle/00.png")) }
+                    if let picture = picture, AvatarCatalog.isPNG(picture) { self.save(picture, self.versionFolder(avatar).appendingPathComponent("idle/00.png")) }
                     left -= 1
                     if left == 0 { done() }
                 }
@@ -63,7 +75,7 @@ final class AvatarStore {
         for path in files {
             fetch("\(id)/\(path)") { [weak self] data in
                 guard let self = self else { return }
-                if let data = data, AvatarCatalog.isPNG(data) { self.save(data, self.file(id, path)) } else { failed = true }
+                if let data = data, AvatarCatalog.isPNG(data) { self.save(data, self.versionFolder(avatar).appendingPathComponent(path)) } else { failed = true }
                 left -= 1
                 guard left == 0 else { return }
                 self.busy.remove(id)
