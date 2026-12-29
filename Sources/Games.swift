@@ -1613,7 +1613,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func startDeal() {
-        guard store.beginDealRound() else { dealNote.stringValue = L("You need 20 energy for another round today."); refreshDeal(); return }
+        guard store.beginDealRound() else { dealNote.stringValue = L("You need 10 energy for another round today."); refreshDeal(); return }
         dealRound = DealRound.make(roll); dealActive = true; dealStarted = true
         dealNote.stringValue = L("Choose one case to keep, then open three cases for the expert's first offer.")
         refreshDeal()
@@ -1657,7 +1657,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func refreshDeal() {
         let game = dealRound
         dealHud.stringValue = store.dealPlayedToday
-            ? String(format: L("⚡ %d · Daily free round used · another round costs 20 ⚡"), store.energy)
+            ? String(format: L("⚡ %d · Daily free round used · another round costs 10 ⚡"), store.energy)
             : String(format: L("⚡ %d · Your first round today is free"), store.energy)
         for index in dealCases.indices {
             if let game = game, game.ownIndex == index { dealCases[index].title = "🔒 " + L("Your case") }
@@ -1669,7 +1669,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         dealAccept?.isHidden = game?.offer == nil || !dealActive
         dealReject?.isHidden = game?.offer == nil || !dealActive
         dealKeep?.isHidden = !dealActive || game?.own == nil
-        dealStart?.title = store.dealPlayedToday ? L("Play another round · ⚡ 20") : L("Start today's free round")
+        dealStart?.title = store.dealPlayedToday ? L("Play another round · ⚡ 10") : L("Start today's free round")
         dealStart?.isEnabled = !dealActive && (!store.dealPlayedToday || store.energy >= 20)
         if !dealStarted { dealNote.stringValue = L("Pick a case, open cases, then take an offer if your case is worth more. No deal lets you keep playing.") }
     }
