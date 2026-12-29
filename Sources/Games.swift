@@ -1784,7 +1784,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let faces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"]
         let payouts = [1, 2, 4, 8, 16, 40]
         let prizeCards = zip(faces, payouts).map { face, coins in
-            column([text(face, 24, .bold), text("+\\(coins)", 12, .semibold)], gap: 1)
+            column([text(face, 24, .bold), text("+\(coins)", 12, .semibold)], gap: 1)
         }
         diceStart = ActionButton(L("Roll the dice")) { [weak self] in self?.rollDice() }
         return page(column([text(L("Lucky Dice"), 19, .semibold), diceFace, diceHud,
