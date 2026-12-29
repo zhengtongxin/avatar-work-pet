@@ -423,6 +423,9 @@ final class PetView: NSView {
 
     private func drawAvatar() {
         NSGraphicsContext.saveGraphicsState()
+        // Paint the same avatar-specific circle behind every built-in, downloaded, and custom avatar.
+        color(character.backdrop).setFill()
+        NSBezierPath(ovalIn: Self.avatarBox).fill()
         let playing = phase < 1 ? clip : nil
         if phase < 1, playing == nil {
             let box = Self.avatarBox, p = phase, swell = sin(.pi * p)
