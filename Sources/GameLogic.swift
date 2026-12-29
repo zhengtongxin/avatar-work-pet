@@ -1150,6 +1150,21 @@ final class GameStore {
     /// Counts a game that was started, for the daily task.
     func notePlay() { var values = daily; values["games"] = (values["games"] ?? 0) + 1; daily = values; addShift() }
 
+    /// The first briefcase round is free each day. Further rounds cost 20 energy.
+    @discardableResult func beginDealRound() -> Bool {
+        var values = daily
+        if values["dealPlayed"] == 1 {
+            guard energy >= 20 else { return false }
+            values["energy"] = energy - 20
+        }
+        values["dealPlayed"] = 1
+        values["games"] = (values["games"] ?? 0) + 1
+        daily = values
+        addShift(); onChange?()
+        return true
+    }
+    var dealPlayedToday: Bool { daily["dealPlayed"] == 1 }
+
     // MARK: The pet's shop
 
     static let stations = [Station(icon: "🍋", name: "Lemonade stand", base: 2, cost: 20),
