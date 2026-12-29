@@ -1400,7 +1400,7 @@ final class GameStore {
         guard checkInReady else { return 0 }
         let day = nextStreak, paid = Self.checkInCoins(day: day)
         d.set(day, forKey: "game.streak"); d.set(today(), forKey: "game.checkIn")
-        var values = daily; values["energy"] = (values["energy"] ?? startEnergy) + Self.checkInEnergy(day: day); daily = values
+        var values = daily; values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.checkInEnergy(day: day)); daily = values
         coins += paid
         return paid
     }
@@ -1463,14 +1463,14 @@ final class GameStore {
     /// Collects a finished task. Returns the coins paid.
     @discardableResult func claimTask(_ index: Int, logs: [Int]) -> Int {
         guard taskReady(index, logs: logs) else { return 0 }
-        var values = daily; values["task\(index)"] = 1; values["energy"] = (values["energy"] ?? startEnergy) + Self.taskEnergy; daily = values
+        var values = daily; values["task\(index)"] = 1; values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.taskEnergy); daily = values
         coins += Self.tasks[index].coins
         return Self.tasks[index].coins
     }
     /// All four done: 6 coins and 1 energy.
     @discardableResult func claimAllTasks() -> Int {
         guard allTasksReady else { return 0 }
-        var values = daily; values["taskAll"] = 1; values["energy"] = (values["energy"] ?? startEnergy) + Self.allTasksEnergy; daily = values
+        var values = daily; values["taskAll"] = 1; values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.allTasksEnergy); daily = values
         coins += Self.allTasksCoins
         return Self.allTasksCoins
     }
@@ -1534,6 +1534,7 @@ final class GameStore {
     /// A larger daily pool, plus permanent pet-level bonuses.
     var startEnergy: Int { 10 + PetCare.perk(level: level) }
     var energyRegenLimit: Int { 12 + PetCare.perk(level: level) }
+    static let energyCap = 30
     static let regenInterval = 600
     static let fortuneEnergy = 2
     static let taskEnergy = 1
@@ -1562,7 +1563,7 @@ final class GameStore {
         let used = gain * Self.regenInterval
         let consumed = used <= 2 * fedSpan ? used / 2 : used - fedSpan
         values["regenAt"] = current + gain >= energyRegenLimit ? 0 : anchor + consumed
-        values["energy"] = current + gain
+        values["energy"] = min(Self.energyCap, current + gain)
         daily = values; onChange?()
         return gain
     }
@@ -1597,7 +1598,7 @@ final class GameStore {
         guard count > (values["rewardRounds"] ?? 0) else { return 0 }
         values["rewardRounds"] = count
         let gain = count % 2 == 0 ? 1 : 0
-        values["energy"] = (values["energy"] ?? startEnergy) + gain
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + gain)
         daily = values
         if gain > 0 { onChange?() }
         return gain
@@ -1619,8 +1620,8 @@ final class GameStore {
 
     /// Spent on digs and casts. 5 a day, plus what logging earns.
     var energy: Int {
-        get { daily["energy"] ?? startEnergy }
-        set { var values = daily; values["energy"] = max(0, newValue); daily = values; onChange?() }
+        get { min(Self.energyCap, max(0, daily["energy"] ?? startEnergy)) }
+        set { var values = daily; values["energy"] = min(Self.energyCap, max(0, newValue)); daily = values; onChange?() }
     }
     /// Fish caught but not sold yet.
     var basket: [String: Int] {
@@ -1654,9 +1655,10 @@ final class GameStore {
             return false
         }
         values["earned"] = earned + 1
-        values["energy"] = (values["energy"] ?? startEnergy) + 1
+        let earnedEnergy = (values["energy"] ?? startEnergy) < Self.energyCap
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + 1)
         values["last"] = Int(now.timeIntervalSince1970)
-        values["paid\(index)"] = 1
+        values["paid\(index)"] = earnedEnergy ? 1 : 0
         daily = values
         onChange?()
         return true
@@ -1682,7 +1684,7 @@ final class GameStore {
         let time = Int(now.timeIntervalSince1970)
         fedUntil = min(time + 48 * 3600, max(fedUntil, time) + snack.hours * 3600)
         var values = daily; values["fed"] = 1
-        values["energy"] = (values["energy"] ?? startEnergy) + snack.energy
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + snack.energy)
         // Do not apply the new fed multiplier retroactively to time before feeding.
         values["regenAt"] = values["energy"]! >= energyRegenLimit ? 0 : time
         daily = values
@@ -1728,7 +1730,7 @@ final class GameStore {
         let index = Fortune.lines.indices.contains(roll) ? roll : 0
         d.set(Array((fortuneHistory + [index]).suffix(30)), forKey: "game.fortuneHistory")
         var values = daily; values["fortune"] = index
-        values["energy"] = (values["energy"] ?? startEnergy) + Self.fortuneEnergy
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.fortuneEnergy)
         daily = values; onChange?()
         return index
     }
