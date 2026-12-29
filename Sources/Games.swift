@@ -914,8 +914,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let higherHud = text("", 14, .medium), higherNote = text("", 13), higherCard = PlayingCardFace(), higherNextCard = PlayingCardFace()
     private var higherPayoutLabels: [NSTextField] = []
     private var higherNumber: Int?, higherScore = 0, higherActive = false, higherTired = false, higherHigher: NSButton?, higherLower: NSButton?, higherStart: NSButton?
-    private let diceHud = text("", 14, .medium), diceNote = text("", 13), diceFace = text("⚀", 62, .bold)
-    private var diceStart: NSButton?, diceTired = false
+    private let diceHud = text("", 14, .medium), diceNote = text("", 13), diceFace = text("🎲", 62, .bold)
+    private var diceStart: NSButton?, diceTired = false, diceHasRolled = false, dicePayoutLabels: [NSTextField] = []
 
     private let grid = GridView(), scoreLabel = text("", 13, .medium)
     private var board = Board2048()
@@ -1765,7 +1765,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         higherCard.value = higherNumber
         higherNextCard.value = nil
         higherHud.stringValue = higherNumber.map { String(format: L("Current card: %d · Correct: %d/5 · ⚡ %d"), $0, higherScore, store.energy) } ?? L("Start a round to draw a card.")
-        let tired = higherActive ? higherTired : store.energy == 0
+        let tired = higherNumber == nil ? store.energy == 0 : higherTired
         for count in 1...5 {
             let base = count * 3
             let preview = store.arcadePay(tired ? PetCare.halved(base) : base)
@@ -1783,17 +1783,18 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         diceFace.heightAnchor.constraint(equalToConstant: 80).isActive = true
         let faces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"]
         let payouts = [1, 2, 4, 8, 16, 40]
-        let prizeCards = zip(faces, payouts).map { face, coins in
-            column([text(face, 24, .bold), text("+\(coins)", 12, .semibold)], gap: 1)
+        let prizeCards = zip(faces, payouts).map { face, _ in
+            let payout = text("", 12, .semibold); dicePayoutLabels.append(payout)
+            return column([text(face, 24, .bold), payout], gap: 1)
         }
         diceStart = ActionButton(L("Roll the dice")) { [weak self] in self?.rollDice() }
         return page(column([text(L("Lucky Dice"), 19, .semibold), diceFace, diceHud,
-                            text(L("Payout before bonuses · each roll costs 1 ⚡"), 11, .semibold),
+                            text(L("Possible coin payout · each roll costs 1 ⚡"), 11, .semibold),
                             row(prizeCards, gap: 8), diceNote, diceStart!], gap: 9))
     }
 
     private func rollDice() {
-        diceTired = startTired()
+        diceTired = startTired(); diceHasRolled = true
         let face = roll(6) + 1
         let prize = [0, 1, 2, 4, 8, 16, 40][face]
         let paid = pay(prize, tired: diceTired)
@@ -1805,6 +1806,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func refreshDice() {
         if diceHud.stringValue.isEmpty { diceHud.stringValue = L("Roll once for a quick coin prize.") }
+        let tired = diceHasRolled ? diceTired : store.energy == 0
+        let basePayouts = [1, 2, 4, 8, 16, 40]
+        for (index, base) in basePayouts.enumerated() {
+            let amount = store.arcadePay(tired ? PetCare.halved(base) : base)
+            dicePayoutLabels[index].stringValue = "+\(Num.short(amount))"
+        }
         diceStart?.title = startTitle(L("Roll the dice"))
         diceStart?.isEnabled = true
     }
