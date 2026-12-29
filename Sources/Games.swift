@@ -10,7 +10,38 @@ private final class ActionButton: NSButton {
     @objc private func fire() { handler?() }
 }
 
-private func text(_ string: String, _ size: CGFloat = 13, _ weight: NSFont.Weight = .regular, wrap: CGFloat? = nil) -> NSTextField {
+private final class PlayingCardFace: NSView {
+    var value: Int? { didSet { needsDisplay = true } }
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let card = bounds.insetBy(dx: 2, dy: 2)
+        let shape = NSBezierPath(roundedRect: card, xRadius: 10, yRadius: 10)
+        NSColor.white.setFill(); shape.fill()
+        NSColor(white: 0.78, alpha: 1).setStroke(); shape.lineWidth = 1; shape.stroke()
+        guard let value = value else {
+            ("?" as NSString).draw(in: NSRect(x: card.minX, y: card.minY, width: card.width, height: card.height),
+                withAttributes: [.font: NSFont.systemFont(ofSize: 42, weight: .medium),
+                                 .foregroundColor: NSColor.tertiaryLabelColor,
+                                 .paragraphStyle: centered])
+            return
+        }
+        let ranks = ["", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
+        let suits = ["♠", "♥", "♣", "♦"]
+        let suit = suits[(value - 1) % suits.count]
+        let color: NSColor = suit == "♥" || suit == "♦" ? .systemRed : .labelColor
+        (ranks[value] as NSString).draw(at: NSPoint(x: card.minX + 9, y: card.minY + 7),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 18, weight: .bold), .foregroundColor: color])
+        (suit as NSString).draw(in: NSRect(x: card.minX, y: card.midY - 25, width: card.width, height: 50),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 40), .foregroundColor: color, .paragraphStyle: centered])
+    }
+
+    private var centered: NSParagraphStyle {
+        let style = NSMutableParagraphStyle(); style.alignment = .center; return style
+    }
+}
+
+private func text(_ string: String, _ size: CGFloat = 13, _ weight: NSFont.Weight = .regular, wrap: CGFloat? = nil) {
     let view = wrap == nil ? NSTextField(labelWithString: string) : NSTextField(wrappingLabelWithString: string)
     view.font = .systemFont(ofSize: size, weight: weight)
     view.alignment = .center
@@ -880,9 +911,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let dealHud = text("", 13, .medium), dealNote = text("", 12, wrap: 420), dealOffer = text("", 20, .semibold)
     private var dealRound: DealRound?, dealActive = false, dealStarted = false
     private var dealCases: [NSButton] = [], dealPrizes: [NSTextField] = [], dealStart: NSButton?, dealAccept: NSButton?, dealReject: NSButton?, dealKeep: NSButton?
-    private let higherHud = text("", 14, .medium), higherNote = text("", 13)
+    private let higherHud = text("", 14, .medium), higherNote = text("", 13), higherCard = PlayingCardFace(), higherNextCard = PlayingCardFace()
+    private var higherPayoutLabels: [NSTextField] = []
     private var higherNumber: Int?, higherScore = 0, higherActive = false, higherTired = false, higherHigher: NSButton?, higherLower: NSButton?, higherStart: NSButton?
-    private let diceHud = text("", 14, .medium), diceNote = text("", 13)
+    private let diceHud = text("", 14, .medium), diceNote = text("", 13), diceFace = text("⚀", 62, .bold)
     private var diceStart: NSButton?, diceTired = false
 
     private let grid = GridView(), scoreLabel = text("", 13, .medium)
@@ -1686,17 +1718,28 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         dealReject?.isHidden = game?.offer == nil || !dealActive
         dealKeep?.isHidden = !dealActive || game?.own == nil
         dealStart?.title = store.dealPlayedToday ? L("Play another round · ⚡ 10") : L("Start today's free round")
-        dealStart?.isEnabled = !dealActive && (!store.dealPlayedToday || store.energy >= 20)
+        dealStart?.isEnabled = !dealActive && (!store.dealPlayedToday || store.energy >= 10)
         if !dealStarted { dealNote.stringValue = L("Pick a case, open cases, then take an offer if your case is worth more. No deal lets you keep playing.") }
     }
 
     // MARK: Higher or Lower
 
     private func higherPage() -> NSView {
+        higherCard.widthAnchor.constraint(equalToConstant: 82).isActive = true
+        higherCard.heightAnchor.constraint(equalToConstant: 116).isActive = true
+        higherNextCard.widthAnchor.constraint(equalToConstant: 82).isActive = true
+        higherNextCard.heightAnchor.constraint(equalToConstant: 116).isActive = true
         higherHigher = ActionButton(L("Higher")) { [weak self] in self?.guessHigher(true) }
         higherLower = ActionButton(L("Lower")) { [weak self] in self?.guessHigher(false) }
         higherStart = ActionButton(L("Start")) { [weak self] in self?.startHigher() }
-        return page(column([text(L("Guess the next card"), 19, .semibold), higherHud, row([higherHigher!, higherLower!], gap: 12), higherNote, higherStart!], gap: 12))
+        higherPayoutLabels = (1...5).map { _ in text("", 11, .medium) }
+        let cards = row([column([text(L("CURRENT"), 10, .semibold), higherCard], gap: 4),
+                         column([text(L("NEXT"), 10, .semibold), higherNextCard], gap: 4)], gap: 20)
+        let rewards = column([text(L("Correct guesses · possible payout"), 11, .semibold),
+                              row(higherPayoutLabels, gap: 5),
+                              text(L("Coins include shop and full-pet bonuses. Equal cards end the round."), 10, wrap: 390)], gap: 3)
+        return page(column([text(L("Guess the next card"), 19, .semibold), higherHud, cards,
+                            row([higherHigher!, higherLower!], gap: 12), higherNote, rewards, higherStart!], gap: 8))
     }
 
     private func startHigher() {
@@ -1719,7 +1762,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func refreshHigher() {
+        higherCard.value = higherNumber
+        higherNextCard.value = nil
         higherHud.stringValue = higherNumber.map { String(format: L("Current card: %d · Correct: %d/5 · ⚡ %d"), $0, higherScore, store.energy) } ?? L("Start a round to draw a card.")
+        let tired = higherActive ? higherTired : store.energy == 0
+        for count in 1...5 {
+            let base = count * 3
+            let preview = store.arcadePay(tired ? PetCare.halved(base) : base)
+            higherPayoutLabels[count - 1].stringValue = String(format: L("%d→%@"), count, Num.short(preview))
+        }
         higherHigher?.isEnabled = higherActive; higherLower?.isEnabled = higherActive
         higherStart?.title = higherActive ? L("Playing…") : startTitle(L("New round"))
         higherStart?.isEnabled = !higherActive
@@ -1728,8 +1779,17 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Lucky Dice
 
     private func dicePage() -> NSView {
+        diceFace.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        diceFace.heightAnchor.constraint(equalToConstant: 80).isActive = true
+        let faces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"]
+        let payouts = [1, 2, 4, 8, 16, 40]
+        let prizeCards = zip(faces, payouts).map { face, coins in
+            column([text(face, 24, .bold), text("+\\(coins)", 12, .semibold)], gap: 1)
+        }
         diceStart = ActionButton(L("Roll the dice")) { [weak self] in self?.rollDice() }
-        return page(column([text(L("Lucky Dice"), 19, .semibold), diceHud, diceNote, diceStart!], gap: 12))
+        return page(column([text(L("Lucky Dice"), 19, .semibold), diceFace, diceHud,
+                            text(L("Payout before bonuses · each roll costs 1 ⚡"), 11, .semibold),
+                            row(prizeCards, gap: 8), diceNote, diceStart!], gap: 9))
     }
 
     private func rollDice() {
@@ -1737,6 +1797,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let face = roll(6) + 1
         let prize = [0, 1, 2, 4, 8, 16, 40][face]
         let paid = pay(prize, tired: diceTired)
+        diceFace.stringValue = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][face]
         diceHud.stringValue = String(format: L("You rolled %d · +%d 💰"), face, paid)
         diceNote.stringValue = L("A new roll starts another round and uses 1 energy.")
         diceStart?.title = startTitle(L("Roll again"))
