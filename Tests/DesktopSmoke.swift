@@ -111,6 +111,31 @@ enum DesktopSmoke {
         precondition(dashboard.active && dashboard.snapshot != nil)
         precondition(MoyuWindow(defaults: prefs).active)
         window.orderOut(nil)
-        print("Native salary dashboard, pet layout and activity buttons passed.")
+        // Capture the actual native game screens in both languages for visual review in CI.
+        let oldLanguage = Lang.choice
+        defer { Lang.choice = oldLanguage }
+        let captureDir = URL(fileURLWithPath: "build/screenshots", isDirectory: true)
+        try! FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true)
+        prefs.set([6, 3, 2, 3, 1, 2], forKey: "game.shop.levels")
+        prefs.set([true, true, false, true, false, false], forKey: "game.shop.dishes")
+        prefs.set([true, true, true], forKey: "game.shop.staff")
+        prefs.set(50_000, forKey: "game.coins")
+        for language in ["en", "zh"] {
+            Lang.choice = language
+            let gameStore = GameStore(defaults: prefs)
+            let games = GameWindow(store: gameStore)
+            games.avatarImage = { Avatar.allCases.first?.thumbnail }
+            for (section, manage, filename) in [("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku")] {
+                let panel = games.previewForTests(section: section, management: manage)
+                let fixture = NSWindow(contentRect: panel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+                fixture.contentView = panel; fixture.orderFrontRegardless()
+                panel.layoutSubtreeIfNeeded()
+                let image = panel.bitmapImageRepForCachingDisplay(in: panel.bounds)!
+                panel.cacheDisplay(in: panel.bounds, to: image)
+                try! image.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("\(filename)-\(language).png"))
+                fixture.contentView = nil; fixture.orderOut(nil)
+            }
+        }
+        print("Native salary dashboard, pet layout, activity buttons and game screenshot fixtures passed.")
     }
 }

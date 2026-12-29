@@ -114,7 +114,7 @@ struct MinerRound {
     var hook = Hook.swinging
     var length = MinerRound.rest
     var held: Item?
-    var earned = 0, collected = 0, lastValue = 0
+    var earned = 0, collected = 0, lastValue = 0, combo = 0
     /// A dig started without energy pays half, rounded down.
     var half = false
 
@@ -143,7 +143,11 @@ struct MinerRound {
             length -= (held?.speed ?? 340) * dt
             if length <= Self.rest {
                 length = Self.rest
-                if let item = held { lastValue = half ? item.value / 2 : item.value; earned += lastValue; collected += 1 }
+                if let item = held {
+                    combo = item.value > 0 ? combo + 1 : 0
+                    let value = item.value + min(3, max(0, combo - 1))
+                    lastValue = half ? value / 2 : value; earned += lastValue; collected += 1
+                } else { combo = 0 }
                 held = nil; hook = .swinging
             }
         }
@@ -249,135 +253,278 @@ struct Sudoku6 {
     }
 }
 
-/// A square board cut into coloured patches, as many patches as the board is wide.
-/// The goal: one pet in every row, every column and every colour.
+/// Original territory puzzles: one pet per row, column and region; no touching, including corners.
 struct PatchPuzzle {
     let size: Int
-    /// The patch each square belongs to.
     var patch: [Int]
-    /// One way to finish: the column of the pet in each row. Boards up to 8 wide have no other way.
     var answer: [Int]
     var pets = Set<Int>()
-    /// Squares the player has ruled out.
     var crosses = Set<Int>()
+    private(set) var wrong = Set<Int>()
+    private(set) var mistakes = 0
+    private var history: [(Set<Int>, Set<Int>)] = []
+    var lives: Int { max(0, 3 - mistakes) }
+    var lost: Bool { lives == 0 }
+    var active: Bool { !solved && !lost }
+    var canUndo: Bool { active && !history.isEmpty }
+    static let sizes = [4, 6, 8, 10, 20]
+    static func reward(size: Int) -> Int { size <= 4 ? 6 : size <= 6 ? 12 : size <= 8 ? 20 : size <= 10 ? 30 : 50 }
 
-    /// Coins for a finished board.
-    static func reward(size: Int) -> Int { size <= 6 ? 5 : size <= 10 ? 10 : 25 }
+    // Original, prevalidated layouts; all can be solved by forced placements and candidate elimination.
+    // Dihedral transforms and colour relabelling vary the board without changing its solution.
+    private static let layouts: [Int: [String]] = [
+        4: [
+            "BBAABBAACCCCCDCC",
+            "BABBBBBBCCBDCCDD",
+            "AAAABDAADDACDDDC",
+            "AAAAAABBCDDBDDDD",
+            "AADDCCDBCCDDCCDD",
+            "BAACBBACBCCCBDCC",
+            "AAAABAAAAAACADDD",
+            "AAAABAACDAACDDCC",
+        ],
+        6: [
+            "DCCCCADBCCCCDDDCCCDDDDCCEDDFCCDDFFCC",
+            "DBBAABDBBBBBDDDBCBDDDFFFDDEFFFDDDFFF",
+            "BBACCCBBBCCCEECCCCEEECCDEEECCFEEEFFF",
+            "AABBBBAABBBBACBBBBFFFDDBFFFDDEFFFDDD",
+            "ACBBBBACBBBBCCCCBBCCEEBDCCEEEECCCEFE",
+            "AAADDDAADBDDCADDDDAAEEDDEEEEDFEEEEEF",
+            "AAAAAAAABBBBACDDDBEEDDDDEEDDDDEEEDDF",
+            "CCCAABCCCABBCCCCCBDCCCCCCCCCECFFCCCC",
+        ],
+        8: [
+            "AAAAAAAAAAAAAAABCCAADDDDCCAADDDDFFFEFDDDFFFFFFDDFGHHHFDFHHHHHFFF",
+            "CCEEEEEACCBEEEEECCEEEEEEHHHGDEEEHHHGGEEEHHHFGGEEHHHGGGGEHHHHHHGG",
+            "DDAAABBBDDAAABBBDDCCDBBBDDDDDBBBDDDDDEFFDDDDDFFFGDDDFFFFDDDDHFFF",
+            "AAAAABBBAADBBBBBADDDDBCEADDDDDDEDDDDDDDEDFFDDDEEFFFGDDEEFFFDDHEE",
+            "BBBBBAAABBBBDAAAEDDDDCAAEEDFDDAAEEFFFFFAEFFFFFFFEEFFFFFGEEFFHFFF",
+            "GGGGFAFFBGGGFFFFGGGDFFFCEGGDDFFFEEGFFFFFEGGGGFFFGGGGGHFFGGGHHHFF",
+            "BBBBABBDBBBBBBBDCBBBBBBDGGBBBFFDGGEGFFFFHGGGFFFFHHGGFFFFHHHHHFFF",
+            "ACCCDDDDCCCBDDDDCCCCDDDDCCCDDDDDCCFDDDEGCFFDDGGGCFFDDGGGFFFFGGGH",
+        ],
+        10: [
+            "DDDDDCCCCADDDDDCCBBBDDDDDCEEEBDDDDDCEEEBDDDDDCEEEEGFGGGGGEEEGGGGGGGEEEIIIGGGGEHEIIGGGGGEGGIIJGGGGGGG",
+            "HHEEEEEBAAHHEEEEEBBBHHCHEEEEEEHHHHDEEEEEHHHHEEEEEEFHHHEEEEEEHHHHJGEEJEHHHHJJEJJJHHHJJJJJIJHHHJJJJJJJ",
+            "CCCCFAAAAACCBCFAAAAACCCCFFAAFFCCCFFFDAFFCCCFFFFFFEHGGFFFFFFFHGGGFFFFFFHHHGJJFFFFHHHJJJFIJJHHHJJJJJJJ",
+            "BAAAAAAACCBBAAAAACCCBBBBAAACCCEBDAAAACCHEBEAAACCCHEEEEAAIHFHIIIIIGIHHHIIIIIIIIHHIIIIIIIIIHIIIJIIIIIH",
+            "AAAAAAACCCAAADDBDCCCAADDDDDCCCDDDDDDDCCCDDDDDDDEEEDDDDDDDDFFGDDDDDDDFFIIDHDIIIIIIIIIDIIIIIIJIIIIIIII",
+            "AAAAADDDDDAAABDDDDDDAAAADDDDDCAAAADDDDDFAEADDDDDFFHHAHDDDFFFHHHHGGDFFFHHHHJJJJFFHHHJJJIJFFHHJJJJJJFF",
+            "EECCCCCABBEECCCCCBBBEECCCCCBBBEECCCCCBDBEEGGCCHHHHGGGHHFHHHHGGGHHHHHHHGGHHHHHHHHGIHHHHHHJHGHHHHJJJJJ",
+            "FFFACCBBBBFFFFCCCBBBFFFFFCCCEBFFFFFDDEEEFFFFFDDEEEFFFFFFEEEEFGFFFFFEEEFFFFFFHEEEJJIFFFEEEEJJJFFFEEEE",
+        ],
+        20: [
+            "IIIIIIHHHAHCCCCCCDDDIIIIIIIHHHHCCCCCCBDDIIIIIIIHHHHHHCCCCDDDIIIIIIIHHHHHCCCCCDDDIIIIIIIIEHHHHHHHDDDDIIIIIIIIHHHFHHHHHHHHIIGIIIIIIHHHHHHHHHHHIIIIIIIIIHHHHHHHHHHHIIIIIIIIIHHHHHHHHHHHIIIIIIJIIHHHHHHHHHHHIIIIIIIIIHHHKHHHHHHHIIIIIIIPPHPPHHHHHHHLIIIPPPPPPPPPPHHMHHHHIIIINPPPPPPPPHHHHHHHOIPPPPPPPPPPPHHHHHHHPPPPPPPPPPPPPPHHHHHHPPPPPPPPPPPPPQPHHHHHPPPPPPPRPPPPPPPPHHHHPPPPPPPPPPSPPPPPPHHHPPPTPPPPPPPPPPPPPHHH",
+            "CCAAAAAAAAAAJJJJJJJJCCAAAAAAAAAJJJBJJJJJCCCAAAAAAAAJJJJJJJJJCCCCCAAAADAJJJJJJJJJCCCCCAAAAAAJJJJJEJJJCCCCAAFKKKJJJJJJJJJJCCCCCCCKKKKJJGJJJJJJCCCCCCCHKKKJJJJJJJJJCICCKKKKKKKJJJJJJJJJCCCCCKKKKKKJJJJJJJJJCCCKKKKKKKKKJJJJJJJJCCCLKKKKKKKKJJJJJJJJCCCKKKKKKKKKKKKKJMJJCCCKNKKKKKKKKKKKRRJJCCKKKKKKKKKKOKRRRRRJCCKKKKKKPKKRRRRRRRRJKKKKKKKKRRRRRRRRRRRQKKKKKRRRRRRRRRRRRRRRKKKKKSRRRRRRRRRRRRRRKKKKKKKRRRTRRRRRRRRR",
+            "GGGGAGGGGCCCCCCEEEEEGBGGGGGGGGCCCCCCEEEEGGGGGGGGGGGCCCCCCEEEGGGGGGGGGGDCCCCCCEEEGGGGGGGGGGGCCCCEEEEEGGGFGGGGGGGGCCCEEEEEGGGGGGGGGGGGGEEEEEEEGGGGGGGGIGGGEEEEEEHEGGGGGGGGIIGGEEEEEEEENGJGGGIIIIGGEEEEEEEENNNGGGIIIIGGGEEEEEEKNNGGGGIIIIIIGEEELEEENNNNNNNIIIIIGGMEEEEENNNNNNNIIIIIIIIIIIEENNNNNNOIIIIIIIIIIIIENNNNNNNNNIIIPIIIIIIENNNNNQNNNNNNNNIIIIIINNNNNNNNNNNNNRIIIIIINNNNNNNNNNNSNNNIIIIINNNNNNNNNTNNNNNIIIII",
+            "JJJJJJJJJGGGGGAGGGGGJJJJJJBJJGGGGGGGGGGGJJJJJJJJJJGGGCGGGGGGJJJJJJJJJJGGGGGGGDGGJJJJJJJJJJEGGGGGGGGGJJFJJJJJJJJGGGGGGGGGJJJJJJJJJJJJGGGGGGGGJJJJJJJJJJJJJGGGGGGHIJJJJJJJJJJJJGMMGGGGPPPJJJJJJMJJMMMMGGGGPPPJJJJJMMMMMMMMGGKGPPPPLJJJMMMMMMMMMMMMPPPPJJJMMMMMMMMMMMMMPPPPPJJMMMMMNMMMMMMMPPPPRRJMMMMMMMMMOMMMPPPRRRRRMMMMMMMMMMMMPPRRRRRRQMMMMMMMMMMMRRRRRRRRMMMMMMMMMMMMRRRRRRRRMMMSMMMMMMMMRRRRRTMMMMMMMMMMMMMM",
+        ],
+    ]
+    private static let solutions: [Int: [String]] = [
+        4: [
+            "CADB",
+            "BDAC",
+            "CADB",
+            "BDAC",
+            "BDAC",
+            "CADB",
+            "CADB",
+            "CADB",
+        ],
+        6: [
+            "FBECAD",
+            "DBEACF",
+            "CADFBE",
+            "AEBDFC",
+            "ADBFCE",
+            "BDAECF",
+            "CEBDAF",
+            "DFCAEB",
+        ],
+        8: [
+            "CHAGDFBE",
+            "HCAEGDFB",
+            "CGDBFHAE",
+            "AEGCHBDF",
+            "GBFCADHE",
+            "FAHDBGCE",
+            "EGAHCFDB",
+            "ADBEGCFH",
+        ],
+        10: [
+            "JHFDGBEIAC",
+            "JHCEGAFBID",
+            "ICAGJFDBHE",
+            "EBHCAIFJGD",
+            "CFIEHJADGB",
+            "ADJHBIFCGE",
+            "HJDIAFCEBG",
+            "DJHFIEBGCA",
+        ],
+        20: [
+            "JROSILCQBGMTPEAFNHKD",
+            "COAJQGNHBSLDREMITPFK",
+            "EBPKRDHSICTQOAGMFNLJ",
+            "OGNRKCPTAHSEJMQBIDLF",
+        ],
+    ]
 
-    /// Up to two different ways to place the pets.
+    static func make(size requested: Int, _ roll: (Int) -> Int) -> PatchPuzzle {
+        let size = sizes.contains(requested) ? requested : 6
+        let options = layouts[size]!
+        let selection = roll(options.count)
+        let original = options[selection].utf8.map { Int($0) - 65 }
+        let solution = solutions[size]![selection].utf8.map { Int($0) - 65 }
+        let transform = roll(8)
+        func move(_ index: Int) -> Int {
+            var x = index % size, y = index / size
+            if transform >= 4 { x = size - 1 - x }
+            for _ in 0..<(transform % 4) { (x, y) = (size - 1 - y, x) }
+            return y * size + x
+        }
+        var patch = original, answer = solution, labels = [Int](repeating: 0, count: size)
+        for row in 0..<size {
+            let target = move(row * size + solution[row])
+            answer[target / size] = target % size
+            labels[row] = target / size
+        }
+        for index in original.indices { patch[move(index)] = labels[original[index]] }
+        return PatchPuzzle(size: size, patch: patch, answer: answer)
+    }
+
+    private static func conflict(_ a: Int, _ b: Int, size: Int, patch: [Int]) -> Bool {
+        a / size == b / size || a % size == b % size || patch[a] == patch[b] ||
+        (abs(a / size - b / size) <= 1 && abs(a % size - b % size) <= 1)
+    }
+    private func conflict(_ a: Int, _ b: Int) -> Bool { Self.conflict(a, b, size: size, patch: patch) }
+
+    private var groups: [[Int]] {
+        let rows = (0..<size).map { r in (0..<size).map { r * size + $0 } }
+        let columns = (0..<size).map { c in (0..<size).map { $0 * size + c } }
+        let regions = (0..<size).map { colour in patch.indices.filter { patch[$0] == colour } }
+        return rows + columns + regions
+    }
+
+    /// Find at most two solutions, branching on the most constrained remaining group.
     static func answers(size: Int, patch: [Int]) -> [[Int]] {
-        var columns = [Bool](repeating: false, count: size), patches = [Bool](repeating: false, count: size)
-        var current = [Int](repeating: 0, count: size), found: [[Int]] = []
-        func place(_ row: Int) {
-            if row == size { found.append(current); return }
-            for column in 0..<size where !columns[column] && !patches[patch[row * size + column]] {
-                columns[column] = true; patches[patch[row * size + column]] = true; current[row] = column
-                place(row + 1)
-                columns[column] = false; patches[patch[row * size + column]] = false
+        let board = PatchPuzzle(size: size, patch: patch, answer: [])
+        let groups = board.groups
+        var found: [[Int]] = []
+        func search(_ pets: [Int], _ remaining: Set<Int>) {
+            if found.count >= 2 { return }
+            if pets.count == size {
+                var answer = [Int](repeating: 0, count: size)
+                for pet in pets { answer[pet / size] = pet % size }
+                found.append(answer); return
+            }
+            let pending = groups.filter { group in !pets.contains(where: group.contains) }
+            guard let candidates = pending.map({ $0.filter { remaining.contains($0) } }).min(by: { $0.count < $1.count }), !candidates.isEmpty else { return }
+            for cell in candidates {
+                search(pets + [cell], Set(remaining.filter { !board.conflict(cell, $0) }))
                 if found.count >= 2 { return }
             }
         }
-        place(0)
+        search([], Set(patch.indices))
         return found
     }
 
-    private static func around(_ index: Int, _ size: Int) -> [Int] {
-        var list: [Int] = []
-        if index % size > 0 { list.append(index - 1) }
-        if index % size < size - 1 { list.append(index + 1) }
-        if index >= size { list.append(index - size) }
-        if index < size * (size - 1) { list.append(index + size) }
-        return list
-    }
-
-    /// True when a patch stays in one piece after losing a square.
-    private static func holds(_ patch: [Int], _ size: Int, without index: Int) -> Bool {
-        let cells = patch.indices.filter { patch[$0] == patch[index] && $0 != index }
-        guard let first = cells.first else { return false }
-        var seen: Set<Int> = [first], stack = [first]
-        while let next = stack.popLast() {
-            for near in around(next, size) where near != index && patch[near] == patch[index] && !seen.contains(near) {
-                seen.insert(near); stack.append(near)
-            }
-        }
-        return seen.count == cells.count
-    }
-
-    /// Picks an answer, then grows one patch outwards from each of its squares until the board is covered.
-    /// Boards up to 8 wide are then reshaped until only that answer works: a square used by a second answer
-    /// moves into the patch next door. Bigger boards accept any arrangement that keeps the rules.
-    static func make(size: Int, _ roll: (Int) -> Int) -> PatchPuzzle {
-        var last: PatchPuzzle?
-        for _ in 0..<(size <= 8 ? 80 : 1) {
-            let answer = Shuffle.indexes(size, roll)
-            var patch = [Int](repeating: -1, count: size * size)
-            for row in 0..<size { patch[row * size + answer[row]] = row }
-            var open = size * size - size
-            while open > 0 {
-                var edge: [(Int, Int)] = []
-                for index in patch.indices where patch[index] < 0 {
-                    for near in around(index, size) where patch[near] >= 0 { edge.append((index, patch[near])) }
-                }
-                let pick = edge[roll(edge.count)]
-                patch[pick.0] = pick.1; open -= 1
-            }
-            var single = size > 8
-            if !single {
-                for _ in 0..<300 {
-                    let found = answers(size: size, patch: patch)
-                    if found.count == 1 { single = true; break }
-                    guard let rival = found.first(where: { $0 != answer }) else { break }
-                    var moved = false
-                    let rows = Shuffle.indexes(size, roll).filter { rival[$0] != answer[$0] }
-                    for row in rows where !moved {
-                        let index = row * size + rival[row]
-                        let near = around(index, size).filter { patch[$0] != patch[index] }
-                        guard !near.isEmpty, holds(patch, size, without: index) else { continue }
-                        patch[index] = patch[near[roll(near.count)]]; moved = true
-                    }
-                    if !moved { break }
-                }
-            }
-            last = PatchPuzzle(size: size, patch: patch, answer: answer)
-            if single { break }
-        }
-        return last!
-    }
-
-    /// Squares that break a rule: two pets sharing a row, a column or a colour.
-    func clashes() -> Set<Int> {
-        var bad = Set<Int>()
-        let list = Array(pets)
-        for (i, a) in list.enumerated() {
-            for b in list[(i + 1)...] where a / size == b / size || a % size == b % size || patch[a] == patch[b] {
-                bad.insert(a); bad.insert(b)
-            }
-        }
-        return bad
-    }
+    func clashes() -> Set<Int> { Set(pets.filter { a in pets.contains { b in a != b && conflict(a, b) } }) }
     var solved: Bool { pets.count == size && clashes().isEmpty }
-    /// True when a pet elsewhere already covers this square's row, column or colour.
-    func covered(_ index: Int) -> Bool {
-        pets.contains { $0 != index && ($0 / size == index / size || $0 % size == index % size || patch[$0] == patch[index]) }
-    }
+    func covered(_ index: Int) -> Bool { pets.contains { $0 != index && conflict($0, index) } }
 
-    /// Puts a pet on a square, or takes it away.
+    /// Wrong placements spend a heart and remain visibly crossed out; correct pets are reversible.
     mutating func toggle(_ index: Int) {
-        guard patch.indices.contains(index), !solved else { return }
-        if pets.contains(index) { pets.remove(index) } else { pets.insert(index); crosses.remove(index) }
+        guard patch.indices.contains(index), active, !wrong.contains(index) else { return }
+        if pets.contains(index) {
+            history.append((pets, crosses)); pets.remove(index); return
+        }
+        guard answer[index / size] == index % size else {
+            mistakes += 1; wrong.insert(index); crosses.remove(index); return
+        }
+        history.append((pets, crosses)); pets.insert(index); crosses.remove(index)
     }
-    /// Marks or unmarks a square as ruled out.
     mutating func cross(_ index: Int) {
-        guard patch.indices.contains(index), !solved, !pets.contains(index) else { return }
+        guard patch.indices.contains(index), active, !pets.contains(index), !wrong.contains(index), !covered(index) else { return }
+        history.append((pets, crosses))
         if crosses.contains(index) { crosses.remove(index) } else { crosses.insert(index) }
     }
-    /// Places one pet from the answer, clearing whatever stood in its way. False when nothing is left to give.
+    mutating func undo() {
+        guard active, let previous = history.popLast() else { return }
+        pets = previous.0; crosses = previous.1.subtracting(wrong)
+    }
+    /// A hint is a logically forced pet, not a guessed solution. Ignore speculative player marks.
+    func forcedPet() -> Int? {
+        guard active else { return nil }
+        let pending = groups.filter { group in !pets.contains(where: group.contains) }
+        var remaining = Set(patch.indices.filter { !pets.contains($0) && !covered($0) })
+        while !remaining.isEmpty {
+            let candidates = pending.map { $0.filter { remaining.contains($0) } }
+            if let single = candidates.first(where: { $0.count == 1 }) { return single[0] }
+            if candidates.contains(where: { $0.isEmpty }) { return nil }
+            let removed = remaining.filter { cell in
+                candidates.contains { group in !group.contains(cell) && group.allSatisfy { conflict(cell, $0) } }
+            }
+            if removed.isEmpty { return nil }
+            remaining.subtract(removed)
+        }
+        return nil
+    }
     @discardableResult mutating func hint() -> Bool {
-        guard !solved, let row = (0..<size).first(where: { !pets.contains($0 * size + answer[$0]) }) else { return false }
-        let spot = row * size + answer[row]
-        pets = pets.filter { !($0 / size == row || $0 % size == answer[row] || patch[$0] == patch[spot]) }
-        pets.insert(spot); crosses.remove(spot)
-        return true
+        guard let cell = forcedPet() else { return false }
+        toggle(cell); return pets.contains(cell)
+    }
+}
+
+/// A short active cafe round. Build each customer's order in sequence before patience runs out.
+struct CafeRush {
+    static let duration = 45.0
+    static let maxOrders = 8
+    let menu: [Int]
+    var order: [Int] = []
+    var progress = 0, served = 0, combo = 0, bestCombo = 0, earned = 0
+    var left = CafeRush.duration, patience = 0.0, readyIn = 0.0
+    var over: Bool { left <= 0 || served >= Self.maxOrders || menu.isEmpty }
+    init(menu: [Int], _ roll: (Int) -> Int) {
+        self.menu = menu
+        next(roll)
+    }
+    private mutating func next(_ roll: (Int) -> Int) {
+        guard !over else { order = []; return }
+        let count = 2 + min(2, served / 2)
+        order = (0..<count).map { _ in menu[roll(menu.count)] }
+        progress = 0; patience = max(4, 9 - Double(served) * 0.5)
+    }
+    mutating func step(_ dt: Double, _ roll: (Int) -> Int) {
+        guard !over else { return }
+        let elapsed = max(0, dt)
+        left = max(0, left - elapsed); patience -= elapsed; readyIn = max(0, readyIn - elapsed)
+        if !over && patience <= 0 { combo = 0; next(roll) }
+    }
+    /// 0 ignored, -1 incorrect dish, 1 correct step, 2 completed order.
+    @discardableResult mutating func serve(_ station: Int, _ roll: (Int) -> Int) -> Int {
+        guard !over, readyIn <= 0, order.indices.contains(progress), menu.contains(station) else { return 0 }
+        readyIn = 0.35
+        guard station == order[progress] else {
+            combo = 0; progress = 0; patience -= 2
+            if patience <= 0 { next(roll) }
+            return -1
+        }
+        progress += 1
+        guard progress == order.count else { return 1 }
+        served += 1; combo += 1; bestCombo = max(bestCombo, combo)
+        earned += 3 + min(5, combo) + order.count
+        next(roll)
+        return 2
+    }
+}
+
+/// Scale active rewards with shop progression so established players can still earn meaningful coins.
+enum ArcadeEconomy {
+    static func multiplier(stars: Int) -> Int { 1 + min(11, max(0, stars) / 3) }
+    static func reward(_ base: Int, stars: Int) -> Int { max(0, base) * multiplier(stars: stars) }
+    static func passiveRate(_ rate: Int, stars: Int) -> Int {
+        let threshold = 30 + max(0, stars)
+        return min(max(0, rate), threshold) + max(0, rate - threshold) / 8
     }
 }
 
@@ -389,6 +536,7 @@ struct MemoryGame {
     /// Face-up cards that are not matched yet; two at most.
     var open: [Int] = []
     var attempts = 0
+    var streak = 0, bestStreak = 0
 
     var finished: Bool { matched.count == cards.count }
     /// 10 coins for a nearly perfect game, less for each extra try.
@@ -401,8 +549,8 @@ struct MemoryGame {
         open.append(index)
         guard open.count == 2 else { return .first }
         attempts += 1
-        if cards[open[0]] == cards[open[1]] { matched.formUnion(open); open = []; return .match }
-        return .miss
+        if cards[open[0]] == cards[open[1]] { matched.formUnion(open); open = []; streak += 1; bestStreak = max(bestStreak, streak); return .match }
+        streak = 0; return .miss
     }
 
     mutating func closeOpen() { if open.count == 2 { open = [] } }
@@ -416,6 +564,8 @@ struct SnakeGame {
     var direction = Direction.right, pending = Direction.right
     var food: Int
     var eaten = 0
+    var goldenBites = 0
+    var goldenFood: Bool { eaten % 5 == 4 }
     var over = false
 
     /// Every 2 bites pay 1 coin, up to 12.
@@ -458,7 +608,7 @@ struct SnakeGame {
         // The tail moves away this step unless the snake grows, so its square is free.
         if (grows ? body : Array(body.dropLast())).contains(next) { over = true; return }
         body.insert(next, at: 0)
-        if grows { eaten += 1; placeFood(roll) } else { body.removeLast() }
+        if grows { if goldenFood { goldenBites += 1 }; eaten += 1; placeFood(roll) } else { body.removeLast() }
     }
 }
 
@@ -569,6 +719,7 @@ struct GrabGame {
     var slots = [Int?](repeating: nil, count: 9)
     var ttl = [Double](repeating: 0, count: 9)
     var score = 0
+    var combo = 0, bestCombo = 0, bonusCoins = 0
     var left = 25.0
     var spawnIn = 0.4
     var over: Bool { left <= 0 }
@@ -580,7 +731,7 @@ struct GrabGame {
         left -= dt
         for hole in slots.indices where slots[hole] != nil {
             ttl[hole] -= dt
-            if ttl[hole] <= 0 { slots[hole] = nil }
+            if ttl[hole] <= 0 { if slots[hole] != Self.bomb { combo = 0 }; slots[hole] = nil }
         }
         if left <= 0 { slots = slots.map { _ in nil }; return }
         spawnIn -= dt
@@ -599,7 +750,9 @@ struct GrabGame {
     @discardableResult mutating func hit(_ hole: Int) -> Int {
         guard !over, slots.indices.contains(hole), let found = slots[hole] else { return 0 }
         slots[hole] = nil
-        if found == Self.bomb { score = max(0, score - 2); return -2 }
+        if found == Self.bomb { score = max(0, score - 2); combo = 0; return -2 }
+        combo += 1; bestCombo = max(bestCombo, combo)
+        if combo % 5 == 0 { bonusCoins += 2 }
         score += 1
         return 1
     }
@@ -756,6 +909,20 @@ final class GameStore {
             d.set(true, forKey: "game.basketMigrated")
             if basket.isEmpty, !fish.isEmpty { basket = fish }
         }
+        if !d.bool(forKey: "game.economy.v2") {
+            // Bank the existing till using the old economy before applying the new rate.
+            let now = Date()
+            let old = pendingShop(now: now, rate: shopRate, cashierPay: max(3, shopRate / 4))
+            if tillSince > 0 {
+                let time = Int(now.timeIntervalSince1970)
+                if time > tillSince { tillSince = time }
+                if shopStaff[0], ordersSince > 0, time >= ordersSince {
+                    ordersSince = time - min(orderGap - 1, (time - ordersSince) % orderGap)
+                }
+            }
+            if old > 0 { coins += old }
+            d.set(true, forKey: "game.economy.v2")
+        }
     }
 
     static func day(_ date: Date = Date()) -> String {
@@ -878,6 +1045,9 @@ final class GameStore {
         let plain = Self.stations.indices.reduce(0) { $0 + stationRate($1) }
         return plain * (100 + 5 * shopRank + 5 * shopDecor.filter { $0 }.count) / 100
     }
+    var passiveShopRate: Int { ArcadeEconomy.passiveRate(shopRate, stars: shopStars) }
+    var arcadeMultiplier: Int { ArcadeEconomy.multiplier(stars: shopStars) }
+    func arcadePay(_ base: Int, now: Date = Date()) -> Int { withBonus(ArcadeEconomy.reward(base, stars: shopStars), now: now) }
     /// Seconds of takings the till can hold.
     var tillCap: Int { (shopStaff[1] ? 12 : Self.tillHours) * 3600 }
     /// Seconds between customers.
@@ -954,13 +1124,16 @@ final class GameStore {
     }
     /// What is waiting in the till. Time on a shift counts double; a full pet adds a fifth; the cashier's sales are added.
     func shopPending(now: Date = Date()) -> Int {
+        pendingShop(now: now, rate: passiveShopRate, cashierPay: orderPay)
+    }
+    private func pendingShop(now: Date, rate: Int, cashierPay: Int) -> Int {
         let time = Int(now.timeIntervalSince1970)
         guard shopRate > 0, tillSince > 0, time > tillSince else { return 0 }
         let plain = min(tillCap, time - tillSince), end = tillSince + plain
         let doubled = min(plain, max(0, min(time, shiftUntil) - tillSince))
         // A rush counts three times over, so it adds two more shares for the seconds it covers.
         let rushed = max(0, min(end, rushStart + Self.rushSeconds) - max(tillSince, rushStart))
-        return withBonus(shopRate * (plain + doubled + 2 * rushed) / 3600, now: now) + servedByCashier(now: now) * orderPay
+        return withBonus(rate * (plain + doubled + 2 * rushed) / 3600, now: now) + servedByCashier(now: now) * cashierPay
     }
     /// The till is full: nothing more is earned until it is emptied.
     func tillFull(now: Date = Date()) -> Bool { shopRate > 0 && tillSince > 0 && Int(now.timeIntervalSince1970) - tillSince >= tillCap }
@@ -993,7 +1166,7 @@ final class GameStore {
         return min(3, max(0, (Int(now.timeIntervalSince1970) - ordersSince) / orderGap))
     }
     /// Serving a customer pays a quarter of an hour's income, at least 3 coins.
-    var orderPay: Int { max(3, shopRate / 4) }
+    var orderPay: Int { max(3, min(8, passiveShopRate / 4)) }
     @discardableResult func serveOrder(now: Date = Date()) -> Int {
         let waiting = ordersWaiting(now: now)
         guard waiting > 0 else { return 0 }
@@ -1144,7 +1317,7 @@ final class GameStore {
         let due = Self.tilePay.filter { $0.0 <= tile && $0.0 > boardPaid }.reduce(0) { $0 + $1.1 }
         guard due > 0 else { return 0 }
         boardPaid = tile
-        let paid = withBonus(due, now: now)
+        let paid = arcadePay(due, now: now)
         coins += paid
         return paid
     }
@@ -1195,7 +1368,7 @@ final class GameStore {
     /// Coins after the bonus a full pet brings.
     func withBonus(_ coins: Int, now: Date = Date()) -> Int { isFull(now: now) ? PetCare.boost(coins) : coins }
     /// What the basket sells for right now.
-    func sellValue(now: Date = Date()) -> Int { withBonus(basketValue, now: now) }
+    func sellValue(now: Date = Date()) -> Int { arcadePay(basketValue, now: now) }
 
     /// Spent on digs and casts. 5 a day, plus what logging earns.
     var energy: Int {

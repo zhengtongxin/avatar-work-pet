@@ -223,22 +223,66 @@ import Foundation
         precondition(careful.state == .won && careful.open.count == 71)
         field.mark(mole); field.tap(mole, roll); precondition(field.state == .lost && field.woken == mole)
         field.tap(0, roll); precondition(field.state == .lost)
-        // Patch puzzle: one pet per row, column and colour.
-        for width in [6, 8, 20] {
-            let board = PatchPuzzle.make(size: width, roll)
-            precondition(board.patch.count == width * width && Set(board.patch) == Set(0..<width) && Set(board.answer) == Set(0..<width))
-            for row in 0..<width { precondition(board.patch[row * width + board.answer[row]] == row) }
-            if width <= 8 { precondition(PatchPuzzle.answers(size: width, patch: board.patch) == [board.answer]) }
-            var play = board
-            play.toggle(0); play.toggle(1)
-            precondition(play.clashes() == [0, 1] && !play.solved && play.covered(2) && play.covered(width))
-            play.cross(5); precondition(play.crosses == [5]); play.cross(5); play.cross(0); precondition(play.crosses.isEmpty)
-            var hints = 0
-            while play.hint() { hints += 1 }
-            precondition(play.solved && hints <= width && play.clashes().isEmpty && !play.hint())
-            play.toggle(3); precondition(play.pets.count == width)
+        // Original territory puzzles: connected regions, no touching, exactly one logical solution.
+        for width in PatchPuzzle.sizes {
+            let count = width == 20 ? 4 : 8
+            for template in 0..<count {
+                for transform in 0..<8 {
+                    var picks = [template, transform]
+                    let board = PatchPuzzle.make(size: width) { _ in picks.removeFirst() }
+                    precondition(board.patch.count == width * width && Set(board.patch) == Set(0..<width))
+                    precondition(Set(board.answer) == Set(0..<width))
+                    for row in 0..<width {
+                        precondition(board.patch[row * width + board.answer[row]] == row)
+                        if row > 0 { precondition(abs(board.answer[row] - board.answer[row - 1]) > 1) }
+                    }
+                    if transform == 0 { precondition(PatchPuzzle.answers(size: width, patch: board.patch) == [board.answer]) }
+                    var play = board
+                    var hints = 0
+                    while play.hint() { hints += 1 }
+                    precondition(play.solved && hints == width && play.clashes().isEmpty)
+                }
+            }
+            var play = PatchPuzzle.make(size: width, roll)
+            let right = play.answer[0]
+            play.cross(right); precondition(play.crosses.contains(right))
+            play.undo(); precondition(play.crosses.isEmpty)
+            play.toggle(right); precondition(play.pets == [right])
+            if right < width - 1 { precondition(play.covered(width + right + 1)) }
+            if right > 0 { precondition(play.covered(width + right - 1)) }
+            play.undo(); precondition(play.pets.isEmpty)
+            let wrong = play.patch.indices.filter { play.answer[$0 / width] != $0 % width }
+            for index in wrong.prefix(3) { play.toggle(index) }
+            precondition(play.lost && play.lives == 0 && play.wrong.count == 3 && play.pets.isEmpty)
+            play.toggle(right); precondition(play.pets.isEmpty && !play.hint())
         }
-        precondition(PatchPuzzle.reward(size: 6) == 5 && PatchPuzzle.reward(size: 8) == 10 && PatchPuzzle.reward(size: 20) == 25)
+        precondition(PatchPuzzle.reward(size: 6) < PatchPuzzle.reward(size: 8) && PatchPuzzle.reward(size: 20) > PatchPuzzle.reward(size: 10))
+        // Cafe: ordered preparation, cooldown, combo, wrong dish, impatience and completion.
+        var cafe = CafeRush(menu: [0, 1]) { _ in 0 }
+        precondition(cafe.order == [0, 0] && cafe.serve(1, roll) == -1 && cafe.combo == 0)
+        precondition(cafe.serve(0, roll) == 0)
+        cafe.step(0.4, roll); precondition(cafe.serve(0, roll) == 1)
+        cafe.step(0.4, roll); precondition(cafe.serve(0, roll) == 2 && cafe.served == 1 && cafe.combo == 1 && cafe.earned == 6)
+        cafe.step(12, roll); precondition(cafe.combo == 0 && cafe.progress == 0)
+        cafe.step(45, roll); precondition(cafe.over && cafe.serve(0, roll) == 0)
+        var perfect = CafeRush(menu: [0]) { _ in 0 }
+        while !perfect.over {
+            precondition(perfect.serve(0, roll) > 0)
+            perfect.step(0.4, roll)
+        }
+        precondition(perfect.served == CafeRush.maxOrders && perfect.bestCombo == 8 && perfect.earned > 60)
+        precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 6)
+        precondition(ArcadeEconomy.reward(10, stars: 17) == 60 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
+        // Golden snake food and treat combo rewards.
+        var golden = SnakeGame.make(roll)
+        golden.eaten = 4; golden.food = golden.body[0] + 1
+        precondition(golden.goldenFood)
+        golden.step(roll); precondition(golden.goldenBites == 1 && golden.eaten == 5 && !golden.goldenFood)
+        var streakGrab = GrabGame()
+        for _ in 0..<5 { streakGrab.slots[0] = 0; precondition(streakGrab.hit(0) == 1) }
+        precondition(streakGrab.combo == 5 && streakGrab.bonusCoins == 2)
+        streakGrab.slots[0] = GrabGame.bomb; _ = streakGrab.hit(0)
+        precondition(streakGrab.combo == 0 && streakGrab.bestCombo == 5)
         var seed = 7
         let made = MinerRound.make { n in seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n }
         precondition(made.items.count == 9)
