@@ -451,76 +451,91 @@ private final class ShopSceneView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let w = bounds.width, h = bounds.height
         NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14).addClip()
-        // Wall and floor.
         NSColor(srgbRed: 0.99, green: 0.95, blue: 0.86, alpha: 1).setFill(); bounds.fill()
-        NSColor(srgbRed: 0.87, green: 0.78, blue: 0.64, alpha: 1).setFill(); NSRect(x: 0, y: h - 26, width: w, height: 26).fill()
-        // Awning: plain cloth, or stripes once the striped awning is bought.
-        let striped = has(decor, 5), scallops = 12, each = w / CGFloat(scallops)
+        NSColor(srgbRed: 0.87, green: 0.78, blue: 0.64, alpha: 1).setFill()
+        NSRect(x: 0, y: h - 24, width: w, height: 24).fill()
+
+        let striped = has(decor, 5), scallops = 10, each = w / CGFloat(scallops)
         for k in 0..<scallops {
-            let red = NSColor(srgbRed: 0.90, green: 0.42, blue: 0.36, alpha: 1), cream = NSColor(srgbRed: 0.99, green: 0.97, blue: 0.92, alpha: 1)
-            (striped ? (k % 2 == 0 ? red : cream) : NSColor(srgbRed: 0.55, green: 0.72, blue: 0.62, alpha: 1)).setFill()
-            NSRect(x: CGFloat(k) * each, y: 0, width: each + 0.5, height: 16).fill()
-            NSBezierPath(ovalIn: NSRect(x: CGFloat(k) * each, y: 8, width: each, height: 16)).fill()
+            let color = striped
+                ? (k % 2 == 0 ? NSColor(srgbRed: 0.90, green: 0.42, blue: 0.36, alpha: 1) : NSColor(srgbRed: 0.99, green: 0.97, blue: 0.92, alpha: 1))
+                : NSColor(srgbRed: 0.55, green: 0.72, blue: 0.62, alpha: 1)
+            color.setFill()
+            NSRect(x: CGFloat(k) * each, y: 0, width: each + 0.5, height: 14).fill()
+            NSBezierPath(ovalIn: NSRect(x: CGFloat(k) * each, y: 7, width: each, height: 14)).fill()
         }
-        // Things on the wall and hanging from the awning.
-        if has(decor, 2) { put("🖼️", 22, 26, 34) }
-        if has(decor, 4) { put("🎐", 20, 92, 20 + CGFloat(beat % 2)) }
-        if has(decor, 1) { put("🏮", 22, w - 58, 20 + CGFloat(beat % 2)) }
-        // The sign with the shop's name.
-        let centred = NSMutableParagraphStyle(); centred.alignment = .center
-        let name = NSAttributedString(string: sign, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor(srgbRed: 0.36, green: 0.24, blue: 0.14, alpha: 1), .paragraphStyle: centred])
-        let board = NSRect(x: (w - max(150, name.size().width + 28)) / 2, y: 24, width: max(150, name.size().width + 28), height: 24)
+
+        let paragraph = NSMutableParagraphStyle(); paragraph.alignment = .center
+        let name = NSAttributedString(string: sign, attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+            .foregroundColor: NSColor(srgbRed: 0.36, green: 0.24, blue: 0.14, alpha: 1),
+            .paragraphStyle: paragraph
+        ])
+        let boardWidth = min(w - 150, max(150, name.size().width + 22))
+        let board = NSRect(x: (w - boardWidth) / 2, y: 21, width: boardWidth, height: 20)
         NSColor(srgbRed: 0.98, green: 0.88, blue: 0.62, alpha: 1).setFill()
-        let plank = NSBezierPath(roundedRect: board, xRadius: 8, yRadius: 8); plank.fill()
-        NSColor(srgbRed: 0.62, green: 0.44, blue: 0.24, alpha: 1).setStroke(); plank.lineWidth = 1.5; plank.stroke()
-        name.draw(in: NSRect(x: board.minX, y: board.minY + 4, width: board.width, height: 18))
-        if has(staff, 2) { put("🦜", 20, board.maxX - 12, board.minY - 16 - CGFloat(beat % 2)) }
-        // Floor pieces.
-        if has(decor, 0) { put("🪴", 26, 8, h - 56) }
-        if has(decor, 3) { put("⛲", 22, w - 30, h - 50) }
-        if has(staff, 1) { put("🦝", 22, 44 + CGFloat(beat % 4 < 2 ? 0 : 4), h - 50); put("🧹", 14, 66 + CGFloat(beat % 4 < 2 ? 0 : 4), h - 44) }
-        // The pet stands behind the counter.
-        let counter = NSRect(x: 84, y: h - 62, width: w - 210, height: 40)
+        let plank = NSBezierPath(roundedRect: board, xRadius: 7, yRadius: 7); plank.fill()
+        NSColor(srgbRed: 0.62, green: 0.44, blue: 0.24, alpha: 1).setStroke()
+        plank.lineWidth = 1; plank.stroke()
+        name.draw(in: NSRect(x: board.minX + 3, y: board.minY + 3, width: board.width - 6, height: 14))
+        if has(staff, 2) { put("🦜", 16, board.maxX - 10, board.minY - 11 - CGFloat(beat % 2)) }
+
+        // Keep only one small decoration on either side of the scene.
+        if has(decor, 0) { put("🪴", 20, 10, h - 43) }
+        else if has(decor, 2) { put("🖼️", 18, 12, h - 44) }
+        if has(decor, 3) { put("⛲", 18, w - 29, h - 42) }
+        else if has(decor, 1) { put("🏮", 18, w - 32, 42) }
+        else if has(decor, 4) { put("🎐", 17, w - 33, 40 + CGFloat(beat % 2)) }
+
+        let counter = NSRect(x: 68, y: h - 48, width: w - 178, height: 30)
         if let face = face {
-            face.draw(in: NSRect(x: counter.minX + 4, y: counter.minY - 40 - (shift && beat % 2 == 0 ? 2 : 0), width: 54, height: 54), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            face.draw(in: NSRect(x: counter.minX + 6, y: counter.minY - 36 - (shift && beat % 2 == 0 ? 2 : 0), width: 42, height: 42),
+                      from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        if shift { put("⚡", 15, counter.minX + 52, counter.minY - 44) }
-        // What is on sale sits on the counter; a station with its own dish steams.
-        var x = counter.minX + 64
-        if goods.isEmpty {
-            put("💤", 18, x, counter.minY - 26)
+        if shift { put("⚡", 13, counter.minX + 40, counter.minY - 35) }
+
+        // Four featured products keep the counter easy to read as the shop grows.
+        let featured = Array(goods.prefix(4))
+        if featured.isEmpty { put("💤", 16, counter.minX + 76, counter.minY - 21) }
+        for (index, item) in featured.enumerated() {
+            let x = counter.minX + 70 + CGFloat(index) * 27
+            put(item.icon, 18, x, counter.minY - 21)
+            if item.dish && index == 0 { put("✨", 9, x + 14, counter.minY - 25 - CGFloat(beat % 2)) }
         }
-        for item in goods {
-            put(item.icon, 21, x, counter.minY - 25)
-            if item.dish { put("✨", 10, x + 15, counter.minY - 31 - CGFloat(beat % 2) * 2) }
-            NSAttributedString(string: "\(item.level)", attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor(srgbRed: 0.45, green: 0.32, blue: 0.20, alpha: 1)])
-                .draw(at: NSPoint(x: x + 8, y: counter.minY - 2))
-            x += 26
-        }
-        // The counter itself, drawn last so the goods and the pet stand behind its top edge.
+        if goods.count > featured.count { put("+\\(goods.count - featured.count)", 10, counter.minX + 178, counter.minY - 17) }
+
         NSColor(srgbRed: 0.72, green: 0.52, blue: 0.34, alpha: 1).setFill()
         NSBezierPath(roundedRect: counter, xRadius: 8, yRadius: 8).fill()
         NSColor(srgbRed: 0.82, green: 0.63, blue: 0.44, alpha: 1).setFill()
-        NSBezierPath(roundedRect: NSRect(x: counter.minX - 4, y: counter.minY - 3, width: counter.width + 8, height: 9), xRadius: 4, yRadius: 4).fill()
-        // The till: a jar that fills with coins.
-        let jar = NSRect(x: counter.maxX - 40, y: counter.minY + 9, width: 30, height: 26)
-        NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.55).setFill(); NSBezierPath(roundedRect: jar, xRadius: 6, yRadius: 6).fill()
+        NSBezierPath(roundedRect: NSRect(x: counter.minX - 3, y: counter.minY - 3, width: counter.width + 6, height: 8), xRadius: 4, yRadius: 4).fill()
+
+        let jar = NSRect(x: counter.maxX - 34, y: counter.minY + 6, width: 26, height: 20)
+        NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.58).setFill()
+        NSBezierPath(roundedRect: jar, xRadius: 5, yRadius: 5).fill()
         let level = CGFloat(max(0, min(1, till))) * (jar.height - 4)
         NSColor(srgbRed: 0.96, green: 0.76, blue: 0.20, alpha: 1).setFill()
         NSBezierPath(roundedRect: NSRect(x: jar.minX + 2, y: jar.maxY - 2 - level, width: jar.width - 4, height: level), xRadius: 4, yRadius: 4).fill()
-        let amount = NSAttributedString(string: tillText, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .bold), .foregroundColor: NSColor.white])
-        amount.draw(at: NSPoint(x: counter.minX + 10, y: counter.minY + 14))
-        if has(staff, 0) { put("🐹", 20, jar.minX - 24, counter.minY - 22) }
-        // Customers line up to the right of the counter. A rush brings a crowd.
-        let queue = ["🐰", "🐻", "🐼", "🦊", "🐨", "🐸"], count = rush ? 6 : waiting
+        let amount = NSAttributedString(string: tillText, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold),
+            .foregroundColor: NSColor.white
+        ])
+        amount.draw(at: NSPoint(x: counter.minX + 9, y: counter.minY + 10))
+        if has(staff, 0) { put("🐹", 16, jar.minX - 19, counter.minY - 17) }
+
+        let queue = ["🐰", "🐻", "🐼", "🦊", "🐨", "🐸"]
+        let count = rush ? 4 : min(4, waiting)
         for place in 0..<count {
             let bob = CGFloat((beat + place) % 2) * 2
-            put(queue[place % queue.count], 21, counter.maxX + 10 + CGFloat(place % 3) * 25, h - 54 - CGFloat(place / 3) * 22 - bob)
+            put(queue[place % queue.count], 17,
+                counter.maxX + 5 + CGFloat(place % 2) * 19,
+                h - 43 - CGFloat(place / 2) * 20 - bob)
         }
-        if count > 0, !rush { put("💬", 12, counter.maxX + 26, h - 70 - CGFloat(beat % 2)) }
         if rush {
-            let banner = NSAttributedString(string: "×3", attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .heavy), .foregroundColor: NSColor(srgbRed: 0.85, green: 0.25, blue: 0.20, alpha: 1)])
-            banner.draw(at: NSPoint(x: counter.maxX + 60, y: 50 - CGFloat(beat % 2) * 2))
+            let banner = NSAttributedString(string: "×3", attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .heavy),
+                .foregroundColor: NSColor(srgbRed: 0.85, green: 0.25, blue: 0.20, alpha: 1)
+            ])
+            banner.draw(at: NSPoint(x: w - 37, y: 47 - CGFloat(beat % 2)))
         }
     }
 }
