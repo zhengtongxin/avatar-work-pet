@@ -1151,8 +1151,8 @@ final class GameStore {
         regenerateEnergy()
         var values = daily
         if values["dealPlayed"] == 1 {
-            guard energy >= 20 else { return false }
-            values["energy"] = energy - 20
+            guard energy >= 10 else { return false }
+            values["energy"] = energy - 10
         }
         values["dealPlayed"] = 1
         values["games"] = (values["games"] ?? 0) + 1
