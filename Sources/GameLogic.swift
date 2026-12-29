@@ -663,8 +663,7 @@ struct CafeRush {
     }
     /// 0 ignored, -1 incorrect dish, 1 correct step, 2 completed order.
     @discardableResult mutating func serve(_ station: Int, _ roll: (Int) -> Int) -> Int {
-        guard !over, readyIn <= 0, order.indices.contains(progress), menu.contains(station) else { return 0 }
-        readyIn = 0.35
+        guard !over, order.indices.contains(progress), menu.contains(station) else { return 0 }
         guard station == order[progress] else {
             combo = 0; progress = 0; patience -= 2
             if patience <= 0 { next(roll) }
@@ -1152,6 +1151,7 @@ final class GameStore {
 
     /// The first briefcase round is free each day. Further rounds cost 20 energy.
     @discardableResult func beginDealRound() -> Bool {
+        regenerateEnergy()
         var values = daily
         if values["dealPlayed"] == 1 {
             guard energy >= 20 else { return false }
