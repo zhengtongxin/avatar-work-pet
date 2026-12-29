@@ -91,15 +91,10 @@ struct Avatar: Equatable {
     /// Without the bundled frames it falls back to the vector drawing below.
     func draw(action: String = "idle", index: Int = 0, menuBadge: Bool = false) {
         if let image = frame(action, index) ?? frame("idle", 0) {
-            if menuBadge { color(background).setFill(); NSBezierPath(ovalIn: Self.box).fill() }
             image.draw(in: Self.frameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             return
         }
         NSGraphicsContext.saveGraphicsState()
-        if menuBadge {
-            let circle = NSBezierPath(ovalIn: Self.box)
-            color(background).setFill(); circle.fill(); circle.addClip()
-        }
         var shrink = AffineTransform(translationByX: 55, byY: 68)
         shrink.scale(0.88); shrink.translate(x: -55, y: -68)
         (shrink as NSAffineTransform).concat()
