@@ -269,6 +269,66 @@ struct MinerRound {
     }
 }
 
+/// A briefcase game: offers are discounted from the mean of all values still in play.
+struct DealRound {
+    static let prizes = [1, 5, 10, 20, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000]
+    static let offerAt = [3, 6, 9, 10]
+    var cases: [Int]
+    var own: Int?
+    var opened = Set<Int>()
+    var offer: Int?
+    var offerNumber = 0
+    var finished = false
+    var result = 0
+
+    static func make(_ roll: (Int) -> Int) -> DealRound {
+        DealRound(cases: Shuffle.indexes(prizes.count, roll).map { prizes[$0] })
+    }
+
+    mutating func chooseOwn(_ index: Int) -> Bool {
+        guard cases.indices.contains(index), own == nil else { return false }
+        own = cases[index]; return true
+    }
+
+    /// Reveals a case and creates the next expert offer at each scheduled point.
+    @discardableResult mutating func open(_ index: Int) -> Int? {
+        guard own != nil, cases.indices.contains(index), index != cases.firstIndex(of: own!) || cases.filter({ $0 == own! }).count > 1,
+              !opened.contains(index), offer == nil, !finished else { return nil }
+        // The player's case is represented by its selected index, even if another case has the same prize.
+        if index == ownIndex { return nil }
+        opened.insert(index)
+        let count = opened.count
+        guard Self.offerAt.contains(count) else { return cases[index] }
+        let remaining = cases.indices.filter { $0 != ownIndex && !opened.contains($0) }.map { cases[$0] } + [own!]
+        let average = remaining.reduce(0, +) / max(1, remaining.count)
+        let discount = [0.48, 0.62, 0.76, 0.88][min(offerNumber, 3)]
+        offer = max(1, Int(Double(average) * discount))
+        offerNumber += 1
+        return cases[index]
+    }
+
+    private var ownIndex: Int { cases.firstIndex(of: own ?? -1) ?? -1 }
+
+    /// Accepting only pays when the player's case is worth more than the expert's number.
+    mutating func accept() -> Int {
+        guard let own = own, let offer = offer, !finished else { return result }
+        result = own > offer ? offer : 0
+        finished = true; self.offer = nil
+        return result
+    }
+
+    mutating func reject() {
+        guard offer != nil, !finished else { return }
+        offer = nil
+    }
+
+    mutating func keepCase() -> Int {
+        guard let own = own, !finished else { return result }
+        result = own; finished = true
+        return result
+    }
+}
+
 enum Shuffle {
     /// 0..<n in random order. `roll(k)` returns 0..<k.
     static func indexes(_ n: Int, _ roll: (Int) -> Int) -> [Int] {
