@@ -1733,7 +1733,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         dealReject?.isHidden = game?.offer == nil || !dealActive
         dealKeep?.isHidden = !dealActive || game?.own == nil
         dealStart?.title = store.dealPlayedToday ? L("Play another round · ⚡ 10") : L("Start today's free round")
-        dealStart?.isEnabled = !dealActive && (!store.dealPlayedToday || store.energy >= 10)
+        dealStart?.isEnabled = !dealActive || game?.finished == true
         if !dealStarted { dealNote.stringValue = L("Pick a case, open cases, then take an offer if your case is worth more. No deal lets you keep playing.") }
     }
 
