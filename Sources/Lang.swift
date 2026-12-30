@@ -365,6 +365,7 @@ enum Lang {
         "Showdown": "摊牌",
         "Check / Next": "过牌 / 下一轮",
         "Bet +%d": "下注 +%d",
+        "Opponent bets %d. Call, raise, fold or go all-in.": "对手下注 %d。可跟注、加注、弃牌或全押。",
         "Fold": "弃牌",
         "Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; five percent commission on winnings.": "单挑德州扑克：最佳五张牌获胜。每个阶段可过牌、固定下注或弃牌。电脑跟注或弃牌，获胜收益收取百分之五的手续费。",
         "Banker · %d": "庄 · %d",
