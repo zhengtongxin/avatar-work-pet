@@ -440,7 +440,24 @@ import Foundation
         var hinted = Sudoku6.make(roll)
         let gap = hinted.cells.firstIndex(where: { $0 == nil })!
         precondition(hinted.reveal(gap) && !hinted.reveal(gap) && hinted.cells[gap] == hinted.solution[gap] && hinted.mistakes == 0)
+        // A pre-cap casino day remains visible, but its old net cannot suppress current payouts.
+        let casinoDefaults = UserDefaults(suiteName: name + ".Casino")!
+        defer { casinoDefaults.removePersistentDomain(forName: name + ".Casino") }
+        let casino = GameStore(defaults: casinoDefaults)
+        casino.today = { "2026-12-30" }
+        let legacyNet = 71_600_000_000_000
+        casinoDefaults.set(["casinoNet": legacyNet - 1_000, "casinoRounds": 669], forKey: "game.daily")
+        casinoDefaults.set(UUID().uuidString, forKey: "game.casino.id")
+        casinoDefaults.set(1_000, forKey: "game.casino.stake")
+        casinoDefaults.set(9_000, forKey: "game.coins")
+        let oldRoundID = casinoDefaults.string(forKey: "game.casino.id")!
+        precondition(casino.settleCasino(id: oldRoundID, returned: 2_000) == 2_000 && casino.coins == 11_000)
+        precondition(casino.casinoNetToday == legacyNet + 1_000)
+        let cappedRound = casino.beginCasino(bet: 1_000)!
+        precondition(casino.settleCasino(id: cappedRound, returned: 2_000) == 1_000)
+        precondition(casino.coins == 11_000 && casino.casinoNetToday == legacyNet + 1_000)
+
         store.xp -= 10
-        print("Game rules, miner, sudoku, memory, snake, 2048 and daily limits passed.")
+        print("Game rules, casino payout cap, miner, sudoku, memory, snake, 2048 and daily limits passed.")
     }
 }

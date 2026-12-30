@@ -1009,9 +1009,12 @@ enum CasinoEconomy {
     static let dailyNetProfitCap = 1_000
 
     /// netToday already includes the round's wager and any raises.
-    static func allowedReturn(_ requested: Int, netToday: Int) -> Int {
-        let (room, overflow) = dailyNetProfitCap.subtractingReportingOverflow(netToday)
-        return min(max(0, requested), overflow ? Int.max : max(0, room))
+    static func allowedReturn(_ requested: Int, netToday: Int, baseline: Int = 0) -> Int {
+        let (profitSinceBaseline, profitOverflow) = netToday.subtractingReportingOverflow(baseline)
+        let profit = profitOverflow ? (netToday >= baseline ? Int.max : Int.min) : profitSinceBaseline
+        let (room, roomOverflow) = dailyNetProfitCap.subtractingReportingOverflow(profit)
+        let allowedRoom = roomOverflow ? (profit < 0 ? Int.max : 0) : max(0, room)
+        return min(max(0, requested), allowedRoom)
     }
 }
 
@@ -1488,6 +1491,8 @@ final class GameStore {
         let id = UUID().uuidString
         var values = daily
         values["casinoRounds"] = casinoRoundsToday + 1
+        // Keep pre-cap daily results as history without letting them block payouts after an update.
+        if values["casinoCapBaseline"] == nil { values["casinoCapBaseline"] = casinoNetToday }
         values["casinoNet"] = casinoNetToday - bet
         daily = values
         d.set(id, forKey: "game.casino.id")
@@ -1509,10 +1514,20 @@ final class GameStore {
         guard d.string(forKey: "game.casino.id") == id else { return 0 }
         let stake = d.integer(forKey: "game.casino.stake")
         let perRoundCap = stake > Int.max / 5 ? Int.max : stake * 5
-        let payout = CasinoEconomy.allowedReturn(min(max(0, returned), perRoundCap), netToday: casinoNetToday)
+        var values = daily
+        // A round already in progress during the cap rollout has no baseline yet.
+        // Infer it before this round's wager so a winning hand still receives its payout.
+        let baseline: Int
+        if let saved = values["casinoCapBaseline"] {
+            baseline = saved
+        } else {
+            let (inferred, overflow) = casinoNetToday.addingReportingOverflow(stake)
+            baseline = overflow ? Int.max : inferred
+            values["casinoCapBaseline"] = baseline
+        }
+        let payout = CasinoEconomy.allowedReturn(min(max(0, returned), perRoundCap), netToday: casinoNetToday, baseline: baseline)
         // Clear the token before crediting, so a repeated UI callback cannot pay twice.
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
-        var values = daily
         let (net, netOverflow) = casinoNetToday.addingReportingOverflow(payout)
         values["casinoNet"] = netOverflow ? Int.max : net
         daily = values

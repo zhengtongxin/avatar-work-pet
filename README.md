@@ -6,12 +6,14 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The main branch is being prepared for **6.24 (build 75)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
+The current release is **6.24.1 (build 76)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
 
-Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use shop and full-pet reward bonuses. Table-game net winnings are capped at 1,000 coins per day so mini games remain a worthwhile way to earn. Existing balances are preserved.
+Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use shop and full-pet reward bonuses. Table-game net winnings are capped at 1,000 coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
 
-The v6.24 release will be published after Mac verification succeeds.
+The v6.24.1 release corrects casino payouts for players whose saved daily net was already above the new cap.
 ## Install
+
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.24.1).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
