@@ -230,7 +230,7 @@ struct CasinoRound {
             if Int.random(in: 0..<100) < betChance {
                 rivalStake += initialBet
                 pendingCall = true
-                prompt = String(format: "Opponent bets %d. Call or fold.", initialBet)
+                prompt = String(format: "Opponent bets %d. Call, raise, fold or go all-in.", initialBet)
                 return
             }
             prompt = "Opponent checks."
