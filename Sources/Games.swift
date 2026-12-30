@@ -897,7 +897,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var casinoMode: CasinoRound.Mode = .blackjack
     private var casinoModePicker: NSSegmentedControl?
     private let casinoStakeField = NSTextField(string: "100")
-    private var casinoStart: NSButton?, casinoAction1: NSButton?, casinoAction2: NSButton?, casinoAction3: NSButton?
+    private var casinoStart: NSButton?, casinoAction1: NSButton?, casinoAction2: NSButton?, casinoAction3: NSButton?, casinoAction4: NSButton?
     private let casinoTitle = text("", 20, .bold)
     private let casinoMoney = text("", 13, .semibold, wrap: 420)
     private let casinoRulesLabel = text("", 11, wrap: 410)
@@ -992,7 +992,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var board = Board2048()
     private let roll: (Int) -> Int = { Int.random(in: 0..<$0) }
 
-    init(store: GameStore) { self.store = store }
+    init(store: GameStore) {
+        self.store = store
+        _ = store.refundInterruptedCasinoWager()
+    }
 
     /// Opens the games in a popover attached to the pet, or closes it when it is already open.
     func show(from view: NSView, rect: NSRect) {
@@ -2112,8 +2115,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let one = ActionButton("") { [weak self] in self?.casinoAct(0) }; casinoAction1 = one
         let two = ActionButton("") { [weak self] in self?.casinoAct(1) }; casinoAction2 = two
         let three = ActionButton("") { [weak self] in self?.casinoAct(2) }; casinoAction3 = three
-        for button in [one, two, three] {
-            button.widthAnchor.constraint(equalToConstant: 118).isActive = true
+        let four = ActionButton("") { [weak self] in self?.casinoAct(3) }; casinoAction4 = four
+        one.bezelColor = .systemGreen
+        two.bezelColor = .systemBlue
+        three.bezelColor = .systemRed
+        four.bezelColor = .systemOrange
+        start.bezelColor = .systemPurple
+        for button in [one, two, three, four] {
+            button.widthAnchor.constraint(equalToConstant: 91).isActive = true
             button.controlSize = .large
         }
         start.widthAnchor.constraint(equalToConstant: 168).isActive = true
@@ -2129,7 +2138,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         return page(verticalViewport(column([casinoTitle, modes, casinoMoney,
                     casinoRivalLabel, casinoRivalCards, casinoBoardLabel, casinoBoardCards,
                     casinoPlayerLabel, casinoPlayerCards, casinoStatus, casinoPayout,
-                    row([casinoStakeField, start], gap: 8), row([one, two, three], gap: 6), casinoRulesLabel], gap: 4),
+                    row([casinoStakeField, start], gap: 8), row([one, two, three, four], gap: 6), casinoRulesLabel], gap: 4),
                     width: 430, height: 530))
     }
 
@@ -2165,19 +2174,24 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             else if action == 1 { round.stand() }
         case .poker:
             if action == 2 { round.fold() }
-            else if action == 1 {
-                var cost = round.initialBet
-                if round.pendingCall {
-                    guard round.initialBet <= store.coins / 2 else { refreshCasino(); return }
-                    cost = round.initialBet * 2
-                }
-                guard store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
+            else if action == 3 {
+                guard round.pendingCall, store.coins > round.initialBet else { refreshCasino(); return }
+                let allIn = store.coins
+                guard store.raiseCasino(id: round.id, bet: allIn) else { refreshCasino(); return }
+                round.goAllIn(additional: allIn)
+            } else if action == 1 {
+                let cost = round.pendingCall ? round.initialBet * 2 : round.initialBet
+                guard (!round.pendingCall || round.initialBet <= store.coins / 2),
+                      store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
                 round.advancePoker(raise: true)
             } else {
                 if round.pendingCall {
-                    guard store.raiseCasino(id: round.id, bet: round.initialBet) else { refreshCasino(); return }
+                    let payment = min(round.initialBet, store.coins)
+                    guard payment > 0, store.raiseCasino(id: round.id, bet: payment) else { refreshCasino(); return }
+                    round.advancePoker(raise: false, callAmount: payment)
+                } else {
+                    round.advancePoker(raise: false)
                 }
-                round.advancePoker(raise: false)
             }
         case .baccarat: return
         }
@@ -2214,16 +2228,18 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoStart?.isEnabled = !active && casinoMode != .baccarat && available
         casinoAction1?.isHidden = false
         casinoAction2?.isHidden = false
-        casinoAction3?.isHidden = false
+        casinoAction3?.isHidden = casinoMode != .poker
+        casinoAction4?.isHidden = casinoMode != .poker
         casinoAction1?.isEnabled = casinoMode == .baccarat ? !active && available : active
         casinoAction2?.isEnabled = casinoMode == .baccarat ? !active && available : active
         casinoAction3?.isEnabled = active && casinoMode == .poker
+        casinoAction4?.isEnabled = active && casinoMode == .poker
         switch casinoMode {
         case .blackjack:
             casinoRivalLabel.stringValue = finished ? String(format: L("Dealer · %d"), CasinoRules.blackjack(round?.rival ?? [])) : L("Dealer")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Your hand · %d"), CasinoRules.blackjack($0.player)) } ?? L("Your hand")
             casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand")
-            casinoRulesLabel.stringValue = L("Beat the dealer without going over 21. Dealer stands on 17. Win 1:1; natural blackjack 3:2. Tie returns stake.")
+            casinoRulesLabel.stringValue = L("Beat the dealer without going over 21. Dealer stands on 17. Natural blackjack pays 3:2. Pair pays 2x; four-card 21 pays 2x; five cards below 21 pay 3x and five-card 21 pays 5x. In a three-card hand, Ace is 1 or 10.")
         case .poker:
             let streets = ["Pre-flop", "Flop", "Turn", "River"]
             casinoBoardLabel.stringValue = L(streets[min(3, round?.street ?? 0)]) + " · " + L("Community cards")
@@ -2236,12 +2252,16 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let pendingCall = round?.pendingCall == true
             let unit = round?.initialBet ?? casinoSelectedBet
             casinoAction1?.title = pendingCall
-                ? String(format: L("Call +%d"), unit)
+                ? (store.coins <= unit ? String(format: L("All-in · %d"), store.coins) : String(format: L("Call +%d"), unit))
                 : (round?.street == 3 ? L("Showdown") : L("Check"))
             casinoAction2?.title = String(format: L(pendingCall ? "Raise +%d" : "Bet +%d"), unit)
-            casinoAction1?.isEnabled = active && (!pendingCall || store.coins >= unit)
-            casinoAction2?.isEnabled = active && (pendingCall ? unit <= store.coins / 2 : store.coins >= unit)
             casinoAction3?.title = L("Fold")
+            casinoAction4?.title = String(format: L("All-in · %d"), store.coins)
+            casinoAction1?.isEnabled = active && (!pendingCall || store.coins > 0)
+            casinoAction2?.isEnabled = active && (pendingCall ? unit <= store.coins / 2 : store.coins >= unit)
+            casinoAction3?.isEnabled = active
+            casinoAction4?.isHidden = !pendingCall || store.coins <= unit
+            casinoAction4?.isEnabled = active && pendingCall && store.coins > unit
             casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. The rival can check, bet, call, raise or fold. Five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
@@ -2264,11 +2284,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         } else {
             casinoStatus.stringValue = !available ? L("Not enough coins for that wager.") : (casinoMode == .baccarat ? L("Choose Player or Banker to place your wager.") : L("Ready to deal"))
             if casinoMode == .blackjack {
-                casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand"); casinoAction3?.title = L("Fold")
+                casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand")
             } else if casinoMode == .poker {
                 casinoAction1?.title = L("Check"); casinoAction2?.title = String(format: L("Bet +%d"), bet); casinoAction3?.title = L("Fold")
             } else {
-                casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker"); casinoAction3?.title = L("Fold")
+                casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
             }
         }
         casinoRulesLabel.stringValue += "\n" + L("Virtual coins only. No energy cost or reward multipliers. An unfinished wager is forfeited if you quit.")
