@@ -2119,7 +2119,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             else if action == 1 {
                 guard store.raiseCasino(id: round.id, bet: round.initialBet) else { refreshCasino(); return }
                 round.advancePoker(raise: true)
-            } else { round.advancePoker(raise: false) }
+            } else {
+                if round.pendingCall {
+                    guard store.raiseCasino(id: round.id, bet: round.initialBet) else { refreshCasino(); return }
+                }
+                round.advancePoker(raise: false)
+            }
         case .baccarat: return
         }
         settleCasinoRound(round)
@@ -2130,13 +2135,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let round = casinoRound
         let active = round?.finished == false
         let finished = round?.finished == true
-        let bet = casinoSelectedBet
-        let available = bet > 0 && store.coins >= bet
         if !active && store.coins > 0 && (casinoStakeField.integerValue <= 0 || casinoStakeField.integerValue > store.coins) {
             casinoStakeField.integerValue = min(100, store.coins)
         }
-        let effectiveBet = max(0, casinoStakeField.integerValue)
-        let available = effectiveBet > 0 && store.coins >= effectiveBet
+        let bet = casinoSelectedBet
+        let available = bet > 0 && store.coins >= bet
         casinoMoney.stringValue = String(format: L("💰 %d coins · %d rounds played · Net %+d"), store.coins, store.casinoRoundsToday, store.casinoNetToday)
         modes.isEnabled = !active; casinoStakeField.isEnabled = !active
         casinoBoardLabel.isHidden = casinoMode != .poker; casinoBoardCards.isHidden = casinoMode != .poker
@@ -2183,7 +2186,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoAction2?.isHidden = !active || pendingCall
             casinoAction2?.isEnabled = active && store.coins >= (round?.initialBet ?? 0)
             casinoAction3?.title = L("Fold")
-            casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; five percent commission on winnings.")
+            casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. The rival can check, bet, call, raise or fold. Five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Player · %d"), CasinoRules.baccarat($0.player)) } ?? L("Player")
