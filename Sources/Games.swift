@@ -2128,7 +2128,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         start.widthAnchor.constraint(equalToConstant: 168).isActive = true
         start.controlSize = .large
 
-        casinoRulesLabel.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        casinoRulesLabel.heightAnchor.constraint(equalToConstant: 56).isActive = true
         casinoStatus.heightAnchor.constraint(equalToConstant: 20).isActive = true
         casinoPayout.heightAnchor.constraint(equalToConstant: 20).isActive = true
         casinoRivalLabel.heightAnchor.constraint(equalToConstant: 18).isActive = true
@@ -2291,7 +2291,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
             }
         }
-        casinoRulesLabel.stringValue += "\n" + L("Virtual coins only. No energy cost or reward multipliers. An unfinished wager is forfeited if you quit.")
+        casinoRulesLabel.stringValue += "\n" + L("Virtual coins only. No energy cost or reward multipliers. An unfinished wager is refunded if the app closes before settlement.")
         casinoStatus.stringValue = active && round?.prompt.isEmpty == false ? L(round!.prompt) : casinoStatus.stringValue
     }
 
