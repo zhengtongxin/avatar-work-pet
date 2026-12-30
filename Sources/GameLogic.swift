@@ -171,10 +171,16 @@ struct CasinoRound {
     mutating func advancePoker(raise: Bool) {
         guard mode == .poker, !finished else { return }
         if pendingCall {
-            // The caller has already reserved one fixed raise from the coin balance.
-            stake += initialBet
+            if raise {
+                // A raise facing a bet includes the call plus one more fixed unit.
+                stake += initialBet * 2
+                rivalStake += initialBet
+                prompt = "Opponent calls your raise."
+            } else {
+                stake += initialBet
+                prompt = "You call."
+            }
             pendingCall = false
-            prompt = raise ? "Opponent calls your raise." : "You call."
             advancePokerStreet()
             return
         }
