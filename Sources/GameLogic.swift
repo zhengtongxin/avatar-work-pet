@@ -238,6 +238,16 @@ struct CasinoRound {
         advancePokerStreet()
     }
 
+    mutating func goAllIn(additional: Int) {
+        guard mode == .poker, pendingCall, !finished, additional > 0 else { return }
+        stake += additional
+        rivalStake = stake
+        pendingCall = false
+        prompt = "Opponent calls your all-in."
+        while street < 3 && !finished { advancePokerStreet() }
+        if !finished { advancePokerStreet() }
+    }
+
     mutating func fold() {
         guard mode == .poker, !finished else { return }
         finish("You folded", returned: 0)
@@ -1429,12 +1439,28 @@ final class GameStore {
     func settleCasino(id: String, returned: Int) {
         guard d.string(forKey: "game.casino.id") == id else { return }
         let stake = d.integer(forKey: "game.casino.stake")
-        let payout = min(max(0, returned), stake * 5 / 2)
+        let cap = stake > Int.max / 5 ? Int.max : stake * 5
+        let payout = min(max(0, returned), cap)
         // Clear the token before crediting, so a repeated UI callback cannot pay twice.
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
         var values = daily; values["casinoNet"] = casinoNetToday + payout; daily = values
         d.set(coins + payout, forKey: "game.coins")
         onChange?()
+    }
+    /// A game round is kept in memory, but its wager token survives app updates.
+    /// If the app relaunched before settlement, return that wager exactly once.
+    @discardableResult func refundInterruptedCasinoWager() -> Int {
+        guard d.string(forKey: "game.casino.id") != nil else { return 0 }
+        let stake = max(0, d.integer(forKey: "game.casino.stake"))
+        d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
+        guard stake > 0 else { return 0 }
+        var values = daily
+        values["casinoNet"] = casinoNetToday + stake
+        daily = values
+        let balance = coins
+        d.set(balance > Int.max - stake ? Int.max : balance + stake, forKey: "game.coins")
+        onChange?()
+        return stake
     }
 
     var coins: Int {
