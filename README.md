@@ -60,13 +60,13 @@ The Games page has exactly two destinations: **Casino** and **Mini Games**. Most
 
 The Casino page shows six games directly: **Blackjack**, **Texas Hold’em**, **Player / Banker**, **Deal or No Deal**, **Higher or Lower** and **Lucky Dice**.
 
-- **Blackjack:** beat the dealer without going over 21. The dealer stands on 17.
-- **Texas Hold’em:** play heads-up over four streets. The rival responds to your hand and the board by checking, betting, calling, raising or folding. The cards, actions and wager summary stay in fixed positions on the screen.
+- **Blackjack:** beat the dealer without going over 21. The dealer stands on 17. Natural blackjack pays 3:2; a matching first two cards returns 2×; four-card 21 returns 2×; five cards below 21 return 3×; five-card 21 returns 5×. In a three-card hand, Ace counts as 1 or 10. Multipliers include the original wager.
+- **Texas Hold’em:** play heads-up over four streets. The rival responds to your hand and the board by checking, betting, calling, raising or folding. At wagers of 10 million or more, the rival will not fold. If you cannot cover a call, Call goes all-in with your remaining coins; when you have more than the call amount, a separate All-in button is available. The cards, actions and wager summary stay in fixed positions on the screen.
 - **Player / Banker:** choose a side and wager. The buttons use the selected amount; if your balance is below the default wager, the amount adjusts to fit your available coins.
 - **Deal or No Deal:** choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy.
 - **Higher or Lower:** guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward.
 - **Lucky Dice:** spend 1 energy to roll. The screen shows the possible payout before you play and the result after the roll.
-Casino bets use virtual coins, not energy. You can wager up to your current coin balance; wins return coins and losses remove the wager. An unfinished wager is forfeited if you quit mid-round. Successful game rewards can increase with shop stars and pet care; some reward sources have daily limits.
+Casino bets use virtual coins, not energy. You can wager up to your current coin balance; wins return coins and losses remove the wager. If the app closes before a casino round settles, its outstanding wager is refunded once when the app next starts. Successful game rewards can increase with shop stars and pet care; some reward sources have daily limits.
 ### Shop
 
 Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
