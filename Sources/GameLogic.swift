@@ -1242,6 +1242,7 @@ enum Num {
         if magnitude >= 1_000_000_000_000 { return String(format: "%.1fT", Double(value) / 1_000_000_000_000) }
         if magnitude >= 1_000_000_000 { return String(format: "%.1fB", Double(value) / 1_000_000_000) }
         if magnitude >= 1_000_000 { return String(format: "%.1fM", Double(value) / 1_000_000) }
+        if magnitude >= 100_000 { return "\(value / 1_000)k" }
         if magnitude >= 10_000 { return String(format: "%.1fk", Double(value) / 1_000) }
         return "\(value)"
     }
