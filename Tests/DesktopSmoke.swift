@@ -143,7 +143,12 @@ enum DesktopSmoke {
             let games = GameWindow(store: gameStore)
             games.avatarImage = { Avatar.cat.thumbnail }
             games.avatarName = { Avatar.cat.rawValue }
-            for (section, manage, filename) in [("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"), ("Pet", false, "pet"), ("Games", false, "games"), ("Tasks", false, "tasks")] {
+            for (section, manage, filename) in [
+                ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
+                ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),
+                ("Casino", false, "casino"), ("Casino Table", false, "casino-blackjack"),
+                ("Casino Table", true, "casino-texas"), ("Tasks", false, "tasks")
+            ] {
                 let panel = games.previewForTests(section: section, management: manage)
                 let fixture = NSWindow(contentRect: panel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
                 fixture.contentView = panel; fixture.orderFrontRegardless()
