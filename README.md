@@ -1,77 +1,104 @@
 # Avatar Work Pet
 
-A small floating pet for your Mac that shows what you have earned today and counts your toilet breaks, walks and water.
+A floating desktop pet for macOS that tracks your workday, helps you build healthy breaks, and gives you a small collection of games and a pet-run shop. Your game coins are virtual and have no cash value.
 
 ![The pet card](docs/card.jpg)
 
 ## Install
 
-Needs macOS 12 or later. Open **Terminal**, paste this line and press Return:
+Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
 ```sh
 curl -fL https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip -o /tmp/pet.zip && { pkill -x AvatarWorkPet; sleep 1; rm -rf '/Applications/Avatar Work Pet.app'; ditto -x -k /tmp/pet.zip /Applications && open '/Applications/Avatar Work Pet.app'; }
 ```
 
-The pet opens when it finishes. There is no Dock icon: look for the floating card or the **paw in the menu bar**.
+The app has no Dock icon. Look for the floating pet or the **paw in the menu bar**.
 
-## Use
+## The desktop pet
 
-- **Desktop pet:** the full-body character floats directly on your desktop, without a circle or card. Click it to open the work card; click the character again to return. Your last choice is remembered. Custom photos keep their portrait crop.
-- **Move:** drag the card or the avatar.
-- **Count:** click 🚽, 🚶 or 💧 to add one. Click **−** to take one off. Counts reset each day.
-- **Reminders:** while you are at work, the pet reminds you to drink water or take a walk every hour. Change this under **Water & Walk Reminders** in the menu.
-- **Hide earnings:** click the eye beside the amount.
-- **Fortune:** click **🥠 Draw today's fortune** under the avatar. It stays on the card for the day and gives 2 energy. There are 128 fortunes, with no repeats within the last 30 draws.
-- **End of work:** the pet celebrates and shows what you earned that day.
-- **Menu:** right-click the pet or click the paw to change the avatar, start at login or quit.
-- **Language · 语言:** English or 中文, under **Language · 语言** in the menu. It follows your Mac until you choose.
+- Click the pet to open or collapse its card. Drag the pet or card to move it.
+- The card shows your estimated earnings for today. Click the eye to hide the amount.
+- Log water, walks and toilet breaks with the buttons. Each count can be undone with **−**; counts reset daily.
+- The pet can remind you to drink water or take a walk during work. Set the interval in **Water & Walk Reminders**.
+- Click **🥠 Draw today's fortune** for a daily fortune and 2 energy.
+- Right-click the pet or click the menu bar paw to change avatars, choose a language, open settings or quit.
+- The app supports English and Chinese. It follows your Mac's language until you choose one yourself.
 
 ## Play
 
-Click the **💰 coins and ⚡ energy** on the avatar. Play opens right under the card, with four sections: **Pet**, **Games**, **Tasks** and **Week**.
+Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections are **Shop**, **Pet**, **Games**, **Tasks** and **Week**.
 
 ![Play, attached to the card](docs/play.jpg)
 
-- **Energy:** logging water, a walk or a toilet break gives 1 energy, at most once every 30 minutes and 15 a day. Start each day with 10 (plus pet level bonuses); naturally recover 1 every 10 minutes up to 12 plus level bonuses, or every 5 minutes when fed. Earn 1 extra energy for every two successful game rewards, up to 6 daily.
-- **Mine:** a 30-second dig costs 1 energy. With no energy you can still dig, for half the coins. Drop the swinging claw on gold and diamonds; rocks only waste time. This is the main way to earn coins.
-- **Fishing:** a cast costs 1 energy; with none, the catch sells for half. Wait for the bite and reel in; the faster you reel, the better the fish. Then sell your catch for coins.
-- **Shop:** your pet runs a little food shop. Buy and upgrade six stations, from a lemonade stand to a tea bar. It earns a reduced passive income while you work; the till holds 8 hours. Run a 45-second service challenge: prepare orders in sequence, earn tips and build customer combos. Manage upgrades, employees and decorations on a separate screen. Teach each station its signature dish, hire a hamster cashier (auto-service and +2 base coins per cafe order), a raccoon cleaner (12-hour till and +2 seconds of customer patience), and a parrot greeter (faster arrivals and 10 orders per shift), and decorate. Call a rush for 15 minutes of triple income. A little picture shows your pet at the counter, what is on sale, who is waiting and how full the till is. Serve waiting customers or play any game for 10 minutes of double passive income. Active game rewards scale with shop stars (up to ×12).
-- **Sleepy Moles:** uncover the field without waking the ten moles hidden under it. Numbers tell you how many are next door.
-- **Pet:** snacks restore 2, 4 or 8 energy, keep your pet full (6, 12 or 30 hours) and level it up. A full pet makes games pay 50% more, passive income 20% more, and doubles energy recovery; a hungry one shows 🍽️ and naps. Each level up to 6 gives 1 more energy every morning and better luck at the pond. Save up for a bow, hat or crown.
-- **Snake, Match and Mewdoku:** three more ways to earn coins, 1 energy a game. Every game follows your avatar: a cat plays Mewdoku and a shiba plays Dogdoku: put one pet in every row, every column and every coloured patch, without touching at the corners. Original 4, 6, 8, 10 and 20-wide boards each have one logically deducible solution. Click to cross out, double-click to place, and use undo or a logical hint. You have three hearts. Snake waits for your first key and pauses when you close Play; every fifth treat is golden. Matching pairs in a row and consecutive valuable mining finds earn combo bonuses.
-- **Gomoku:** five in a row against a rival. A win pays 8 coins.
-- **Snack Grab:** tap the treats that pop up for 25 seconds and leave the bombs. Every five consecutive treats earns a bonus; misses and bombs break the combo.
-- **Check-in and badges:** check in every day for a rising coin reward and 3 energy (5 on every seventh streak day), and collect 12 badges for things like catching a whale or making 2048.
-- **Tasks:** four small tasks a day, different every day (water, walks, games, feeding, fishing and more). Collect coins and 1 energy for each, and 6 coins plus 3 extra energy for all four. A 🎁 on the card means something is ready to collect.
-- **2048:** the classic number puzzle. Every game pays at 512, 1024 and 2048.
-- **Week:** your last 7 days of toilet breaks, walks and water, your water streak and your records in every game.
+### Coins and energy
+
+- **Coins** pay for pet snacks, accessories, shop upgrades and casino bets. Earn them from games and shop income.
+- **Energy** is the play resource. The overall energy pool is capped at 30. A new day starts with 10 energy plus pet-level bonuses. It naturally restores 1 every 10 minutes up to the natural-recovery limit; a full pet restores it twice as quickly.
+- Logging water, a walk or a toilet break can earn 1 energy, with a shared 30-minute cooldown and up to 15 successful activity rewards per day. Check-in, tasks, fortunes, feeding and successful games can also add energy. All of it respects the 30-energy pool cap.
+- Feeding is limited to 5 times per day. Snacks can award up to 40 energy in total across those feedings, but the 30-energy pool cap still applies. A snack also adds pet XP and keeps the pet full for 6, 12 or 30 hours, depending on the snack.
+- A full pet boosts active game rewards and passive shop income, and doubles natural energy recovery. Pet levels add daily energy and improve fishing luck.
+
+### Games
+
+Most games use 1 energy. If a game says you are out of energy, you can usually practice, but practice does not pay coins. Lucky Dice requires energy for every roll.
+
+| Game | How it works |
+| --- | --- |
+| **Mine** | Drop the swinging claw during a 30-second dig. Catch gold or diamonds for coins; rocks and misses break your combo. Without energy, the round is practice and pays no coins. |
+| **Fishing** | Cast, wait for the bite, then reel quickly. A faster reaction gives more chances to catch a valuable fish. Sell the catch for coins. Fishing requires energy. |
+| **Snake** | Guide your pet to treats without hitting the walls or itself. It waits for your first direction key and pauses when Play closes. Every fifth treat is golden. |
+| **Match** | Turn over cards to find matching pairs. Consecutive matches can build a combo. |
+| **Sudoku / Mewdoku** | Place one pet in every row, column and coloured region. Pets cannot touch, even at the corners. The cat gets Mewdoku and the shiba gets Dogdoku. Boards have one logically deducible solution; use undo or a logical hint if needed. |
+| **Gomoku** | Play against a rival and try to make five in a row. |
+| **Snack Grab** | Tap the treats that appear and avoid bombs. A streak of five treats earns a bonus; a miss or bomb breaks the streak. |
+| **Sleepy Moles** | Reveal the field without waking the ten hidden moles. Each number tells you how many moles are in neighbouring squares. |
+| **2048** | Slide matching tiles together. Rewards are paid at the 512, 1024 and 2048 milestones, subject to the daily reward limit. |
+| **Deal or No Deal** | Choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy. |
+| **Higher or Lower** | Guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward. |
+| **Lucky Dice** | Spend 1 energy to roll. The screen shows the possible payout before you play and the result after the roll. |
+| **Casino** | Choose Blackjack, Texas Hold’em or Player / Banker (baccarat). These use virtual coins, not energy. You can wager up to your current coin balance; wins return coins and losses remove the wager. An unfinished wager is forfeited if you quit mid-round. |
+
+Successful game rewards can increase with shop stars and pet care. Some reward sources have daily limits.
+
+### Shop
+
+Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
+
+- Stations earn passive coins while you work. Collect them from the till before it fills; staff can extend its capacity.
+- A 45-second service shift asks you to prepare customer orders in sequence. Serve quickly to build combos and earn tips.
+- Upgrade stations, teach signature dishes, hire a hamster cashier, raccoon cleaner or parrot greeter, and decorate the shop.
+- A **rush** triples shop income for 15 minutes.
+- Serving a customer or playing a game starts 10 minutes of double passive shop income. Every game extends the active window, up to one hour.
+
+### Daily goals and weekly history
+
+- **Check-in:** collect a rising daily coin reward and energy; every seventh streak day gives a larger energy reward.
+- **Tasks:** complete four rotating tasks, such as logging water, walking, feeding, fishing or playing. Claim each reward, then claim a completion bonus after all four.
+- **Badges:** collect achievements for milestones such as catching a whale or reaching a 2048 tile.
+- **Week:** review the last seven days of water, walk and toilet-break counts, your water streak and game records.
 
 ## Salary Dashboard
 
-Right-click the pet and choose **Salary Dashboard…**. Enter your monthly salary in SGD (for example `2000`), your work hours and lunch break, then click **Save**.
+Right-click the pet and choose **Salary Dashboard…**. Enter your monthly salary in SGD, work hours and lunch break, then click **Save**.
 
-- Earnings count on weekdays only and pause during lunch and Singapore public holidays (2025–2027).
-- Enter a price to see how long you work to pay for it.
-- The amounts are estimates, not a payslip.
+- Earnings count on weekdays and pause during lunch and Singapore public holidays.
+- Enter a price to estimate how long you would work to earn that amount.
+- These figures are estimates, not a payslip.
 
 ## Reminders
 
-Right-click the pet and choose **My Reminders…** to set your own, such as "15:00 Go for a walk" or "10:00 Meeting", every day, on weekdays or just once. At that time the pet waves and shows the reminder, and a notification appears if you allow them.
+Right-click the pet and choose **My Reminders…** to add reminders such as “15:00 Go for a walk” or “10:00 Meeting.” Set one to repeat daily, on weekdays or once. The pet waves and shows the reminder; a notification appears if you allow notifications.
 
-## Avatars
+## Avatars and accessories
 
-The cat comes with the app. The other avatars are downloaded from [avatar-work-pet-avatars](https://github.com/zhengtongxin/avatar-work-pet-avatars) the first time the app is online, and new ones added there appear in the Avatar menu without an app update.
+The cat is included with the app. Other avatars are downloaded from [avatar-work-pet-avatars](https://github.com/zhengtongxin/avatar-work-pet-avatars) when the app is online. New avatars added there can appear in the Avatar menu without an app update. Pet accessories are placed over the selected avatar.
 
-## Update
+## Updates
 
-The pet checks for a new version once a day. Click **Update Now** when it asks.
-
-## Uninstall
-
-Quit the pet and move **Avatar Work Pet** from Applications to the Trash.
+Automatic updates are on by default. The app checks for a new version and installs it when available. Toggle **Automatic updates** in the menu bar menu. If automatic updates are off, choose **Update Now** when the app offers a release. Your salary, counts and avatar are kept.
 
 ## Privacy
 
-Your salary, counts and avatar stay on your Mac. The only connection is the daily version check.
+Salary, activity counts, pet progress, coins and game state are stored on your Mac. The app connects to GitHub to check for releases, download updates and load the optional avatar collection.
 
 Mac only. There is no Windows version.
