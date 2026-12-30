@@ -154,14 +154,24 @@ struct CasinoRound {
         } else { finish(finalP > finalB ? "Player wins" : "Banker wins", returned: 0) }
     }
 
-    // Heads-up Hold'em. The rival checks, bets, calls, folds or occasionally re-raises
-    // according to its made hand, with a small bluff chance on weaker hands.
-    private func rivalStrength() -> Int {
-        if board.count >= 3 { return CasinoRules.pokerRank(rival + board)[0] }
-        let ranks = rival.map { $0.rank }.sorted(by: >)
-        guard ranks.count == 2 else { return 0 }
-        if ranks[0] == ranks[1] { return ranks[0] >= 12 ? 2 : 1 }
-        return ranks[0] >= 14 ? 2 : ranks[0] >= 11 ? 1 : 0
+    // Estimate the rival's equity against a random hidden player hand and remaining board.
+    // The AI only samples its own cards and the public board, so it does not peek at the player's hand.
+    private func rivalEquity(samples: Int = 160) -> Double {
+        let unavailable = rival + board
+        let pool = CasinoRules.deck().filter { !unavailable.contains($0) }
+        let boardDraws = max(0, 5 - board.count)
+        var wins = 0.0
+        for _ in 0..<samples {
+            let draw = pool.shuffled()
+            guard draw.count >= 2 + boardDraws else { continue }
+            let hiddenPlayer = Array(draw.prefix(2))
+            let completedBoard = board + Array(draw.dropFirst(2).prefix(boardDraws))
+            let rivalRank = CasinoRules.pokerRank(rival + completedBoard)
+            let playerRank = CasinoRules.pokerRank(hiddenPlayer + completedBoard)
+            if playerRank.lexicographicallyPrecedes(rivalRank) { wins += 1 }
+            else if rivalRank == playerRank { wins += 0.5 }
+        }
+        return wins / Double(max(1, samples))
     }
 
     private mutating func advancePokerStreet() {
@@ -204,19 +214,29 @@ struct CasinoRound {
             return
         }
 
-        let strength = rivalStrength()
+        let equity = rivalEquity()
         if raise {
             stake += initialBet
-            let ordinaryFoldChance = strength >= 6 ? 2 : strength >= 4 ? 7 : strength >= 3 ? 15 : strength >= 2 ? 28 : strength >= 1 ? 43 : 58
-            // Big wagers should make the rival bolder, not cause it to auto-fold.
-            let foldChance = initialBet >= 10_000_000 ? 0 : initialBet >= 1_000_000 ? max(0, ordinaryFoldChance - 40) : ordinaryFoldChance
+            let callCost = Double(initialBet)
+            let potAfterCall = Double(max(1, stake + rivalStake)) + callCost
+            let potOdds = callCost / potAfterCall
+            let foldChance: Int
+            if initialBet >= 10_000_000 || equity >= potOdds + 0.12 {
+                foldChance = 0
+            } else if equity >= potOdds + 0.05 {
+                foldChance = 4
+            } else if equity >= potOdds {
+                foldChance = 16
+            } else {
+                foldChance = 62
+            }
             if Int.random(in: 0..<100) < foldChance {
                 finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
                 return
             }
-            // The rival matches the player's bet, then sometimes puts in one more unit.
+            // Call the fixed raise, then re-raise only with strong estimated equity.
             rivalStake += initialBet
-            let reraiseChance = strength >= 6 ? 35 : strength >= 4 ? 26 : strength >= 3 ? 18 : 0
+            let reraiseChance = equity >= 0.82 ? 30 : equity >= 0.70 ? 16 : equity >= 0.60 ? 5 : 0
             if Int.random(in: 0..<100) < reraiseChance {
                 rivalStake += initialBet
                 pendingCall = true
@@ -225,7 +245,7 @@ struct CasinoRound {
             }
             prompt = "Opponent calls."
         } else {
-            let ordinaryBetChance = strength >= 6 ? 78 : strength >= 4 ? 62 : strength >= 3 ? 48 : strength >= 2 ? 31 : strength >= 1 ? 15 : 7
+            let ordinaryBetChance = Int((15 + equity * 75).rounded())
             let betChance = initialBet >= 1_000_000 ? min(95, ordinaryBetChance + 25) : ordinaryBetChance
             if Int.random(in: 0..<100) < betChance {
                 rivalStake += initialBet
