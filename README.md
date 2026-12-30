@@ -8,7 +8,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 The current release is **6.25 (build 77)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
 
-Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use reward multipliers that rise with lifetime coins spent, with shop progression adding up to two more multipliers. Spending milestones top out at 50T, for a combined maximum of ×15 before the full-pet bonus. Table-game net winnings are capped at 1,000 coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
+Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use reward multipliers that rise with lifetime coins spent, with shop progression adding up to two more multipliers. At 61T spent, the new spending milestones give ×13, with shop progression adding up to two more multipliers for ×15 before the full-pet bonus. Spending continues to scale up to ×18 at 1P. Table-game net winnings are capped at 1,000 coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
 
 The v6.25 release adds permanent spending-based game multipliers and displays the current multiplier and next spending milestone in the Luxury collection.
 ## Install

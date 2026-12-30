@@ -999,7 +999,8 @@ enum ArcadeEconomy {
     /// Every cumulative spending milestone permanently adds one reward multiplier.
     static let spendingMilestones = [0, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000,
                                      1_000_000_000, 10_000_000_000, 100_000_000_000,
-                                     1_000_000_000_000, 10_000_000_000_000, 50_000_000_000_000]
+                                     1_000_000_000_000, 10_000_000_000_000, 50_000_000_000_000,
+                                     100_000_000_000_000, 500_000_000_000_000, 1_000_000_000_000_000]
     static func spendingMultiplier(spent: Int) -> Int {
         spendingMilestones.lastIndex { $0 <= max(0, spent) }.map { $0 + 1 } ?? 1
     }
@@ -1445,7 +1446,9 @@ final class GameStore {
     private func recordSpending(_ amount: Int) {
         if amount > 0 { d.set(lifetimeSpent + amount, forKey: "game.lifetimeSpent") }
     }
-    static let spendingRanks = [(0, "Member"), (10_000, "Collector"), (100_000, "VIP"), (500_000, "Diamond VIP"), (1_000_000, "Pet Tycoon"), (5_000_000, "Pet Emperor"), (100_000_000, "Superstar collector"), (1_000_000_000_000, "Galactic tycoon"), (50_000_000_000_000, "Coin legend")]
+    static let spendingRanks = [(0, "Member"), (10_000, "Collector"), (100_000, "VIP"), (500_000, "Diamond VIP"), (1_000_000, "Pet Tycoon"), (5_000_000, "Pet Emperor"), (100_000_000, "Superstar collector"), (1_000_000_000_000, "Galactic tycoon"), (50_000_000_000_000, "Coin legend"),
+                                      (100_000_000_000_000, "Celestial collector"), (500_000_000_000_000, "Universal tycoon"),
+                                      (1_000_000_000_000_000, "Infinity collector")]
     var spendingRank: String { Self.spendingRanks.last(where: { $0.0 <= lifetimeSpent })?.1 ?? "Member" }
 
     struct LuxuryItem {
