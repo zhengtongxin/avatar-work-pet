@@ -445,6 +445,7 @@ import Foundation
         defer { casinoDefaults.removePersistentDomain(forName: name + ".Casino") }
         let casino = GameStore(defaults: casinoDefaults)
         casino.today = { "2026-12-30" }
+        casinoDefaults.set("2026-12-30", forKey: "game.day")
         let legacyNet = 71_600_000_000_000
         casinoDefaults.set(["casinoNet": legacyNet - 1_000, "casinoRounds": 669], forKey: "game.daily")
         casinoDefaults.set(UUID().uuidString, forKey: "game.casino.id")

@@ -2162,7 +2162,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         start.widthAnchor.constraint(equalToConstant: 168).isActive = true
         start.controlSize = .large
 
-        casinoRulesLabel.heightAnchor.constraint(equalToConstant: 56).isActive = true
         casinoStatus.heightAnchor.constraint(equalToConstant: 20).isActive = true
         casinoPayout.heightAnchor.constraint(equalToConstant: 20).isActive = true
         casinoRivalLabel.heightAnchor.constraint(equalToConstant: 18).isActive = true
@@ -2296,7 +2295,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 : (round?.street == 3 ? L("Showdown") : L("Check"))
             casinoAction2?.title = String(format: L(pendingCall ? "Raise +%@" : "Bet +%@"), Num.short(unit))
             casinoAction3?.title = L("Fold")
-            casinoAction4?.title = String(format: L("All-in · %@"), Num.short(allInAvailable))
+            casinoAction4?.title = active ? String(format: L("All-in · %@"), Num.short(allInAvailable)) : L("All-in")
             casinoAction1?.isEnabled = active && (!pendingCall || callAvailable > 0)
             casinoAction2?.isEnabled = active && raiseCost > 0 && raiseCost <= allInAvailable
             casinoAction3?.isEnabled = active
