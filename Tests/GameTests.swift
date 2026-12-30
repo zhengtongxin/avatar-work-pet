@@ -320,6 +320,10 @@ import Foundation
         precondition(helped.serve(0, roll) == 2 && helped.earned == 8)
         precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 3)
         precondition(ArcadeEconomy.reward(10, stars: 17) == 30 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
+        precondition(ArcadeEconomy.spendingMultiplier(spent: 999) == 1 && ArcadeEconomy.spendingMultiplier(spent: 1_000) == 2)
+        precondition(ArcadeEconomy.spendingMultiplier(spent: 50_000_000_000_000) == 13)
+        precondition(ArcadeEconomy.multiplier(stars: 17, spent: 61_000_000_000_000) == 15)
+        precondition(ArcadeEconomy.reward(10, stars: 17, spent: 61_000_000_000_000) == 150)
         // Golden snake food and treat combo rewards.
         var golden = SnakeGame.make(roll)
         golden.eaten = 4; golden.food = golden.body[0] + 1

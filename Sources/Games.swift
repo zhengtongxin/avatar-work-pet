@@ -936,6 +936,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var snackDetails: [NSTextField] = []
     private let feedingHud = text("", 12, .semibold, wrap: 410)
     private let luxuryHud = text("", 12, .semibold, wrap: 410)
+    private let luxuryReward = text("", 12, .semibold, wrap: 410)
     private let luxuryShowcase = text("", 24, .medium, wrap: 410)
     private let luxuryDisplayed = text("", 11, wrap: 410)
     private let luxuryNote = text("", 11, wrap: 410)
@@ -1181,7 +1182,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             column([text(L(item.name), 11, .medium, wrap: 134), luxuryButtons[index]], gap: 3)
         }
         let groups = [("Pet homes", "home"), ("Rare wardrobe", "style"), ("Restaurant themes", "branch")]
-        var luxury: [NSView] = [text(L("Luxury collection"), 17, .semibold), luxuryHud, luxuryShowcase, luxuryDisplayed]
+        var luxury: [NSView] = [text(L("Luxury collection"), 17, .semibold), luxuryHud, luxuryReward, luxuryShowcase, luxuryDisplayed]
         for (title, prefix) in groups {
             let indexes = GameStore.luxuryItems.indices.filter { GameStore.luxuryItems[$0].id.hasPrefix(prefix + ".") }
             luxury.append(text(L(title), 12, .semibold))
@@ -1244,6 +1245,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let selected = GameStore.luxuryItems.filter { selections.values.contains($0.id) }
         let collected = GameStore.luxuryItems.filter { store.luxuryOwned.contains($0.id) }.count
         luxuryHud.stringValue = L(store.spendingRank) + " · " + String(format: L("Spent %@ · %d/%d collected · %d weekly"), Num.short(store.lifetimeSpent), collected, GameStore.luxuryItems.count, store.weeklyCollectionCount)
+        if let next = ArcadeEconomy.nextSpendingMilestone(spent: store.lifetimeSpent) {
+            luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + String(format: L("Spend %@ more coins for the next multiplier"), Num.short(next - store.lifetimeSpent))
+        } else if store.shopStars < 6 {
+            luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + String(format: L("Spending bonus maxed · upgrade the shop for up to +%d×"), 2 - min(2, store.shopStars / 3))
+        } else {
+            luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + L("Maximum game reward multiplier reached")
+        }
         luxuryShowcase.stringValue = selected.isEmpty ? "🏡  🐾  ✨" : selected.map { $0.icon }.joined(separator: "   ")
         luxuryDisplayed.stringValue = selected.isEmpty ? L("Choose a collection item to display it in your shop.") : String(format: L("On display in your shop: %@"), selected.map { L($0.name) }.joined(separator: " · "))
         for (index, button) in luxuryButtons.enumerated() {

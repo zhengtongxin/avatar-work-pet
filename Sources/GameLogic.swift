@@ -996,8 +996,25 @@ struct CafeRush {
 
 /// Scale active rewards with shop progression so established players can still earn meaningful coins.
 enum ArcadeEconomy {
-    static func multiplier(stars: Int) -> Int { 1 + min(2, max(0, stars) / 3) }
-    static func reward(_ base: Int, stars: Int) -> Int { max(0, base) * multiplier(stars: stars) }
+    /// Every cumulative spending milestone permanently adds one reward multiplier.
+    static let spendingMilestones = [0, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000,
+                                     1_000_000_000, 10_000_000_000, 100_000_000_000,
+                                     1_000_000_000_000, 10_000_000_000_000, 50_000_000_000_000]
+    static func spendingMultiplier(spent: Int) -> Int {
+        spendingMilestones.lastIndex { $0 <= max(0, spent) }.map { $0 + 1 } ?? 1
+    }
+    static func nextSpendingMilestone(spent: Int) -> Int? {
+        spendingMilestones.first { $0 > max(0, spent) }
+    }
+    /// Shop upgrades add up to two more multipliers on top of cumulative spending.
+    static func multiplier(stars: Int, spent: Int = 0) -> Int {
+        let shopMultiplier = 1 + min(2, max(0, stars) / 3)
+        return shopMultiplier + spendingMultiplier(spent: spent) - 1
+    }
+    static func reward(_ base: Int, stars: Int, spent: Int = 0) -> Int {
+        let (paid, overflow) = max(0, base).multipliedReportingOverflow(by: multiplier(stars: stars, spent: spent))
+        return overflow ? Int.max : paid
+    }
     static func passiveRate(_ rate: Int, stars: Int) -> Int {
         let threshold = 30 + max(0, stars)
         return min(max(0, rate), threshold) + max(0, rate - threshold) / 8
@@ -1684,9 +1701,9 @@ final class GameStore {
         return plain * (100 + 5 * shopRank + 5 * shopDecor.filter { $0 }.count) / 100
     }
     var passiveShopRate: Int { ArcadeEconomy.passiveRate(shopRate, stars: shopStars) }
-    var arcadeMultiplier: Int { ArcadeEconomy.multiplier(stars: shopStars) }
+    var arcadeMultiplier: Int { ArcadeEconomy.multiplier(stars: shopStars, spent: lifetimeSpent) }
     func arcadePay(_ base: Int, now: Date = Date()) -> Int {
-        let reward = ArcadeEconomy.reward(base, stars: shopStars)
+        let reward = ArcadeEconomy.reward(base, stars: shopStars, spent: lifetimeSpent)
         return isFull(now: now) ? PetCare.gameBoost(reward) : reward
     }
     /// Seconds of takings the till can hold.
