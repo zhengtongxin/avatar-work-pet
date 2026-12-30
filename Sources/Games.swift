@@ -2015,10 +2015,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoStakeField.placeholderString = L("Bet any amount")
         casinoStakeField.alignment = .center
         casinoStakeField.widthAnchor.constraint(equalToConstant: 140).isActive = true
-        casinoStakeField.formatter = NumberFormatter()
-        casinoStakeField.formatter?.numberStyle = .decimal
-        casinoStakeField.formatter?.minimum = 1
-        casinoStakeField.formatter?.maximum = Double(Int.max)
+        let wagerFormatter = NumberFormatter()
+        wagerFormatter.numberStyle = .decimal
+        wagerFormatter.minimum = 1
+        wagerFormatter.maximum = NSNumber(value: Int.max)
+        casinoStakeField.formatter = wagerFormatter
         for strip in [casinoRivalCards, casinoBoardCards, casinoPlayerCards] {
             strip.widthAnchor.constraint(equalToConstant: 410).isActive = true
             strip.heightAnchor.constraint(equalToConstant: 80).isActive = true
@@ -2148,7 +2149,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoPayout.textColor = .labelColor
             }
         } else {
-            casinoStatus.stringValue = store.casinoRoundsToday >= GameStore.casinoDailyLimit ? L("Daily round limit reached") : available ? L("Ready to deal") : L("Not enough coins yet.")
+            casinoStatus.stringValue = available ? L("Ready to deal") : L("Not enough coins yet.")
         }
         casinoRulesLabel.stringValue += "\n" + L("Virtual coins only. No energy cost or reward multipliers. An unfinished wager is forfeited if you quit.")
     }
