@@ -28,8 +28,13 @@ enum CasinoRules {
         let unique = Array(Set(ranks)).sorted(by: >)
         let flush = Set(cards.map(\.suit)).count == 1
         let straight = unique == [14, 5, 4, 3, 2] ? 5 : (unique.count == 5 && unique[0] - unique[4] == 4 ? unique[0] : 0)
-        let groups = Dictionary(grouping: ranks, by: { $0 }).map { (rank: $0.key, count: $0.value.count) }.sorted {
-            $0.count == $1.count ? $0.rank > $1.rank : $0.count > $1.count
+        var counts: [Int: Int] = [:]
+        for rank in ranks { counts[rank, default: 0] += 1 }
+        var groups: [(rank: Int, count: Int)] = []
+        for (rank, count) in counts { groups.append((rank: rank, count: count)) }
+        groups.sort { left, right in
+            if left.count != right.count { return left.count > right.count }
+            return left.rank > right.rank
         }
         if flush && straight > 0 { return [8, straight] }
         if groups[0].count == 4 { return [7, groups[0].rank, groups[1].rank] }
