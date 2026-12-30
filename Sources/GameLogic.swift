@@ -15,9 +15,12 @@ enum CasinoRules {
         (0..<4).flatMap { suit in (2...14).map { CasinoCard(rank: $0, suit: suit) } }.shuffled()
     }
     static func blackjack(_ hand: [CasinoCard]) -> Int {
-        var value = hand.reduce(0) { $0 + ($1.rank == 14 ? 11 : min(10, $1.rank)) }
+        // In a three-card hand an Ace may be worth 1 or 10; otherwise it is 1 or 11.
+        let aceValue = hand.count == 3 ? 10 : 11
+        let aceReduction = aceValue - 1
+        var value = hand.reduce(0) { $0 + ($1.rank == 14 ? aceValue : min(10, $1.rank)) }
         var aces = hand.filter { $0.rank == 14 }.count
-        while value > 21 && aces > 0 { value -= 10; aces -= 1 }
+        while value > 21 && aces > 0 { value -= aceReduction; aces -= 1 }
         return value
     }
     static func baccarat(_ hand: [CasinoCard]) -> Int { hand.reduce(0) { $0 + $1.baccaratValue } % 10 }
@@ -94,6 +97,8 @@ struct CasinoRound {
                 if p == r { finish("Push", returned: stake) }
                 else if p == 21 { finish("Blackjack!", returned: stake * 5 / 2) }
                 else { finish("Dealer blackjack", returned: 0) }
+            } else if player[0].rank == player[1].rank {
+                finish("Pair bonus!", returned: stake * 2)
             }
         } else if mode == .baccarat { playBaccarat() }
     }
@@ -108,7 +113,11 @@ struct CasinoRound {
         player.append(deck.removeLast())
         let p = CasinoRules.blackjack(player)
         if p > 21 { finish("Bust", returned: 0) }
-        else if p == 21 { stand() }
+        else if player.count == 5 {
+            finish(p == 21 ? "Five-card 21!" : "Five-card win!", returned: stake * (p == 21 ? 5 : 3))
+        } else if player.count == 4 && p == 21 {
+            finish("Four-card 21!", returned: stake * 2)
+        } else if p == 21 { stand() }
     }
 
     mutating func stand() {
@@ -168,7 +177,7 @@ struct CasinoRound {
         street += 1
     }
 
-    mutating func advancePoker(raise: Bool) {
+    mutating func advancePoker(raise: Bool, callAmount: Int? = nil) {
         guard mode == .poker, !finished else { return }
         if pendingCall {
             if raise {
@@ -177,8 +186,18 @@ struct CasinoRound {
                 rivalStake += initialBet
                 prompt = "Opponent calls your raise."
             } else {
-                stake += initialBet
-                prompt = "You call."
+                let paid = min(initialBet, max(0, callAmount ?? initialBet))
+                guard paid > 0 else { return }
+                stake += paid
+                prompt = paid < initialBet ? "All-in call." : "You call."
+                if paid < initialBet {
+                    // No side pot: cap the opponent's unmatched chips and run out the board.
+                    rivalStake = min(rivalStake, stake)
+                    pendingCall = false
+                    while street < 3 && !finished { advancePokerStreet() }
+                    if !finished { advancePokerStreet() }
+                    return
+                }
             }
             pendingCall = false
             advancePokerStreet()
