@@ -2129,9 +2129,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .poker:
             if action == 2 { round.fold() }
             else if action == 1 {
-                let cost = round.pendingCall ? round.initialBet * 2 : round.initialBet
-                guard !round.pendingCall || round.initialBet <= store.coins / 2,
-                      store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
+                var cost = round.initialBet
+                if round.pendingCall {
+                    guard round.initialBet <= store.coins / 2 else { refreshCasino(); return }
+                    cost = round.initialBet * 2
+                }
+                guard store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
                 round.advancePoker(raise: true)
             } else {
                 if round.pendingCall {
