@@ -324,6 +324,7 @@ enum Lang {
         "Call +%d": "跟注 +%d",
         "Raise +%d": "加注 +%d",
         "Round in progress": "牌局进行中",
+        "Select Player or Banker": "请在下方选择闲或庄下注",
         "Heads-up Hold’em: best five-card hand wins. The rival can check, bet, call, raise or fold. Five percent commission on winnings.": "单挑德州扑克：最佳五张牌获胜。对手会过牌、下注、跟注、加注或弃牌。获胜收益收取百分之五的手续费。",
         "Check": "过牌",
         "Opponent re-raises by %d. Call or fold.": "对手再加注 %d。请选择跟注或弃牌。",
