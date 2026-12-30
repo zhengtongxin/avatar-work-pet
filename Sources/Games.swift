@@ -2210,7 +2210,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             }
         } else { casinoRivalCards.cards = [nil, nil] }
         casinoStart?.isHidden = false
-        casinoStart?.title = active ? L("Round in progress") : (bet > 0 ? String(format: L("Deal · %d coins"), bet) : L("Enter a wager"))
+        casinoStart?.title = active ? L("Round in progress") : (casinoMode == .baccarat ? L("Select Player or Banker") : (bet > 0 ? String(format: L("Deal · %d coins"), bet) : L("Enter a wager")))
         casinoStart?.isEnabled = !active && casinoMode != .baccarat && available
         casinoAction1?.isHidden = false
         casinoAction2?.isHidden = false
