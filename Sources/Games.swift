@@ -2175,7 +2175,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .poker:
             if action == 2 { round.fold() }
             else if action == 3 {
-                guard round.pendingCall, store.coins > round.initialBet else { refreshCasino(); return }
+                guard store.coins > 0 else { refreshCasino(); return }
                 let allIn = store.coins
                 guard store.raiseCasino(id: round.id, bet: allIn) else { refreshCasino(); return }
                 round.goAllIn(additional: allIn)
@@ -2260,8 +2260,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoAction1?.isEnabled = active && (!pendingCall || store.coins > 0)
             casinoAction2?.isEnabled = active && (pendingCall ? unit <= store.coins / 2 : store.coins >= unit)
             casinoAction3?.isEnabled = active
-            casinoAction4?.isHidden = !pendingCall || store.coins <= unit
-            casinoAction4?.isEnabled = active && pendingCall && store.coins > unit
+            casinoAction4?.isHidden = false
+            casinoAction4?.isEnabled = active && store.coins > 0
             casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. The rival can check, bet, call, raise or fold. Five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
