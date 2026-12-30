@@ -2127,7 +2127,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoAction2?.title = String(format: L("Bet +%d"), round?.initialBet ?? casinoSelectedBet)
             casinoAction2?.isEnabled = active && store.coins >= (round?.initialBet ?? 0)
             casinoAction3?.title = L("Fold")
-            casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; 5% commission on winnings.")
+            casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Player · %d"), CasinoRules.baccarat($0.player)) } ?? L("Player")

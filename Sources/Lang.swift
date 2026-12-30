@@ -332,7 +332,7 @@ enum Lang {
         "Check / Next": "过牌 / 下一轮",
         "Bet +%d": "下注 +%d",
         "Fold": "弃牌",
-        "Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; 5% commission on winnings.": "单挑德州扑克：最佳五张牌获胜。每个阶段可过牌、固定下注或弃牌。电脑跟注或弃牌，获胜收益收取 5% 手续费。",
+        "Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; five percent commission on winnings.": "单挑德州扑克：最佳五张牌获胜。每个阶段可过牌、固定下注或弃牌。电脑跟注或弃牌，获胜收益收取百分之五的手续费。",
         "Banker · %d": "庄 · %d",
         "Player · %d": "闲 · %d",
         "Banker": "庄",
