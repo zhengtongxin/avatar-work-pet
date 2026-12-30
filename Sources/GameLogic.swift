@@ -1332,11 +1332,10 @@ final class GameStore {
 
     // Separate casino accounting: wagers don't count as luxury spending and returns don't inflate task rewards.
     static let casinoBets = [100, 500, 1000, 2500, 5000]
-    static let casinoDailyLimit = 12
     var casinoRoundsToday: Int { daily["casinoRounds"] ?? 0 }
     var casinoNetToday: Int { daily["casinoNet"] ?? 0 }
     func beginCasino(bet: Int) -> String? {
-        guard Self.casinoBets.contains(bet), coins >= bet, casinoRoundsToday < Self.casinoDailyLimit else { return nil }
+        guard Self.casinoBets.contains(bet), coins >= bet else { return nil }
         let id = UUID().uuidString
         var values = daily
         values["casinoRounds"] = casinoRoundsToday + 1
