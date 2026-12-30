@@ -40,7 +40,9 @@ Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections
 
 ### Games
 
-Most games use 1 energy. If a game says you are out of energy, you can usually practice, but practice does not pay coins. Lucky Dice requires energy for every roll.
+The Games page has exactly two destinations: **Casino** and **Mini Games**. Most mini games use 1 energy. When energy is empty, games that allow practice do not pay coins. Lucky Dice uses 1 energy for every roll.
+
+#### Mini Games
 
 | Game | How it works |
 | --- | --- |
@@ -53,13 +55,19 @@ Most games use 1 energy. If a game says you are out of energy, you can usually p
 | **Snack Grab** | Tap the treats that appear and avoid bombs. A streak of five treats earns a bonus; a miss or bomb breaks the streak. |
 | **Sleepy Moles** | Reveal the field without waking the ten hidden moles. Each number tells you how many moles are in neighbouring squares. |
 | **2048** | Slide matching tiles together. Rewards are paid at the 512, 1024 and 2048 milestones, subject to the daily reward limit. |
-| **Deal or No Deal** | Choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy. |
-| **Higher or Lower** | Guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward. |
-| **Lucky Dice** | Spend 1 energy to roll. The screen shows the possible payout before you play and the result after the roll. |
-| **Casino** | Choose Blackjack, Texas Hold’em or Player / Banker (baccarat). These use virtual coins, not energy. You can wager up to your current coin balance; wins return coins and losses remove the wager. An unfinished wager is forfeited if you quit mid-round. |
 
-Successful game rewards can increase with shop stars and pet care. Some reward sources have daily limits.
+#### Casino
 
+The Casino page has the **Card Table**, **Deal or No Deal**, **Higher or Lower** and **Lucky Dice**. The Card Table contains three modes: Blackjack, Texas Hold’em and Player / Banker (baccarat).
+
+- **Blackjack:** beat the dealer without going over 21. The dealer stands on 17.
+- **Texas Hold’em:** play heads-up over four streets. The rival responds to your hand and the board by checking, betting, calling, raising or folding. The table keeps the cards, actions and wager summary visible together.
+- **Player / Banker:** choose a side and wager. The buttons use the selected amount; if your balance is below the default wager, the amount adjusts to fit your available coins.
+- **Deal or No Deal:** choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy.
+- **Higher or Lower:** guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward.
+- **Lucky Dice:** spend 1 energy to roll. The screen shows the possible payout before you play and the result after the roll.
+
+Casino bets use virtual coins, not energy. You can wager up to your current coin balance; wins return coins and losses remove the wager. An unfinished wager is forfeited if you quit mid-round. Successful game rewards can increase with shop stars and pet care; some reward sources have daily limits.
 ### Shop
 
 Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
