@@ -1201,7 +1201,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let perk = PetCare.perk(level: level)
         perkLabel.stringValue = perk == 0 ? L("From level 2: 1 more energy each day and luckier fishing, per level.")
             : String(format: L("Level bonus: +%d daily energy, higher recharge cap, luckier fishing"), perk)
-        coinLabel.stringValue = String(format: L("💰 %d coins  ·  %d XP to level %d"), store.coins, next - xp, level + 1)
+        coinLabel.stringValue = String(format: L("💰 %lld coins  ·  %d XP to level %d"), Int64(store.coins), next - xp, level + 1)
         let feedingLimitReached = store.feedingsToday >= GameStore.dailyFeedingLimit
         feedingHud.stringValue = String(format: L("Today: %d/%d feedings · %d/%d energy earned"), store.feedingsToday, GameStore.dailyFeedingLimit, store.feedingEnergyToday, GameStore.dailyFeedingEnergyLimit)
         feedingHud.textColor = feedingLimitReached ? .secondaryLabelColor : .labelColor
@@ -1764,7 +1764,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func refreshHub() {
         hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %@ coins"), store.energy, Num.short(store.coins)) + (store.isFull() ? "   ·   " + L("😋 Games +20%") : "")
-        hubToday.stringValue = String(format: L("Today: %d games played, %d coins earned"), store.taskProgress(2, logs: []), store.taskProgress(6, logs: [])) + " · " + String(format: L("Game rewards ×%d"), store.arcadeMultiplier)
+        hubToday.stringValue = String(format: L("Today: %d games played, %lld coins earned"), store.taskProgress(2, logs: []), Int64(store.taskProgress(6, logs: []))) + " · " + String(format: L("Game rewards ×%d"), store.arcadeMultiplier)
         refreshEnergyClock()
     }
 
@@ -2209,7 +2209,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         let bet = casinoSelectedBet
         let available = bet > 0 && store.coins >= bet
-        casinoMoney.stringValue = String(format: L("💰 %d coins · %d rounds played · Net %+d"), store.coins, store.casinoRoundsToday, store.casinoNetToday)
+        casinoMoney.stringValue = String(format: L("💰 %lld coins · %d rounds played · Net %+lld"), Int64(store.coins), store.casinoRoundsToday, Int64(store.casinoNetToday))
         modes.isEnabled = !active; casinoStakeField.isEnabled = !active
         casinoTitle.stringValue = "♠  " + L(["Blackjack", "Texas Hold’em", "Player / Banker"][casinoMode.rawValue])
         casinoBoardLabel.isHidden = false; casinoBoardCards.isHidden = false
@@ -2225,7 +2225,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             }
         } else { casinoRivalCards.cards = [nil, nil] }
         casinoStart?.isHidden = false
-        casinoStart?.title = active ? L("Round in progress") : (casinoMode == .baccarat ? L("Select Player or Banker") : (bet > 0 ? String(format: L("Deal · %d coins"), bet) : L("Enter a wager")))
+        casinoStart?.title = active ? L("Round in progress") : (casinoMode == .baccarat ? L("Select Player or Banker") : (bet > 0 ? String(format: L("Deal · %lld coins"), Int64(bet)) : L("Enter a wager")))
         casinoStart?.isEnabled = !active && casinoMode != .baccarat && available
         casinoAction1?.isHidden = false
         casinoAction2?.isHidden = false
@@ -2253,9 +2253,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let pendingCall = round?.pendingCall == true
             let unit = round?.initialBet ?? casinoSelectedBet
             casinoAction1?.title = pendingCall
-                ? (store.coins <= unit ? String(format: L("All-in · %d"), store.coins) : String(format: L("Call +%d"), unit))
+                ? (store.coins <= unit ? String(format: L("All-in · %lld"), Int64(store.coins)) : String(format: L("Call +%lld"), Int64(unit)))
                 : (round?.street == 3 ? L("Showdown") : L("Check"))
-            casinoAction2?.title = String(format: L(pendingCall ? "Raise +%d" : "Bet +%d"), unit)
+            casinoAction2?.title = String(format: L(pendingCall ? "Raise +%lld" : "Bet +%lld"), Int64(unit))
             casinoAction3?.title = L("Fold")
             casinoAction4?.title = String(format: L("All-in · %d"), store.coins)
             casinoAction1?.isEnabled = active && (!pendingCall || store.coins > 0)
@@ -2275,10 +2275,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             if round.finished {
                 casinoStatus.stringValue = L(round.result)
                 let net = round.returned - round.stake
-                casinoPayout.stringValue = String(format: L("Wager %d · Return %d · Net %+d coins"), round.stake, round.returned, net)
+                casinoPayout.stringValue = String(format: L("Wager %lld · Return %lld · Net %+lld coins"), Int64(round.stake), Int64(round.returned), Int64(net))
                 casinoPayout.textColor = net > 0 ? .systemGreen : net < 0 ? .systemRed : .secondaryLabelColor
             } else {
-                casinoStatus.stringValue = round.mode == .poker ? String(format: L("Pot %d coins"), round.stake + round.rivalStake) : String(format: L("Wager %d coins"), round.stake)
+                casinoStatus.stringValue = round.mode == .poker ? String(format: L("Pot %lld coins"), Int64(round.stake + round.rivalStake)) : String(format: L("Wager %lld coins"), Int64(round.stake))
                 casinoPayout.stringValue = L("Your move")
                 casinoPayout.textColor = .labelColor
             }
@@ -2287,7 +2287,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             if casinoMode == .blackjack {
                 casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand")
             } else if casinoMode == .poker {
-                casinoAction1?.title = L("Check"); casinoAction2?.title = String(format: L("Bet +%d"), bet); casinoAction3?.title = L("Fold")
+                casinoAction1?.title = L("Check"); casinoAction2?.title = String(format: L("Bet +%lld"), Int64(bet)); casinoAction3?.title = L("Fold")
             } else {
                 casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
             }
