@@ -457,13 +457,20 @@ import Foundation
         casinoDefaults.set(["casinoNet": legacyNet - 1_000, "casinoRounds": 669], forKey: "game.daily")
         casinoDefaults.set(UUID().uuidString, forKey: "game.casino.id")
         casinoDefaults.set(1_000, forKey: "game.casino.stake")
-        casinoDefaults.set(9_000, forKey: "game.coins")
+        casinoDefaults.set(2_000_000_000_000, forKey: "game.coins")
         let oldRoundID = casinoDefaults.string(forKey: "game.casino.id")!
         precondition(casino.settleCasino(id: oldRoundID, returned: 2_000) == 2_000 && casino.coins == 11_000)
         precondition(casino.casinoNetToday == legacyNet + 1_000)
         let cappedRound = casino.beginCasino(bet: 1_000)!
         precondition(casino.settleCasino(id: cappedRound, returned: 2_000) == 1_000)
-        precondition(casino.coins == 11_000 && casino.casinoNetToday == legacyNet + 1_000)
+        precondition(casino.coins == 2_000_000_002_000 && casino.casinoNetToday == legacyNet + 1_000)
+        let oneTrillionCap = CasinoEconomy.dailyNetProfitCap
+        let largeRound = casino.beginCasino(bet: oneTrillionCap)!
+        precondition(casino.settleCasino(id: largeRound, returned: oneTrillionCap * 2 - 1_000) == oneTrillionCap * 2 - 1_000)
+        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
+        let beyondCap = casino.beginCasino(bet: 1_000)!
+        precondition(casino.settleCasino(id: beyondCap, returned: 2_000) == 1_000)
+        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
 
         store.xp -= 10
         print("Game rules, casino payout cap, miner, sudoku, memory, snake, 2048 and daily limits passed.")

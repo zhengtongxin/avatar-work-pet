@@ -6,14 +6,14 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **6.25.1 (build 78)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
+The current release is **6.25.2 (build 79)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
 
-Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use reward multipliers that rise with lifetime coins spent, with shop progression adding up to two more multipliers. At 61T spent, the new spending milestones give ×13, with shop progression adding up to two more multipliers for ×15 before the full-pet bonus. Spending continues to scale up to ×18 at 1P. Table-game net winnings are capped at 1,000 coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
+Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use reward multipliers that rise with lifetime coins spent, with shop progression adding up to two more multipliers. At 61T spent, the new spending milestones give ×13, with shop progression adding up to two more multipliers for ×15 before the full-pet bonus. Spending continues to scale up to ×18 at 1P. Table-game net winnings are capped at 1T coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
 
-The v6.25.1 release adds permanent spending-based game multipliers, extends them beyond 50T, and displays the current multiplier and next spending milestone in the Luxury collection.
+The v6.25.2 release raises the daily casino net-profit cap to 1T coins. It keeps existing balances and the legacy history baseline intact. The v6.25.1 release adds permanent spending-based game multipliers, extends them beyond 50T, and displays the current multiplier and next spending milestone in the Luxury collection.
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.24.1).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.25.2).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
