@@ -25,7 +25,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var nextAutoAttempt: TimeInterval = 0
     private var stagedUpdate: (folder: URL, automatic: Bool)?
     private var autoUpdates: Bool { prefs.bool(forKey: "autoUpdates") }
-    private var canRestartForUpdate: Bool { !playWindow.isShowing && NSApp.modalWindow == nil }
+    private var canRestartForUpdate: Bool { !playWindow.isShowing && !playWindow.hasPendingCasinoRound && NSApp.modalWindow == nil }
     let gameStore = GameStore()
     lazy var playWindow = GameWindow(store: gameStore)
     var nextReminder: Date?, nudgeShown: Date?, reminderTurn = 0

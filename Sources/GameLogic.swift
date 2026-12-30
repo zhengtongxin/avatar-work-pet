@@ -1,5 +1,173 @@
 import Foundation
 
+/// Original, local virtual-coin casino. A fresh shuffled deck is used for each round.
+struct CasinoCard: Equatable {
+    let rank: Int
+    let suit: Int
+    var rankName: String { rank == 14 ? "A" : rank == 13 ? "K" : rank == 12 ? "Q" : rank == 11 ? "J" : String(rank) }
+    var suitName: String { ["♠", "♥", "♣", "♦"][suit] }
+    var red: Bool { suit == 1 || suit == 3 }
+    var baccaratValue: Int { rank == 14 ? 1 : min(rank, 10) % 10 }
+}
+
+enum CasinoRules {
+    static func deck() -> [CasinoCard] {
+        (0..<4).flatMap { suit in (2...14).map { CasinoCard(rank: $0, suit: suit) } }.shuffled()
+    }
+    static func blackjack(_ hand: [CasinoCard]) -> Int {
+        var value = hand.reduce(0) { $0 + ($1.rank == 14 ? 11 : min(10, $1.rank)) }
+        var aces = hand.filter { $0.rank == 14 }.count
+        while value > 21 && aces > 0 { value -= 10; aces -= 1 }
+        return value
+    }
+    static func baccarat(_ hand: [CasinoCard]) -> Int { hand.reduce(0) { $0 + $1.baccaratValue } % 10 }
+
+    // Lexicographically comparable five-card rank: category, followed by ordered kickers.
+    static func pokerFive(_ cards: [CasinoCard]) -> [Int] {
+        let ranks = cards.map(\.rank).sorted(by: >)
+        let unique = Array(Set(ranks)).sorted(by: >)
+        let flush = Set(cards.map(\.suit)).count == 1
+        let straight = unique == [14, 5, 4, 3, 2] ? 5 : (unique.count == 5 && unique[0] - unique[4] == 4 ? unique[0] : 0)
+        let groups = Dictionary(grouping: ranks, by: { $0 }).map { (rank: $0.key, count: $0.value.count) }.sorted {
+            $0.count == $1.count ? $0.rank > $1.rank : $0.count > $1.count
+        }
+        if flush && straight > 0 { return [8, straight] }
+        if groups[0].count == 4 { return [7, groups[0].rank, groups[1].rank] }
+        if groups[0].count == 3 && groups[1].count == 2 { return [6, groups[0].rank, groups[1].rank] }
+        if flush { return [5] + ranks }
+        if straight > 0 { return [4, straight] }
+        if groups[0].count == 3 { return [3] + groups.map { $0.rank } }
+        if groups[0].count == 2 && groups[1].count == 2 { return [2] + groups.map { $0.rank } }
+        if groups[0].count == 2 { return [1] + groups.map { $0.rank } }
+        return [0] + ranks
+    }
+    static func pokerRank(_ cards: [CasinoCard]) -> [Int] {
+        guard cards.count >= 5 else { return [0] }
+        var best = [0]
+        let n = cards.count
+        for a in 0..<(n - 4) {
+            for b in (a + 1)..<(n - 3) {
+                for c in (b + 1)..<(n - 2) {
+                    for d in (c + 1)..<(n - 1) {
+                        for e in (d + 1)..<n {
+                            let score = pokerFive([cards[a], cards[b], cards[c], cards[d], cards[e]])
+                            if best.lexicographicallyPrecedes(score) { best = score }
+                        }
+                    }
+                }
+            }
+        }
+        return best
+    }
+    static let handNames = ["High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"]
+}
+
+struct CasinoRound {
+    enum Mode: Int { case blackjack, poker, baccarat }
+    let id: String
+    let mode: Mode
+    let initialBet: Int
+    var stake: Int
+    var rivalStake: Int
+    var deck = CasinoRules.deck()
+    var player: [CasinoCard] = [], rival: [CasinoCard] = [], board: [CasinoCard] = []
+    var street = 0
+    var finished = false
+    var returned = 0
+    var result = ""
+    var playerBet = true
+
+    init(id: String, mode: Mode, bet: Int, playerBet: Bool = true) {
+        self.id = id; self.mode = mode; initialBet = bet; stake = bet; rivalStake = bet; self.playerBet = playerBet
+        player = [deck.removeLast(), deck.removeLast()]
+        rival = [deck.removeLast(), deck.removeLast()]
+        if mode == .blackjack {
+            let p = CasinoRules.blackjack(player), r = CasinoRules.blackjack(rival)
+            if p == 21 || r == 21 {
+                if p == r { finish("Push", returned: stake) }
+                else if p == 21 { finish("Blackjack!", returned: stake * 5 / 2) }
+                else { finish("Dealer blackjack", returned: 0) }
+            }
+        } else if mode == .baccarat { playBaccarat() }
+    }
+
+    mutating func finish(_ message: String, returned: Int) {
+        guard !finished else { return }
+        finished = true; result = message; self.returned = max(0, returned)
+    }
+
+    mutating func hit() {
+        guard mode == .blackjack, !finished else { return }
+        player.append(deck.removeLast())
+        let p = CasinoRules.blackjack(player)
+        if p > 21 { finish("Bust", returned: 0) }
+        else if p == 21 { stand() }
+    }
+
+    mutating func stand() {
+        guard mode == .blackjack, !finished else { return }
+        while CasinoRules.blackjack(rival) < 17 { rival.append(deck.removeLast()) }
+        let p = CasinoRules.blackjack(player), r = CasinoRules.blackjack(rival)
+        if r > 21 || p > r { finish("You win!", returned: stake * 2) }
+        else if p == r { finish("Push", returned: stake) }
+        else { finish("Dealer wins", returned: 0) }
+    }
+
+    private mutating func playBaccarat() {
+        let p = CasinoRules.baccarat(player), b = CasinoRules.baccarat(rival)
+        if p < 8 && b < 8 {
+            var third: Int?
+            if p <= 5 { let card = deck.removeLast(); player.append(card); third = card.baccaratValue }
+            var bankerDraws = b <= 5
+            if let t = third {
+                switch b {
+                case 0...2: bankerDraws = true
+                case 3: bankerDraws = t != 8
+                case 4: bankerDraws = (2...7).contains(t)
+                case 5: bankerDraws = (4...7).contains(t)
+                case 6: bankerDraws = (6...7).contains(t)
+                default: bankerDraws = false
+                }
+            }
+            if bankerDraws { rival.append(deck.removeLast()) }
+        }
+        let finalP = CasinoRules.baccarat(player), finalB = CasinoRules.baccarat(rival)
+        if finalP == finalB { finish("Tie — stake returned", returned: stake) }
+        else if (finalP > finalB) == playerBet {
+            finish(finalP > finalB ? "Player wins" : "Banker wins", returned: stake + (playerBet ? stake : stake * 95 / 100))
+        } else { finish(finalP > finalB ? "Player wins" : "Banker wins", returned: 0) }
+    }
+
+    // Heads-up fixed-bet hold'em: one decision per street; rival can call or fold.
+    mutating func advancePoker(raise: Bool) {
+        guard mode == .poker, !finished else { return }
+        if raise {
+            stake += initialBet
+            let weak: Bool
+            if board.count >= 3 { weak = CasinoRules.pokerRank(rival + board)[0] == 0 }
+            else { weak = rival[0].rank != rival[1].rank && max(rival[0].rank, rival[1].rank) < 11 }
+            if weak && Int.random(in: 0..<100) < 30 {
+                finish("Opponent folds", returned: stake + rivalStake * 95 / 100); return
+            }
+            rivalStake += initialBet
+        }
+        if street == 0 { for _ in 0..<3 { board.append(deck.removeLast()) } }
+        else if street < 3 { board.append(deck.removeLast()) }
+        else {
+            let p = CasinoRules.pokerRank(player + board), r = CasinoRules.pokerRank(rival + board)
+            if p == r { finish("Split pot", returned: stake) }
+            else if r.lexicographicallyPrecedes(p) { finish("You win!", returned: stake + rivalStake * 95 / 100) }
+            else { finish("Opponent wins", returned: 0) }
+            return
+        }
+        street += 1
+    }
+    mutating func fold() {
+        guard mode == .poker, !finished else { return }
+        finish("You folded", returned: 0)
+    }
+}
+
 /// Raising the pet: coins buy snacks (XP) and accessories.
 enum PetCare {
     /// `hours`: how long the snack keeps the pet full.
@@ -1155,6 +1323,44 @@ final class GameStore {
         selections[group] = canonical.id; luxurySelected = selections
         coins -= canonical.cost
         return true
+    }
+
+    // Separate casino accounting: wagers don't count as luxury spending and returns don't inflate task rewards.
+    static let casinoBets = [100, 500, 1000, 2500, 5000]
+    static let casinoDailyLimit = 12
+    var casinoRoundsToday: Int { daily["casinoRounds"] ?? 0 }
+    var casinoNetToday: Int { daily["casinoNet"] ?? 0 }
+    func beginCasino(bet: Int) -> String? {
+        guard Self.casinoBets.contains(bet), coins >= bet, casinoRoundsToday < Self.casinoDailyLimit else { return nil }
+        let id = UUID().uuidString
+        var values = daily
+        values["casinoRounds"] = casinoRoundsToday + 1
+        values["casinoNet"] = casinoNetToday - bet
+        daily = values
+        d.set(id, forKey: "game.casino.id")
+        d.set(bet, forKey: "game.casino.stake")
+        d.set(coins - bet, forKey: "game.coins")
+        onChange?()
+        return id
+    }
+    func raiseCasino(id: String, bet: Int) -> Bool {
+        let paid = d.integer(forKey: "game.casino.stake")
+        guard d.string(forKey: "game.casino.id") == id, Self.casinoBets.contains(bet),
+              paid + bet <= 25_000, coins >= bet else { return false }
+        d.set(paid + bet, forKey: "game.casino.stake")
+        var values = daily; values["casinoNet"] = casinoNetToday - bet; daily = values
+        d.set(coins - bet, forKey: "game.coins")
+        onChange?(); return true
+    }
+    func settleCasino(id: String, returned: Int) {
+        guard d.string(forKey: "game.casino.id") == id else { return }
+        let stake = d.integer(forKey: "game.casino.stake")
+        let payout = min(max(0, returned), stake * 5 / 2)
+        // Clear the token before crediting, so a repeated UI callback cannot pay twice.
+        d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
+        var values = daily; values["casinoNet"] = casinoNetToday + payout; daily = values
+        d.set(coins + payout, forKey: "game.coins")
+        onChange?()
     }
 
     var coins: Int {
