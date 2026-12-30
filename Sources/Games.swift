@@ -1701,10 +1701,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Games page
 
     private func hubPage() -> NSView {
-        hubTiles = [
-            ("♠", "Casino", "Card games and three more casino games", "Casino"),
+        let categories = [
+            ("♠", "Casino", "Six games", "Casino"),
             ("🎮", "Mini Games", "Nine quick games", "Mini Games")
-        ].map { icon, name, note, destination in
+        ]
+        hubTiles = categories.map { category in
+            let (icon, name, note, destination) = category
             let tile = Tile()
             tile.icon = icon; tile.name = L(name); tile.note = L(note)
             tile.widthAnchor.constraint(equalToConstant: 205).isActive = true
@@ -1750,12 +1752,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func casinoHubPage() -> NSView {
         let entries: [(String, String, String, String)] = [
-            ("♠", "Card Table", "Blackjack, Texas Hold’em, Player / Banker", "Card Table"),
+            ("♠", "Card Table", "3 card games", "Card Table"),
             ("💼", "Deal or No Deal", "Beat the expert offer", "Deal or No Deal"),
             ("🔼", "Higher or Lower", "Guess the next card", "Higher or Lower"),
             ("🎲", "Lucky Dice", "1 energy per roll", "Lucky Dice")
         ]
-        casinoTiles = entries.map { icon, name, note, destination in
+        casinoTiles = entries.map { entry in
+            let (icon, name, note, destination) = entry
             let tile = Tile()
             tile.icon = icon; tile.name = L(name); tile.note = L(note)
             tile.widthAnchor.constraint(equalToConstant: 205).isActive = true
