@@ -126,9 +126,12 @@ struct Avatar: Equatable {
             return NSRect(x: Self.box.midX - 10, y: Self.box.minY - 7, width: 20, height: 22)
         }
         let r = restingFrameRect, unit = r.width / 256
-        let top = r.minY + b.minY * unit
-        return NSRect(x: r.minX + b.midX * unit - 10, y: max(Self.frameRect.minY, top - 15),
-                      width: 20, height: 22)
+        // Frame bounds are normalized to the shared resting baseline; align the accessory to that head center.
+        let centerX = r.minX + b.midX * unit
+        let headTop = r.minY + b.minY * unit
+        let size = min(30, max(20, b.width * unit * 0.42))
+        return NSRect(x: centerX - size / 2, y: max(Self.frameRect.minY, headTop - size * 0.42),
+                      width: size, height: size)
     }
 
     /// These avatars have separately illustrated poses; the view animates each pose continuously.
