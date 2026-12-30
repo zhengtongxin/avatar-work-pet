@@ -995,6 +995,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     init(store: GameStore) {
         self.store = store
         _ = store.refundInterruptedCasinoWager()
+        _ = store.claimV622UpdateGift()
     }
 
     /// Opens the games in a popover attached to the pet, or closes it when it is already open.
