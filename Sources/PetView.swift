@@ -34,7 +34,7 @@ final class PetView: NSView {
     var energy = 0 { didSet { if energy != oldValue { needsLayout = true; needsDisplay = true } } }
     /// A finished daily task is waiting to be collected.
     var gift = false { didSet { if gift != oldValue { needsLayout = true; needsDisplay = true } } }
-    private var coinText: String { (gift ? "🎁 " : "") + "💰 \(coins)  ⚡ \(energy)" }
+    private var coinText: String { (gift ? "🎁 " : "") + "💰 \(Num.short(coins))  ⚡ \(energy)" }
     /// Shows 🎉 on the minimized avatar after work ends.
     var party = false { didSet { if party != oldValue { needsDisplay = true } } }
     /// A hungry pet shows a plate and mostly naps.
@@ -326,8 +326,8 @@ final class PetView: NSView {
         coinButton.attributedTitle = NSAttributedString(string: coinText, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold),
             .foregroundColor: color(0x635949), .paragraphStyle: style])
-        coinButton.toolTip = L("Your coins and energy. Click to play.")
-        coinButton.setAccessibilityLabel(String(format: L("%d coins, %d energy. Click to play."), coins, energy))
+        coinButton.toolTip = "Exact balance: \(coins) coins · Energy: \(energy). Click to play."
+        coinButton.setAccessibilityLabel("Exact balance: \(coins) coins, \(energy) energy. Click to play.")
         fortuneButton.frame = NSRect(x: origin.x + fortuneRect.minX * scale, y: origin.y + fortuneRect.minY * scale,
                                      width: fortuneRect.width * scale, height: fortuneRect.height * scale)
         fortuneButton.attributedTitle = NSAttributedString(string: "🥠 " + L("Draw today's fortune"), attributes: [
