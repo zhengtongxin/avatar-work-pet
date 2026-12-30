@@ -2081,7 +2081,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         start.widthAnchor.constraint(equalToConstant: 168).isActive = true
         start.controlSize = .large
-        casinoStakeField.widthAnchor.constraint(equalToConstant: 140).isActive = true
+
         casinoRulesLabel.heightAnchor.constraint(equalToConstant: 40).isActive = true
         casinoStatus.heightAnchor.constraint(equalToConstant: 20).isActive = true
         casinoPayout.heightAnchor.constraint(equalToConstant: 20).isActive = true
