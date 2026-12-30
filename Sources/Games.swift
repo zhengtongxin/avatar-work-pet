@@ -60,7 +60,7 @@ private final class CasinoCardStrip: NSView {
             NSColor(white: 0.7, alpha: 1).setStroke(); path.lineWidth = 0.7; path.stroke()
             let color: NSColor = card == nil ? .white : (card?.red == true ? .systemRed : NSColor(white: 0.1, alpha: 1))
             let value = card.map { $0.rankName + "\n" + $0.suitName } ?? "✦"
-            let fontSize = min(24, width * 0.43)
+            let fontSize = min(19, width * 0.36)
             let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold), .foregroundColor: color, .paragraphStyle: style]
             let size = (value as NSString).size(withAttributes: attrs)
             (value as NSString).draw(in: NSRect(x: rect.minX, y: rect.midY - size.height / 2, width: width, height: height), withAttributes: attrs)
@@ -883,12 +883,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var content: NSView?
     private var tabs = NSTabView()
     private var picker: NSSegmentedControl?
-    /// The four sections at the top, then the games reached from the Games page.
+    /// Games opens two categories; each category has its own compact landing page.
     private static let sections = ["Shop", "Pet", "Games", "Tasks", "Week"]
-    private static let games = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
-    private static let names = sections + games + ["Casino"]
+    private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048"]
+    private static let casinoGames = ["Card Table", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
+    private static let names = sections + ["Mini Games", "Casino"] + miniGames + casinoGames
     private var back: NSButton?
+    private var hubTiles: [Tile] = []
     private var tiles: [Tile] = []
+    private var casinoTiles: [Tile] = []
     private var casinoRound: CasinoRound?
     private var casinoMode: CasinoRound.Mode = .blackjack
     private var casinoModePicker: NSSegmentedControl?
@@ -1026,7 +1029,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let frame = NSRect(x: 0, y: 0, width: 480, height: 640)
         board = store.board ?? Board2048.fresh(roll)
         tabs = NSTabView()
-        let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(), minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(), dealPage(), higherPage(), dicePage(), casinoPage()]
+        let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(),
+                     miniGamesPage(), casinoHubPage(),
+                     minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(),
+                     casinoPage(), dealPage(), higherPage(), dicePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
@@ -1055,7 +1061,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func syncSections() {
         let current = tabs.selectedTabViewItem?.identifier as? String ?? "Pet"
         picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? 2
-        back?.isHidden = !Self.games.contains(current) && current != "Casino"
+        back?.isHidden = Self.sections.contains(current)
     }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
@@ -1076,7 +1082,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     func refresh() {
         guard content != nil else { return }
-        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshTasks(); refreshGrab(); refreshShop(); refreshMoles(); refreshDeal(); refreshHigher(); refreshDice(); refreshCasino()
+        refreshPet(); refreshMine(); refreshFishing(); refreshSnake(); refreshMemory(); refreshSudoku(); refreshGomoku(); refreshPuzzle(); refreshWeek(); refreshHub(); refreshMiniGames(); refreshCasinoHub(); refreshTasks(); refreshGrab(); refreshShop(); refreshMoles(); refreshDeal(); refreshHigher(); refreshDice(); refreshCasino()
     }
 
     // MARK: Pet
@@ -1695,31 +1701,20 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Games page
 
     private func hubPage() -> NSView {
-        tiles = Self.games.map { name in
+        hubTiles = [
+            ("♠", "Casino", "Card games and three more casino games", "Casino"),
+            ("🎮", "Mini Games", "Nine quick games", "Mini Games")
+        ].map { icon, name, note, destination in
             let tile = Tile()
-            tile.widthAnchor.constraint(equalToConstant: 132).isActive = true
+            tile.icon = icon; tile.name = L(name); tile.note = L(note)
+            tile.widthAnchor.constraint(equalToConstant: 205).isActive = true
             tile.heightAnchor.constraint(equalToConstant: 88).isActive = true
-            tile.onClick = { [weak self] in self?.open(name) }
+            tile.onClick = { [weak self] in self?.open(destination) }
             return tile
         }
-        let help = text(L("Most games use 1 energy. No energy means practice without coins. 2048 has a daily reward cap."), 11, wrap: 400)
-        help.textColor = .secondaryLabelColor
-        let tasks = ActionButton("") { [weak self] in self?.open("Tasks") }
-        hubTasks = tasks
-        let lucky = ActionButton(L("🎲 Surprise me")) { [weak self] in self?.open(Self.games.randomElement() ?? "Mine") }
-        let casino = ActionButton("♠ " + L("Casino")) { [weak self] in self?.open("Casino") }
         hubToday.textColor = .secondaryLabelColor
-        // A short explanation for newcomers, shown until they dismiss it.
-        let intro = text(L("How it works: log water, walks and breaks on the card to get ⚡. Spend ⚡ in games to win 💰. Feed your pet so every game pays more."), 12, wrap: 330)
-        let gotIt = ActionButton(L("Got it")) { [weak self] in
-            UserDefaults.standard.set(true, forKey: "game.guided"); self?.guide?.isHidden = true
-        }
-        let strip = row([intro, gotIt], gap: 8)
-        strip.isHidden = UserDefaults.standard.bool(forKey: "game.guided"); guide = strip
-        // Kept short: the numbers, the eight games, one button. The rules sit in a tooltip.
-        tasks.isHidden = false
-        hubHud.toolTip = help.stringValue; lucky.toolTip = help.stringValue
-        return page(column([strip, hubHud, row(Array(tiles[0..<3]), gap: 10), row(Array(tiles[3..<6]), gap: 10), row(Array(tiles[6..<9]), gap: 10), row(Array(tiles[9..<12]), gap: 10), row([casino, lucky, tasks], gap: 8), hubToday, hubEnergy], gap: 8))
+        let intro = text(L("Choose Casino or Mini Games. Spend ⚡ to play and earn 💰 coins."), 12, wrap: 420)
+        return page(column([intro, hubHud, row(hubTiles, gap: 12), hubToday, hubEnergy], gap: 10))
     }
 
     /// The countdown remains current even when no coins or energy have changed.
@@ -1732,20 +1727,69 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func refreshHub() {
-        guard tiles.count == Self.games.count else { return }
         hubHud.stringValue = String(format: L("⚡ %d energy   ·   💰 %@ coins"), store.energy, Num.short(store.coins)) + (store.isFull() ? "   ·   " + L("😋 Games +20%") : "")
-        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "💼", "🔼", "🎲"]
-        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("beat the expert offer"), L("guess the next card"), L("1 energy per roll")]
-        // Once there is a personal record, the tile shows it.
+        hubToday.stringValue = String(format: L("Today: %d games played, %d coins earned"), store.taskProgress(2, logs: []), store.taskProgress(6, logs: [])) + " · " + String(format: L("Game rewards ×%d"), store.arcadeMultiplier)
+        refreshEnergyClock()
+    }
+
+    private func miniGamesPage() -> NSView {
+        tiles = Self.miniGames.map { name in
+            let tile = Tile()
+            tile.widthAnchor.constraint(equalToConstant: 132).isActive = true
+            tile.heightAnchor.constraint(equalToConstant: 88).isActive = true
+            tile.onClick = { [weak self] in self?.open(name) }
+            return tile
+        }
+        let help = text(L("Most mini games use 1 energy. With no energy, play practice rounds without coin rewards."), 11, wrap: 420)
+        help.textColor = .secondaryLabelColor
+        return page(column([text(L("Mini Games"), 20, .bold), help,
+                            row(Array(tiles[0..<3]), gap: 10),
+                            row(Array(tiles[3..<6]), gap: 10),
+                            row(Array(tiles[6..<9]), gap: 10)], gap: 9))
+    }
+
+    private func casinoHubPage() -> NSView {
+        let entries: [(String, String, String, String)] = [
+            ("♠", "Card Table", "Blackjack, Texas Hold’em, Player / Banker", "Card Table"),
+            ("💼", "Deal or No Deal", "Beat the expert offer", "Deal or No Deal"),
+            ("🔼", "Higher or Lower", "Guess the next card", "Higher or Lower"),
+            ("🎲", "Lucky Dice", "1 energy per roll", "Lucky Dice")
+        ]
+        casinoTiles = entries.map { icon, name, note, destination in
+            let tile = Tile()
+            tile.icon = icon; tile.name = L(name); tile.note = L(note)
+            tile.widthAnchor.constraint(equalToConstant: 205).isActive = true
+            tile.heightAnchor.constraint(equalToConstant: 88).isActive = true
+            tile.onClick = { [weak self] in self?.open(destination) }
+            return tile
+        }
+        return page(column([text("♠  " + L("Casino"), 20, .bold),
+                            row(Array(casinoTiles[0..<2]), gap: 12),
+                            row(Array(casinoTiles[2..<4]), gap: 12)], gap: 12))
+    }
+
+    private func refreshMiniGames() {
+        guard tiles.count == Self.miniGames.count else { return }
+        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢"]
+        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play")]
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
         if store.bestTile >= 128 { notes[8] = String(format: L("best tile %d"), store.bestTile) }
-        refreshEnergyClock()
-        hubToday.stringValue = String(format: L("Today: %d games played, %d coins earned"), store.taskProgress(2, logs: []), store.taskProgress(6, logs: [])) + " · " + String(format: L("Game rewards ×%d"), store.arcadeMultiplier)
         for (index, tile) in tiles.enumerated() {
-            let name = Self.games[index]
+            let name = Self.miniGames[index]
             tile.icon = icons[index]; tile.note = notes[index]
-            tile.name = name == "Sudoku" ? L(PetTheme.sudoku(avatarName?() ?? "")) : L(name == "Grab" ? "Snack Grab" : name == "Moles" ? "Sleepy Moles" : name)
+            tile.name = L(name == "Sudoku" ? PetTheme.sudoku(avatarName?() ?? "") : name == "Grab" ? "Snack Grab" : name == "Moles" ? "Sleepy Moles" : name)
+        }
+    }
+
+    private func refreshCasinoHub() {
+        guard casinoTiles.count == Self.casinoGames.count else { return }
+        let icons = ["♠", "💼", "🔼", "🎲"]
+        let notes = ["Blackjack, Texas Hold’em, Player / Banker", "Beat the expert offer", "Guess the next card", "1 energy per roll"]
+        for (index, tile) in casinoTiles.enumerated() {
+            tile.icon = icons[index]
+            tile.name = L(Self.casinoGames[index])
+            tile.note = L(notes[index])
         }
     }
 
@@ -2022,7 +2066,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoStakeField.formatter = wagerFormatter
         for strip in [casinoRivalCards, casinoBoardCards, casinoPlayerCards] {
             strip.widthAnchor.constraint(equalToConstant: 410).isActive = true
-            strip.heightAnchor.constraint(equalToConstant: 80).isActive = true
+            strip.heightAnchor.constraint(equalToConstant: 50).isActive = true
         }
         let start = ActionButton("") { [weak self] in self?.startCasino() }; casinoStart = start
         let one = ActionButton("") { [weak self] in self?.casinoAct(0) }; casinoAction1 = one
@@ -2033,11 +2077,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             button.controlSize = .large
         }
         casinoRulesLabel.textColor = .secondaryLabelColor
-        return page(verticalViewport(column([text("♠  " + L("Casino"), 21, .bold), modes, casinoMoney,
+        return page(verticalViewport(column([text("♠  " + L("Casino"), 20, .bold), modes, casinoMoney,
                     casinoRivalLabel, casinoRivalCards, casinoBoardLabel, casinoBoardCards,
                     casinoPlayerLabel, casinoPlayerCards, casinoStatus, casinoPayout,
-                    text(L("Choose your wager"), 11, .semibold), row([casinoStakeField, one], gap: 8), row([two, three], gap: 6),
-                    start, casinoRulesLabel], gap: 7), width: 430, height: 530))
+                    text(L("Choose your wager"), 10, .semibold), row([casinoStakeField, one], gap: 6), row([two, three], gap: 5),
+                    start, casinoRulesLabel], gap: 4), width: 430, height: 530))
     }
 
     @objc private func pickCasinoMode(_ sender: NSSegmentedControl) {
@@ -2088,6 +2132,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let finished = round?.finished == true
         let bet = casinoSelectedBet
         let available = bet > 0 && store.coins >= bet
+        if !active && store.coins > 0 && (casinoStakeField.integerValue <= 0 || casinoStakeField.integerValue > store.coins) {
+            casinoStakeField.integerValue = min(100, store.coins)
+        }
+        let effectiveBet = max(0, casinoStakeField.integerValue)
+        let available = effectiveBet > 0 && store.coins >= effectiveBet
         casinoMoney.stringValue = String(format: L("💰 %d coins · %d rounds played · Net %+d"), store.coins, store.casinoRoundsToday, store.casinoNetToday)
         modes.isEnabled = !active; casinoStakeField.isEnabled = !active
         casinoBoardLabel.isHidden = casinoMode != .poker; casinoBoardCards.isHidden = casinoMode != .poker
@@ -2125,8 +2174,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoPlayerLabel.stringValue += " · " + L(CasinoRules.handNames[CasinoRules.pokerRank(round.player + round.board)[0]])
                 if finished { casinoRivalLabel.stringValue += " · " + L(CasinoRules.handNames[CasinoRules.pokerRank(round.rival + round.board)[0]]) }
             }
-            casinoAction1?.title = round?.street == 3 ? L("Showdown") : L("Check / Next")
+            let pendingCall = round?.pendingCall == true
+            casinoAction1?.title = pendingCall
+                ? String(format: L("Call +%d"), round?.initialBet ?? casinoSelectedBet)
+                : (round?.street == 3 ? L("Showdown") : L("Check"))
             casinoAction2?.title = String(format: L("Bet +%d"), round?.initialBet ?? casinoSelectedBet)
+            casinoAction1?.isEnabled = active && (!pendingCall || store.coins >= (round?.initialBet ?? 0))
+            casinoAction2?.isHidden = !active || pendingCall
             casinoAction2?.isEnabled = active && store.coins >= (round?.initialBet ?? 0)
             casinoAction3?.title = L("Fold")
             casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. Check, place a fixed bet or fold each street. Opponent calls or folds; five percent commission on winnings.")
@@ -2149,9 +2203,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoPayout.textColor = .labelColor
             }
         } else {
-            casinoStatus.stringValue = available ? L("Ready to deal") : L("Not enough coins yet.")
+            casinoStatus.stringValue = !available ? L("Not enough coins for that wager.") : (casinoMode == .baccarat ? L("Choose Player or Banker to place your wager.") : L("Ready to deal"))
         }
         casinoRulesLabel.stringValue += "\n" + L("Virtual coins only. No energy cost or reward multipliers. An unfinished wager is forfeited if you quit.")
+        casinoStatus.stringValue = active && round?.prompt.isEmpty == false ? L(round!.prompt) : casinoStatus.stringValue
     }
 
     // MARK: Tasks
