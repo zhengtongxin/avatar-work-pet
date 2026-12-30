@@ -4,12 +4,13 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ![The pet card](docs/card.jpg)
 
-## Current source version
+## Current release
 
-The main branch is at **6.23 (build 72)**. This update removes the temporary 100,000,000-coin gift from v6.22; it does not change saved coin or energy balances. Texas Hold'em, always-visible all-in, casino wager recovery and the other game features remain in place.
+The latest release is **6.23.2 (build 74)**. The temporary 100,000,000-coin gift from v6.22 has been removed; existing saved coin and energy balances are unchanged. Texas Hold'em, always-visible all-in, casino wager recovery and the other game features remain in place.
 
-The v6.23 release is not published yet. The Mac build passed, but desktop verification is currently blocked by a failing pre-existing check at `Tests/GameTests.swift:389`.
+A large-balance formatting issue that blocked the desktop checks has been fixed. The Mac build, desktop checks, signature verification and archive validation now pass.
 
+[Get Avatar Work Pet 6.23.2](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.23.2)
 ## Install
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
