@@ -311,6 +311,8 @@ enum Lang {
         "Casino": "赌场",
         "Mini Games": "小游戏",
         "Card Table": "牌桌",
+        "Six games": "六种游戏",
+        "3 card games": "三种纸牌玩法",
         "Card games and three more casino games": "纸牌玩法和另外三种赌场游戏",
         "Nine quick games": "九种小游戏",
         "Blackjack, Texas Hold’em, Player / Banker": "二十一点、德州扑克、闲庄",
