@@ -227,8 +227,8 @@ struct CasinoRound {
             let callCost = Double(initialBet)
             let potAfterCall = Double(max(1, stake + rivalStake)) + callCost
             let potOdds = callCost / potAfterCall
-            let foldChance = foldChance(equity: equity, potOdds: potOdds)
-            if Int.random(in: 0..<100) < foldChance {
+            let chanceToFold = foldChance(equity: equity, potOdds: potOdds)
+            if Int.random(in: 0..<100) < chanceToFold {
                 finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
                 return
             }
