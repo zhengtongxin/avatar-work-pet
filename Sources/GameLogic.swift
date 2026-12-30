@@ -209,7 +209,7 @@ struct CasinoRound {
             stake += initialBet
             let ordinaryFoldChance = strength >= 6 ? 2 : strength >= 4 ? 7 : strength >= 3 ? 15 : strength >= 2 ? 28 : strength >= 1 ? 43 : 58
             // Big wagers should make the rival bolder, not cause it to auto-fold.
-            let foldChance = initialBet >= 1_000_000 ? max(0, ordinaryFoldChance - 40) : ordinaryFoldChance
+            let foldChance = initialBet >= 10_000_000 ? 0 : initialBet >= 1_000_000 ? max(0, ordinaryFoldChance - 40) : ordinaryFoldChance
             if Int.random(in: 0..<100) < foldChance {
                 finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
                 return
