@@ -87,6 +87,13 @@ struct CasinoRound {
     var result = ""
     var playerBet = true
 
+    /// Cap a player's total contribution in this round at ten times the opening wager.
+    var maxAllInTotal: Int {
+        let result = initialBet.multipliedReportingOverflow(by: 10)
+        return result.overflow ? Int.max : result.partialValue
+    }
+    var maxAllInAdditional: Int { max(0, maxAllInTotal - min(maxAllInTotal, stake)) }
+
     init(id: String, mode: Mode, bet: Int, playerBet: Bool = true) {
         self.id = id; self.mode = mode; initialBet = bet; stake = bet; rivalStake = bet; self.playerBet = playerBet
         player = [deck.removeLast(), deck.removeLast()]
@@ -201,11 +208,13 @@ struct CasinoRound {
         if pendingCall {
             if raise {
                 // A raise facing a bet includes the call plus one more fixed unit.
-                stake += initialBet * 2
+                let required = initialBet.multipliedReportingOverflow(by: 2)
+                guard !required.overflow, required.partialValue <= maxAllInAdditional else { return }
+                stake += required.partialValue
                 rivalStake += initialBet
                 prompt = "Opponent calls your raise."
             } else {
-                let paid = min(initialBet, max(0, callAmount ?? initialBet))
+                let paid = min(min(initialBet, maxAllInAdditional), max(0, callAmount ?? initialBet))
                 guard paid > 0 else { return }
                 stake += paid
                 prompt = paid < initialBet ? "All-in call." : "You call."
@@ -225,6 +234,7 @@ struct CasinoRound {
 
         let equity = rivalEquity()
         if raise {
+            guard initialBet <= maxAllInAdditional else { return }
             stake += initialBet
             let callCost = Double(initialBet)
             let potAfterCall = Double(max(1, stake + rivalStake)) + callCost
@@ -261,7 +271,9 @@ struct CasinoRound {
     mutating func goAllIn(additional: Int) {
         guard mode == .poker, !finished, additional > 0 else { return }
         let facingBet = pendingCall
-        stake += additional
+        let cappedAdditional = min(additional, maxAllInAdditional)
+        guard cappedAdditional > 0 else { return }
+        stake += cappedAdditional
         pendingCall = false
 
         if facingBet && stake <= rivalStake {
@@ -273,7 +285,10 @@ struct CasinoRound {
             let potBeforeCall = Double(max(1, stake + rivalStake))
             let potOdds = Double(callCost) / max(1, potBeforeCall + Double(callCost))
             let equity = rivalEquity()
-            if Int.random(in: 0..<100) < foldChance(equity: equity, potOdds: potOdds) {
+            // On an all-in, call only when the simulated equity clears both pot odds and a safety margin.
+            // Avoids the previous random "hero call" when the offered price is still unfavorable.
+            let safetyMargin = initialBet >= 1_000_000 ? 0.16 : 0.12
+            guard equity >= min(1.0, potOdds + safetyMargin) else {
                 finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
                 return
             }

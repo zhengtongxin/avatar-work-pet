@@ -2180,18 +2180,19 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .poker:
             if action == 2 { round.fold() }
             else if action == 3 {
-                guard store.coins > 0 else { refreshCasino(); return }
-                let allIn = store.coins
-                guard store.raiseCasino(id: round.id, bet: allIn) else { refreshCasino(); return }
+                let allIn = min(store.coins, round.maxAllInAdditional)
+                guard allIn > 0, store.raiseCasino(id: round.id, bet: allIn) else { refreshCasino(); return }
                 round.goAllIn(additional: allIn)
             } else if action == 1 {
-                let cost = round.pendingCall ? round.initialBet * 2 : round.initialBet
-                guard (!round.pendingCall || round.initialBet <= store.coins / 2),
+                let cost = round.pendingCall
+                    ? (round.initialBet <= Int.max / 2 ? round.initialBet * 2 : Int.max)
+                    : round.initialBet
+                guard cost <= round.maxAllInAdditional, store.coins >= cost,
                       store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
                 round.advancePoker(raise: true)
             } else {
                 if round.pendingCall {
-                    let payment = min(round.initialBet, store.coins)
+                    let payment = min(min(round.initialBet, store.coins), round.maxAllInAdditional)
                     guard payment > 0, store.raiseCasino(id: round.id, bet: payment) else { refreshCasino(); return }
                     round.advancePoker(raise: false, callAmount: payment)
                 } else {
@@ -2257,18 +2258,21 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             }
             let pendingCall = round?.pendingCall == true
             let unit = round?.initialBet ?? casinoSelectedBet
+            let allInAvailable = min(store.coins, round?.maxAllInAdditional ?? 0)
+            let callAvailable = min(min(unit, store.coins), round?.maxAllInAdditional ?? 0)
+            let raiseCost = pendingCall ? (unit <= Int.max / 2 ? unit * 2 : Int.max) : unit
             casinoAction1?.title = pendingCall
-                ? (store.coins <= unit ? String(format: L("All-in · %@"), Num.short(store.coins)) : String(format: L("Call +%@"), Num.short(unit)))
+                ? (callAvailable < unit ? String(format: L("All-in · %@"), Num.short(callAvailable)) : String(format: L("Call +%@"), Num.short(unit)))
                 : (round?.street == 3 ? L("Showdown") : L("Check"))
             casinoAction2?.title = String(format: L(pendingCall ? "Raise +%@" : "Bet +%@"), Num.short(unit))
             casinoAction3?.title = L("Fold")
-            casinoAction4?.title = String(format: L("All-in · %@"), Num.short(store.coins))
-            casinoAction1?.isEnabled = active && (!pendingCall || store.coins > 0)
-            casinoAction2?.isEnabled = active && (pendingCall ? unit <= store.coins / 2 : store.coins >= unit)
+            casinoAction4?.title = String(format: L("All-in · %@"), Num.short(allInAvailable))
+            casinoAction1?.isEnabled = active && (!pendingCall || callAvailable > 0)
+            casinoAction2?.isEnabled = active && raiseCost > 0 && raiseCost <= allInAvailable
             casinoAction3?.isEnabled = active
             casinoAction4?.isHidden = false
-            casinoAction4?.isEnabled = active && store.coins > 0
-            casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. The rival can check, bet, call, raise or fold. Five percent commission on winnings.")
+            casinoAction4?.isEnabled = active && allInAvailable > 0
+            casinoRulesLabel.stringValue = L("Heads-up Hold’em: best five-card hand wins. The rival can check, bet, call, raise or fold. All-in is capped at 10× the opening wager per round. Five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Player · %d"), CasinoRules.baccarat($0.player)) } ?? L("Player")
