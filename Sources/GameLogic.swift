@@ -1004,6 +1004,17 @@ enum ArcadeEconomy {
     }
 }
 
+/// Keeps table-game winnings in scale with energy-based mini-game rewards.
+enum CasinoEconomy {
+    static let dailyNetProfitCap = 1_000
+
+    /// netToday already includes the round's wager and any raises.
+    static func allowedReturn(_ requested: Int, netToday: Int) -> Int {
+        let (room, overflow) = dailyNetProfitCap.subtractingReportingOverflow(netToday)
+        return min(max(0, requested), overflow ? Int.max : max(0, room))
+    }
+}
+
 /// Sixteen cards, eight pairs.
 struct MemoryGame {
     enum Outcome { case ignored, first, match, miss }
@@ -1414,7 +1425,7 @@ final class GameStore {
     private func recordSpending(_ amount: Int) {
         if amount > 0 { d.set(lifetimeSpent + amount, forKey: "game.lifetimeSpent") }
     }
-    static let spendingRanks = [(0, "Member"), (10_000, "Collector"), (100_000, "VIP"), (500_000, "Diamond VIP"), (1_000_000, "Pet Tycoon"), (5_000_000, "Pet Emperor")]
+    static let spendingRanks = [(0, "Member"), (10_000, "Collector"), (100_000, "VIP"), (500_000, "Diamond VIP"), (1_000_000, "Pet Tycoon"), (5_000_000, "Pet Emperor"), (100_000_000, "Superstar collector"), (1_000_000_000_000, "Galactic tycoon"), (50_000_000_000_000, "Coin legend")]
     var spendingRank: String { Self.spendingRanks.last(where: { $0.0 <= lifetimeSpent })?.1 ?? "Member" }
 
     struct LuxuryItem {
@@ -1429,7 +1440,10 @@ final class GameStore {
         LuxuryItem(id: "style.diamond", name: "Diamond collection", icon: "💎", cost: 200_000),
         LuxuryItem(id: "branch.garden", name: "Garden café", icon: "🌷", cost: 50_000),
         LuxuryItem(id: "branch.ocean", name: "Ocean restaurant", icon: "🐚", cost: 250_000),
-        LuxuryItem(id: "branch.sky", name: "Sky restaurant", icon: "🌌", cost: 1_000_000)]
+        LuxuryItem(id: "branch.sky", name: "Sky restaurant", icon: "🌌", cost: 1_000_000),
+        LuxuryItem(id: "home.cloud", name: "Cloud palace", icon: "🏯", cost: 1_000_000_000_000),
+        LuxuryItem(id: "style.cosmic", name: "Cosmic wardrobe", icon: "🌠", cost: 10_000_000_000_000),
+        LuxuryItem(id: "branch.orbit", name: "Orbital resort", icon: "🛰️", cost: 50_000_000_000_000)]
     var luxuryOwned: [String] { d.stringArray(forKey: "game.luxuryOwned") ?? [] }
     var luxurySelected: [String: String] {
         get { d.dictionary(forKey: "game.luxurySelected") as? [String: String] ?? [:] }
@@ -1491,11 +1505,11 @@ final class GameStore {
         d.set(coins - bet, forKey: "game.coins")
         onChange?(); return true
     }
-    func settleCasino(id: String, returned: Int) {
-        guard d.string(forKey: "game.casino.id") == id else { return }
+    @discardableResult func settleCasino(id: String, returned: Int) -> Int {
+        guard d.string(forKey: "game.casino.id") == id else { return 0 }
         let stake = d.integer(forKey: "game.casino.stake")
-        let cap = stake > Int.max / 5 ? Int.max : stake * 5
-        let payout = min(max(0, returned), cap)
+        let perRoundCap = stake > Int.max / 5 ? Int.max : stake * 5
+        let payout = CasinoEconomy.allowedReturn(min(max(0, returned), perRoundCap), netToday: casinoNetToday)
         // Clear the token before crediting, so a repeated UI callback cannot pay twice.
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
         var values = daily
@@ -1505,6 +1519,7 @@ final class GameStore {
         let (balance, balanceOverflow) = coins.addingReportingOverflow(payout)
         d.set(balanceOverflow ? Int.max : balance, forKey: "game.coins")
         onChange?()
+        return payout
     }
 
     /// A game round is kept in memory, but its wager token survives app updates.
@@ -1619,10 +1634,10 @@ final class GameStore {
     static let decorRank = [0, 0, 0, 0, 2, 4]
     /// A rush triples income for 15 minutes and can be called once every 4 hours.
     static let rushSeconds = 900, rushRest = 4 * 3600
-    static let stationMax = 10
+    static let stationMax = 50
     /// The till holds at most this many hours of takings; a cleaner stretches it to 12.
     static let tillHours = 8
-    static let ranks = [(0, "Street stall"), (5, "Corner kiosk"), (12, "Cosy café"), (20, "Busy restaurant"), (35, "Food hall"), (50, "Food empire")]
+    static let ranks = [(0, "Street stall"), (5, "Corner kiosk"), (12, "Cosy café"), (20, "Busy restaurant"), (35, "Food hall"), (50, "Food empire"), (75, "Regional chain"), (125, "National brand"), (200, "Global franchise"), (300, "World empire")]
 
     var shopLevels: [Int] {
         get {

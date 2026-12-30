@@ -362,7 +362,7 @@ import Foundation
         precondition(store.serveOrder(now: later(600)) == 0 && store.coins == before + 9 && store.ordersWaiting(now: later(621)) == 1)
         // Ranks follow the total of all levels and lift income by 5% each.
         defaults.set([10, 0, 0, 0, 0, 0], forKey: "game.shop.levels")
-        precondition(store.shopStars == 10 && store.shopRank == 1 && store.shopRate == 21 && store.stationCost(0) == nil && store.nextRankStars == 12)
+        precondition(store.shopStars == 10 && store.shopRank == 1 && store.shopRate == 21 && store.stationCost(0) == 2_199 && store.nextRankStars == 12)
         store.coins = 99_999; precondition(!store.buyStation(0, now: later(700)) && store.buyStation(5, now: later(700)) && store.shopLevels[5] == 1)
         // Dishes, helpers and decorations.
         for key in ["levels", "since", "shift", "orders"] { defaults.removeObject(forKey: "game.shop." + key) }

@@ -4,13 +4,13 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ![The pet card](docs/card.jpg)
 
-## Current release
+## Current source update
 
-The latest release is **6.23.2 (build 74)**. The temporary 100,000,000-coin gift from v6.22 has been removed; existing saved coin and energy balances are unchanged. Texas Hold'em, always-visible all-in, casino wager recovery and the other game features remain in place.
+The main branch is being prepared for **6.24 (build 75)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
 
-A large-balance formatting issue that blocked the desktop checks has been fixed. The Mac build, desktop checks, signature verification and archive validation now pass.
+Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use shop and full-pet reward bonuses. Table-game net winnings are capped at 1,000 coins per day so mini games remain a worthwhile way to earn. Existing balances are preserved.
 
-[Get Avatar Work Pet 6.23.2](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.23.2)
+The v6.24 release will be published after Mac verification succeeds.
 ## Install
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:

@@ -445,6 +445,7 @@ private final class MoleView: NSView {
 /// A picture of the shop: the pet behind its counter, what it sells, who is waiting and how full the till is.
 private final class ShopSceneView: NSView {
     var sign = "" { didSet { needsDisplay = true } }
+    var displayIcons: [String] = [] { didSet { needsDisplay = true } }
     var face: NSImage? { didSet { needsDisplay = true } }
     /// The icon of each station the shop owns, with its level.
     var goods: [(icon: String, level: Int, dish: Bool)] = [] { didSet { needsDisplay = true } }
@@ -507,6 +508,17 @@ private final class ShopSceneView: NSView {
         name.draw(in: NSRect(x: board.minX + 3, y: board.minY + 3, width: board.width - 6, height: 14))
         if has(staff, 2) { put("🦜", 16, board.maxX - 10, board.minY - 11 - CGFloat(beat % 2)) }
 
+        if !displayIcons.isEmpty {
+            let icons = Array(displayIcons.prefix(3))
+            let displayWidth = CGFloat(icons.count) * 28 + 24
+            let display = NSRect(x: (w - displayWidth) / 2, y: 47, width: displayWidth, height: 27)
+            NSColor(srgbRed: 1.0, green: 0.89, blue: 0.58, alpha: 0.96).setFill()
+            let plaque = NSBezierPath(roundedRect: display, xRadius: 8, yRadius: 8); plaque.fill()
+            NSColor(srgbRed: 0.69, green: 0.46, blue: 0.17, alpha: 1).setStroke(); plaque.lineWidth = 1; plaque.stroke()
+            for (index, icon) in icons.enumerated() { put(icon, 18, display.minX + 12 + CGFloat(index) * 28, display.minY + 3) }
+            put("✨", 9, display.maxX - 11, display.minY - 3)
+        }
+
         // Keep only one small decoration on either side of the scene.
         if has(decor, 0) { put("🪴", 20, 10, h - 43) }
         else if has(decor, 2) { put("🖼️", 18, 12, h - 44) }
@@ -526,7 +538,9 @@ private final class ShopSceneView: NSView {
         if featured.isEmpty { put("💤", 16, counter.minX + 76, counter.minY - 21) }
         for (index, item) in featured.enumerated() {
             let x = counter.minX + 70 + CGFloat(index) * 27
-            put(item.icon, 18, x, counter.minY - 21)
+            let productSize: CGFloat = item.level >= 40 ? 24 : item.level >= 20 ? 21 : item.level >= 10 ? 19 : 17
+            put(item.icon, productSize, x, counter.minY - 21)
+            if item.level >= 10 { put("⭐", 8, x + 11, counter.minY - 28) }
             if item.dish && index == 0 { put("✨", 9, x + 14, counter.minY - 25 - CGFloat(beat % 2)) }
         }
         if goods.count > featured.count { put("+\(goods.count - featured.count)", 10, counter.minX + 178, counter.minY - 17) }
@@ -923,6 +937,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let feedingHud = text("", 12, .semibold, wrap: 410)
     private let luxuryHud = text("", 12, .semibold, wrap: 410)
     private let luxuryShowcase = text("", 24, .medium, wrap: 410)
+    private let luxuryDisplayed = text("", 11, wrap: 410)
     private let luxuryNote = text("", 11, wrap: 410)
     private var luxuryButtons: [NSButton] = []
     private var weeklyButton: NSButton?
@@ -1146,7 +1161,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         luxuryButtons = GameStore.luxuryItems.map { item in
             let button = ActionButton("") { [weak self] in
                 guard let self = self else { return }
-                self.luxuryNote.stringValue = self.store.buyLuxury(item) ? L("Added to your collection.") : L("Not enough coins yet.")
+                let bought = self.store.buyLuxury(item)
+                self.luxuryNote.stringValue = bought ? L("Added to your collection.") : L("Not enough coins yet.")
+                if bought { self.onCheer?(nil) }
                 self.refresh()
             }
             button.widthAnchor.constraint(equalToConstant: 134).isActive = true
@@ -1163,12 +1180,18 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let luxuryCards = GameStore.luxuryItems.enumerated().map { index, item in
             column([text(L(item.name), 11, .medium, wrap: 134), luxuryButtons[index]], gap: 3)
         }
-        let luxury: [NSView] = [text(L("Luxury collection"), 17, .semibold), luxuryHud, luxuryShowcase,
-            text(L("Pet homes"), 12, .semibold), row(Array(luxuryCards[0..<3]), gap: 4),
-            text(L("Rare wardrobe"), 12, .semibold), row(Array(luxuryCards[3..<6]), gap: 4),
-            text(L("Restaurant themes"), 12, .semibold), row(Array(luxuryCards[6..<9]), gap: 4),
-            text(L("Weekly limited collectible"), 12, .semibold), weekly, luxuryNote,
-            text(L("Collect and display luxury items. They do not increase income."), 11, wrap: 410)]
+        let groups = [("Pet homes", "home"), ("Rare wardrobe", "style"), ("Restaurant themes", "branch")]
+        var luxury: [NSView] = [text(L("Luxury collection"), 17, .semibold), luxuryHud, luxuryShowcase, luxuryDisplayed]
+        for (title, prefix) in groups {
+            let indexes = GameStore.luxuryItems.indices.filter { GameStore.luxuryItems[$0].id.hasPrefix(prefix + ".") }
+            luxury.append(text(L(title), 12, .semibold))
+            for start in stride(from: 0, to: indexes.count, by: 3) {
+                let views = indexes[start..<min(start + 3, indexes.count)].map { luxuryCards[$0] }
+                luxury.append(row(views, gap: 4))
+            }
+        }
+        luxury += [text(L("Weekly limited collectible"), 12, .semibold), weekly, luxuryNote,
+            text(L("Collect and display luxury items in your shop. They do not increase income."), 11, wrap: 410)]
         return page(verticalViewport(column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold), feedingHud] + snacks +
                             [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help] + luxury, gap: 8), width: 430, height: 530))
     }
@@ -1217,10 +1240,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             if snackDetails.indices.contains(index) { snackDetails[index].stringValue = details }
             button.isEnabled = !feedingLimitReached && store.coins >= snack.cost
         }
-        luxuryHud.stringValue = L(store.spendingRank) + " · " + String(format: L("Spent %@ coins · %d weekly items"), Num.short(store.lifetimeSpent), store.weeklyCollectionCount)
         let selections = store.luxurySelected
         let selected = GameStore.luxuryItems.filter { selections.values.contains($0.id) }
+        let collected = GameStore.luxuryItems.filter { store.luxuryOwned.contains($0.id) }.count
+        luxuryHud.stringValue = L(store.spendingRank) + " · " + String(format: L("Spent %@ · %d/%d collected · %d weekly"), Num.short(store.lifetimeSpent), collected, GameStore.luxuryItems.count, store.weeklyCollectionCount)
         luxuryShowcase.stringValue = selected.isEmpty ? "🏡  🐾  ✨" : selected.map { $0.icon }.joined(separator: "   ")
+        luxuryDisplayed.stringValue = selected.isEmpty ? L("Choose a collection item to display it in your shop.") : String(format: L("On display in your shop: %@"), selected.map { L($0.name) }.joined(separator: " · "))
         for (index, button) in luxuryButtons.enumerated() {
             let item = GameStore.luxuryItems[index]
             let owned = store.luxuryOwned.contains(item.id), chosen = selections.values.contains(item.id)
@@ -1622,6 +1647,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         shopTitle.stringValue = L(rank) + "  ·  💰 " + Num.short(store.coins)
         let theme = GameStore.luxuryItems.first { $0.id == store.luxurySelected["branch"] }
         shopScene.sign = (theme.map { $0.icon + " " + L($0.name) } ?? L(rank)) + "  ⭐ \(stars)" + (store.nextRankStars.map { "/\($0)" } ?? "")
+        shopScene.displayIcons = ["home", "style", "branch"].compactMap { category in
+            guard let id = store.luxurySelected[category] else { return nil }
+            return GameStore.luxuryItems.first(where: { $0.id == id })?.icon
+        }
         shopScene.face = avatarImage?()
         shopScene.goods = GameStore.stations.indices.filter { levels[$0] > 0 }.map { (icon: GameStore.stations[$0].icon, level: levels[$0], dish: dishes[$0]) }
         shopScene.staff = staff; shopScene.decor = decor
@@ -1898,11 +1927,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func showDealResult(_ game: DealRound, base: Int, headline: String) {
         dealRound = game
-        let paid = max(0, base)
+        let paid = store.arcadePay(max(0, base))
         if paid > 0 { store.coins += paid }
         store.recordGameFinish(baseCoins: base)
         dealPayout.stringValue = String(format: L("+%d coins"), paid)
-        dealNote.stringValue = headline + "\n" + L("Briefcase prizes are paid at face value.")
+        dealNote.stringValue = headline + "\n" + L("Briefcase prizes include shop and full-pet bonuses.")
         refresh()
     }
 
@@ -2155,8 +2184,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var casinoSelectedBet: Int { max(0, casinoStakeField.integerValue) }
 
     private func settleCasinoRound(_ round: CasinoRound) {
-        casinoRound = round
-        if round.finished { store.settleCasino(id: round.id, returned: round.returned) }
+        var settled = round
+        if settled.finished { settled.returned = store.settleCasino(id: settled.id, returned: settled.returned) }
+        casinoRound = settled
         refreshCasino()
     }
 
@@ -2302,7 +2332,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
             }
         }
-        casinoRulesLabel.stringValue += "\n" + L("Virtual coins only. No energy cost or reward multipliers. An unfinished wager is refunded if the app closes before settlement.")
+        casinoRulesLabel.stringValue += "\n" + String(format: L("Virtual coins only. Table-game net profit is capped at %@ per day. No energy cost or reward multiplier. Unfinished wagers are refunded if the app closes before settlement."), Num.short(CasinoEconomy.dailyNetProfitCap))
         casinoStatus.stringValue = active && round?.prompt.isEmpty == false ? L(round!.prompt) : casinoStatus.stringValue
     }
 
