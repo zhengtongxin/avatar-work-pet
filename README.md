@@ -4,6 +4,12 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ![The pet card](docs/card.jpg)
 
+## Current source version
+
+The main branch is at **6.23 (build 72)**. This update removes the temporary 100,000,000-coin gift from v6.22; it does not change saved coin or energy balances. Texas Hold'em, always-visible all-in, casino wager recovery and the other game features remain in place.
+
+The v6.23 release is not published yet. The Mac build passed, but desktop verification is currently blocked by a failing pre-existing check at `Tests/GameTests.swift:389`.
+
 ## Install
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
