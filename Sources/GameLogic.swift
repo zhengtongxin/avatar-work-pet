@@ -238,7 +238,7 @@ struct CasinoRound {
             if Int.random(in: 0..<100) < reraiseChance {
                 rivalStake += initialBet
                 pendingCall = true
-                prompt = String(format: "Opponent re-raises by %d. Call or fold.", initialBet)
+                prompt = String(format: "Opponent re-raises by %lld. Call or fold.", Int64(initialBet))
                 return
             }
             prompt = "Opponent calls."
@@ -248,7 +248,7 @@ struct CasinoRound {
             if Int.random(in: 0..<100) < betChance {
                 rivalStake += initialBet
                 pendingCall = true
-                prompt = String(format: "Opponent bets %d. Call, raise, fold or go all-in.", initialBet)
+                prompt = String(format: "Opponent bets %lld. Call, raise, fold or go all-in.", Int64(initialBet))
                 return
             }
             prompt = "Opponent checks."
@@ -1219,12 +1219,14 @@ struct GrabGame {
 
 /// `kind`: what is counted (water, walk, toilet, play, feed, fish or earn).
 enum Num {
-    /// A short way to write a big number: 9500, 12.3k, 250k, 1.2M.
+    /// Compact balances from thousands through trillions.
     static func short(_ value: Int) -> String {
-        if value < 10_000 { return "\(value)" }
-        if value < 100_000 { return String(format: "%.1fk", Double(value / 100) / 10) }
-        if value < 1_000_000 { return "\(value / 1000)k" }
-        return String(format: "%.1fM", Double(value / 100_000) / 10)
+        let magnitude = abs(Double(value))
+        if magnitude >= 1_000_000_000_000 { return String(format: "%.1fT", Double(value) / 1_000_000_000_000) }
+        if magnitude >= 1_000_000_000 { return String(format: "%.1fB", Double(value) / 1_000_000_000) }
+        if magnitude >= 1_000_000 { return String(format: "%.1fM", Double(value) / 1_000_000) }
+        if magnitude >= 10_000 { return String(format: "%.1fk", Double(value) / 1_000) }
+        return "\(value)"
     }
 }
 
@@ -1478,8 +1480,12 @@ final class GameStore {
         let payout = min(max(0, returned), cap)
         // Clear the token before crediting, so a repeated UI callback cannot pay twice.
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
-        var values = daily; values["casinoNet"] = casinoNetToday + payout; daily = values
-        d.set(coins + payout, forKey: "game.coins")
+        var values = daily
+        let (net, netOverflow) = casinoNetToday.addingReportingOverflow(payout)
+        values["casinoNet"] = netOverflow ? Int.max : net
+        daily = values
+        let (balance, balanceOverflow) = coins.addingReportingOverflow(payout)
+        d.set(balanceOverflow ? Int.max : balance, forKey: "game.coins")
         onChange?()
     }
     /// One-time temporary release gift. The UserDefaults marker prevents repeated grants.
@@ -1489,7 +1495,7 @@ final class GameStore {
         d.set(true, forKey: key)
         let gift = 100_000_000
         let balance = coins
-        coins = balance > Int.max - gift ? Int.max : balance + gift
+        d.set(balance > Int.max - gift ? Int.max : balance + gift, forKey: "game.coins")
         return true
     }
 
@@ -1505,7 +1511,6 @@ final class GameStore {
         daily = values
         let balance = coins
         d.set(balance > Int.max - stake ? Int.max : balance + stake, forKey: "game.coins")
-        onChange?()
         return stake
     }
 
