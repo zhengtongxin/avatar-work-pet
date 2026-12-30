@@ -187,6 +187,13 @@ struct CasinoRound {
         street += 1
     }
 
+    private func foldChance(equity: Double, potOdds: Double) -> Int {
+        if initialBet >= 10_000_000 || equity >= potOdds + 0.12 { return 0 }
+        if equity >= potOdds + 0.05 { return 4 }
+        if equity >= potOdds { return 16 }
+        return 62
+    }
+
     mutating func advancePoker(raise: Bool, callAmount: Int? = nil) {
         guard mode == .poker, !finished else { return }
         if pendingCall {
@@ -220,16 +227,7 @@ struct CasinoRound {
             let callCost = Double(initialBet)
             let potAfterCall = Double(max(1, stake + rivalStake)) + callCost
             let potOdds = callCost / potAfterCall
-            let foldChance: Int
-            if initialBet >= 10_000_000 || equity >= potOdds + 0.12 {
-                foldChance = 0
-            } else if equity >= potOdds + 0.05 {
-                foldChance = 4
-            } else if equity >= potOdds {
-                foldChance = 16
-            } else {
-                foldChance = 62
-            }
+            let foldChance = foldChance(equity: equity, potOdds: potOdds)
             if Int.random(in: 0..<100) < foldChance {
                 finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
                 return
@@ -259,11 +257,28 @@ struct CasinoRound {
     }
 
     mutating func goAllIn(additional: Int) {
-        guard mode == .poker, pendingCall, !finished, additional > 0 else { return }
+        guard mode == .poker, !finished, additional > 0 else { return }
+        let facingBet = pendingCall
         stake += additional
-        rivalStake = stake
         pendingCall = false
-        prompt = "Opponent calls your all-in."
+
+        if facingBet && stake <= rivalStake {
+            // A short all-in only matches part of the outstanding bet; return the unmatched excess.
+            rivalStake = stake
+            prompt = "Opponent calls your all-in."
+        } else {
+            let callCost = max(0, stake - rivalStake)
+            let potBeforeCall = Double(max(1, stake + rivalStake))
+            let potOdds = Double(callCost) / max(1, potBeforeCall + Double(callCost))
+            let equity = rivalEquity()
+            if Int.random(in: 0..<100) < foldChance(equity: equity, potOdds: potOdds) {
+                finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
+                return
+            }
+            rivalStake = stake
+            prompt = "Opponent calls your all-in."
+        }
+
         while street < 3 && !finished { advancePokerStreet() }
         if !finished { advancePokerStreet() }
     }
