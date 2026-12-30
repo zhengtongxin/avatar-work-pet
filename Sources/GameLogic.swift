@@ -188,10 +188,12 @@ struct CasinoRound {
     }
 
     private func foldChance(equity: Double, potOdds: Double) -> Int {
-        if initialBet >= 10_000_000 || equity >= potOdds + 0.12 { return 0 }
-        if equity >= potOdds + 0.05 { return 4 }
-        if equity >= potOdds { return 16 }
-        return 62
+        let cushion = initialBet >= 1_000_000 ? 0.16 : 0.12
+        if equity >= potOdds + cushion { return 0 }
+        if equity >= potOdds + 0.05 { return 5 }
+        if equity >= potOdds { return 18 }
+        if equity + 0.10 < potOdds { return 88 }
+        return 60
     }
 
     mutating func advancePoker(raise: Bool, callAmount: Int? = nil) {
