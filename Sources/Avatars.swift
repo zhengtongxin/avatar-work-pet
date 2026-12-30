@@ -142,12 +142,13 @@ struct Avatar: Equatable {
 
     /// Draws into the current flipped context. The pet may reach a little outside the circle when it jumps or waves.
     /// Without the bundled frames it falls back to the vector drawing below.
-    func draw(action: String = "idle", index: Int = 0, menuBadge: Bool = false) {
+    func draw(action: String = "idle", index: Int = 0, menuBadge: Bool = false, opacity: CGFloat = 1) {
         if let image = frame(action, index) ?? frame("idle", 0) {
-            image.draw(in: restingFrameRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            image.draw(in: restingFrameRect, from: .zero, operation: .sourceOver, fraction: opacity, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
             return
         }
         NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current?.cgContext.setAlpha(opacity)
         var shrink = AffineTransform(translationByX: 55, byY: 68)
         shrink.scale(0.88); shrink.translate(x: -55, y: -68)
         (shrink as NSAffineTransform).concat()

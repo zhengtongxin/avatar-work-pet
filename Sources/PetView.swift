@@ -421,6 +421,13 @@ final class PetView: NSView {
         (string as NSString).draw(in: rect, withAttributes: [.font: font(), .foregroundColor: color(rgb), .paragraphStyle: style])
     }
 
+    /// Fade between rest and a static pose over a short, fixed time to avoid a sudden pop.
+    static func poseOpacity(phase: CGFloat, duration: CGFloat) -> CGFloat {
+        let edge = max(0.001, min(0.25, 0.12 / max(0.001, duration)))
+        let progress = max(0, min(1, phase / edge, (1 - phase) / edge))
+        return progress * progress * (3 - 2 * progress)
+    }
+
     private func drawAvatar() {
         NSGraphicsContext.saveGraphicsState()
         let playing = phase < 1 ? clip : nil
@@ -456,6 +463,11 @@ final class PetView: NSView {
             image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
         } else if let playing = playing {
+            // Single-pose actions should enter and leave from the resting frame.
+            let opacity = character.usesPoseAnimation
+                ? Self.poseOpacity(phase: phase, duration: CGFloat(playing.times.reduce(0, +)) / 1000)
+                : 1
+            if opacity < 1 { character.draw() }
             if character.usesPoseAnimation {
                 let t = phase, envelope = sin(.pi * t), wave = sin(2 * .pi * t)
                 let anchor = NSPoint(x: Self.avatarBox.midX, y: Self.avatarBox.maxY - 4)
@@ -478,7 +490,7 @@ final class PetView: NSView {
             // Find the frame for this moment.
             var left = Int(phase * CGFloat(playing.times.reduce(0, +))), index = 0
             while index < playing.times.count - 1, left >= playing.times[index] { left -= playing.times[index]; index += 1 }
-            character.draw(action: playing.action, index: index)
+            character.draw(action: playing.action, index: index, opacity: opacity)
         } else { character.draw() }
         // The hat comes off while the pet is moving about.
         if let worn = accessory, playing == nil {

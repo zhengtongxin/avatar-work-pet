@@ -22,6 +22,12 @@ enum DesktopSmoke {
                 precondition(PetView.Playback(cycle: cycle, activityTap: false).phase(at: cycle) == 1)
             }
         }
+        // Pose transitions reach the complete image and return smoothly to rest.
+        for duration: CGFloat in [0.6, 1.2, 4.0] {
+            precondition(PetView.poseOpacity(phase: 0, duration: duration) == 0)
+            precondition(PetView.poseOpacity(phase: 0.5, duration: duration) == 1)
+            precondition(PetView.poseOpacity(phase: 1, duration: duration) == 0)
+        }
         let pet = PetView(frame: NSRect(origin: .zero, size: PetView.preferredSize))
         pet.onRecord = { [weak pet] row in pet?.counts[row] += 1 }
         pet.onUndo = { [weak pet] row in pet?.counts[row] -= 1 }
