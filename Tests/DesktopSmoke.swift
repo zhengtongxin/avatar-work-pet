@@ -23,7 +23,7 @@ enum DesktopSmoke {
             }
         }
         // Pose transitions reach the complete image and return smoothly to rest.
-        for duration: CGFloat in [0.6, 1.2, 4.0] {
+        for duration in [CGFloat(0.6), 1.2, 4.0] {
             precondition(PetView.poseOpacity(phase: 0, duration: duration) == 0)
             precondition(PetView.poseOpacity(phase: 0.5, duration: duration) == 1)
             precondition(PetView.poseOpacity(phase: 1, duration: duration) == 0)
