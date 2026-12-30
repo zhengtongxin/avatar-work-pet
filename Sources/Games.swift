@@ -995,8 +995,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     init(store: GameStore) {
         self.store = store
         let refunded = store.refundInterruptedCasinoWager()
-        let gifted = store.claimV622UpdateGift()
-        if refunded > 0 || gifted {
+        if refunded > 0 {
             // Run the app-level refresh only after this lazy window has finished initializing.
             DispatchQueue.main.async { store.onChange?() }
         }
