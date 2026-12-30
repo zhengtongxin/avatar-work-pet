@@ -77,6 +77,8 @@ struct CasinoRound {
     var deck = CasinoRules.deck()
     var player: [CasinoCard] = [], rival: [CasinoCard] = [], board: [CasinoCard] = []
     var street = 0
+    var pendingCall = false
+    var prompt = ""
     var finished = false
     var returned = 0
     var result = ""
@@ -143,19 +145,17 @@ struct CasinoRound {
         } else { finish(finalP > finalB ? "Player wins" : "Banker wins", returned: 0) }
     }
 
-    // Heads-up fixed-bet hold'em: one decision per street; rival can call or fold.
-    mutating func advancePoker(raise: Bool) {
-        guard mode == .poker, !finished else { return }
-        if raise {
-            stake += initialBet
-            let weak: Bool
-            if board.count >= 3 { weak = CasinoRules.pokerRank(rival + board)[0] == 0 }
-            else { weak = rival[0].rank != rival[1].rank && max(rival[0].rank, rival[1].rank) < 11 }
-            if weak && Int.random(in: 0..<100) < 30 {
-                finish("Opponent folds", returned: stake + rivalStake * 95 / 100); return
-            }
-            rivalStake += initialBet
-        }
+    // Heads-up Hold'em. The rival checks, bets, calls, folds or occasionally re-raises
+    // according to its made hand, with a small bluff chance on weaker hands.
+    private func rivalStrength() -> Int {
+        if board.count >= 3 { return CasinoRules.pokerRank(rival + board)[0] }
+        let ranks = rival.map(\\.rank).sorted(by: >)
+        guard ranks.count == 2 else { return 0 }
+        if ranks[0] == ranks[1] { return ranks[0] >= 12 ? 2 : 1 }
+        return ranks[0] >= 14 ? 2 : ranks[0] >= 11 ? 1 : 0
+    }
+
+    private mutating func advancePokerStreet() {
         if street == 0 { for _ in 0..<3 { board.append(deck.removeLast()) } }
         else if street < 3 { board.append(deck.removeLast()) }
         else {
@@ -167,6 +167,49 @@ struct CasinoRound {
         }
         street += 1
     }
+
+    mutating func advancePoker(raise: Bool) {
+        guard mode == .poker, !finished else { return }
+        if pendingCall {
+            // The caller has already reserved one fixed raise from the coin balance.
+            stake += initialBet
+            pendingCall = false
+            prompt = raise ? "Opponent calls your raise." : "You call."
+            advancePokerStreet()
+            return
+        }
+
+        let strength = rivalStrength()
+        if raise {
+            stake += initialBet
+            let foldChance = strength >= 6 ? 2 : strength >= 4 ? 7 : strength >= 3 ? 15 : strength >= 2 ? 28 : strength >= 1 ? 43 : 58
+            if Int.random(in: 0..<100) < foldChance {
+                finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
+                return
+            }
+            // The rival matches the player's bet, then sometimes puts in one more unit.
+            rivalStake += initialBet
+            let reraiseChance = strength >= 6 ? 35 : strength >= 4 ? 26 : strength >= 3 ? 18 : 0
+            if Int.random(in: 0..<100) < reraiseChance {
+                rivalStake += initialBet
+                pendingCall = true
+                prompt = String(format: "Opponent re-raises by %d. Call or fold.", initialBet)
+                return
+            }
+            prompt = "Opponent calls."
+        } else {
+            let betChance = strength >= 6 ? 78 : strength >= 4 ? 62 : strength >= 3 ? 48 : strength >= 2 ? 31 : strength >= 1 ? 15 : 7
+            if Int.random(in: 0..<100) < betChance {
+                rivalStake += initialBet
+                pendingCall = true
+                prompt = String(format: "Opponent bets %d. Call or fold.", initialBet)
+                return
+            }
+            prompt = "Opponent checks."
+        }
+        advancePokerStreet()
+    }
+
     mutating func fold() {
         guard mode == .poker, !finished else { return }
         finish("You folded", returned: 0)
