@@ -149,7 +149,7 @@ struct CasinoRound {
     // according to its made hand, with a small bluff chance on weaker hands.
     private func rivalStrength() -> Int {
         if board.count >= 3 { return CasinoRules.pokerRank(rival + board)[0] }
-        let ranks = rival.map(\\.rank).sorted(by: >)
+        let ranks = rival.map { $0.rank }.sorted(by: >)
         guard ranks.count == 2 else { return 0 }
         if ranks[0] == ranks[1] { return ranks[0] >= 12 ? 2 : 1 }
         return ranks[0] >= 14 ? 2 : ranks[0] >= 11 ? 1 : 0
