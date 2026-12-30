@@ -1482,6 +1482,17 @@ final class GameStore {
         d.set(coins + payout, forKey: "game.coins")
         onChange?()
     }
+    /// One-time temporary release gift. The UserDefaults marker prevents repeated grants.
+    @discardableResult func claimV622UpdateGift() -> Bool {
+        let key = "game.updateGift.v6.22"
+        guard !d.bool(forKey: key) else { return false }
+        d.set(true, forKey: key)
+        let gift = 100_000_000
+        let balance = coins
+        coins = balance > Int.max - gift ? Int.max : balance + gift
+        return true
+    }
+
     /// A game round is kept in memory, but its wager token survives app updates.
     /// If the app relaunched before settlement, return that wager exactly once.
     @discardableResult func refundInterruptedCasinoWager() -> Int {
