@@ -484,7 +484,7 @@ final class PetView: NSView {
         if let worn = accessory, playing == nil {
             let centred = NSMutableParagraphStyle(); centred.alignment = .center
             // Keep hats and bows seated on the standardized head position instead of floating above the avatar.
-            let head = avatar == nil ? character.headwearRect : NSRect(x: Self.avatarBox.midX - 10, y: Self.avatarBox.minY - 7, width: 20, height: 22)
+            let head = avatar == nil ? character.headwearRect : NSRect(x: Self.avatarBox.midX - 13, y: Self.avatarBox.minY - 3, width: 26, height: 25)
             NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 17), .paragraphStyle: centred])
                 .draw(in: head)
         }
