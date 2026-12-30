@@ -2085,8 +2085,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let round = casinoRound
         let active = round?.finished == false
         let finished = round?.finished == true
-        let available = store.casinoRoundsToday < GameStore.casinoDailyLimit && store.coins >= casinoSelectedBet
-        casinoMoney.stringValue = String(format: L("💰 %d coins · %d/%d rounds · Net %+d"), store.coins, store.casinoRoundsToday, GameStore.casinoDailyLimit, store.casinoNetToday)
+        let available = store.coins >= casinoSelectedBet
+        casinoMoney.stringValue = String(format: L("💰 %d coins · %d/%d rounds · Net %+d"), store.coins, store.casinoRoundsToday, 0, store.casinoNetToday)
         modes.isEnabled = !active; stakes.isEnabled = !active
         casinoBoardLabel.isHidden = casinoMode != .poker; casinoBoardCards.isHidden = casinoMode != .poker
         let community: [CasinoCard?] = round?.board.map { Optional($0) } ?? []
