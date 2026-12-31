@@ -931,7 +931,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var casinoTiles: [Tile] = []
     private var casinoRound: CasinoRound?
     private var casinoMode: CasinoRound.Mode = .blackjack
-    private var casinoModePicker: NSSegmentedControl?
+    private let casinoTitle = text("", 20, .bold, wrap: 420)
+    private var casinoPageBuilt = false
     private let casinoStakeField = NSTextField(string: "100")
     private var casinoStart: NSButton?, casinoAction1: NSButton?, casinoAction2: NSButton?, casinoAction3: NSButton?, casinoAction4: NSButton?
     private var pokerBetButtons: [NSButton] = []
@@ -1081,10 +1082,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if section == "Shop", let mode = shopModePicker {
             mode.selectedSegment = management ? 2 : 0; pickShopMode(mode)
         }
-        if section == "Casino Table", let mode = casinoModePicker {
+        if section == "Casino Table" {
             casinoMode = management ? .poker : .blackjack
             casinoRound = nil
-            mode.selectedSegment = casinoMode.rawValue
         }
         refresh()
         let view = content!
@@ -1150,7 +1150,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoMode = mode
             casinoRound = nil
         }
-        casinoModePicker?.selectedSegment = casinoMode.rawValue
         open("Casino Table")
         refreshCasino()
     }
@@ -2229,9 +2228,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Casino
 
     private func casinoPage() -> NSView {
-        let modes = NSSegmentedControl(labels: [L("Blackjack"), L("Texas Hold’em"), L("Player / Banker")], trackingMode: .selectOne, target: self, action: #selector(pickCasinoMode(_:)))
-        modes.selectedSegment = 0; modes.widthAnchor.constraint(equalToConstant: 420).isActive = true
-        casinoModePicker = modes
+        casinoPageBuilt = true
+        casinoTitle.stringValue = "♠  " + L("Blackjack")
         casinoStakeField.placeholderString = L("Bet any amount")
         casinoStakeField.alignment = .center
         casinoStakeField.widthAnchor.constraint(equalToConstant: 140).isActive = true
@@ -2291,12 +2289,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         rules.widthAnchor.constraint(equalToConstant: 84).isActive = true
         return page(column([casinoMoney, boardArea, hands, casinoStatus, casinoPayout,
                     row([casinoStakeField, start, rules], gap: 8), row([one, two, three, four], gap: 6),
-                    betRow], gap: 7), header: modes)
-    }
-
-    @objc private func pickCasinoMode(_ sender: NSSegmentedControl) {
-        guard casinoRound?.finished != false, let mode = CasinoRound.Mode(rawValue: sender.selectedSegment) else { return }
-        casinoMode = mode; casinoRound = nil; refreshCasino()
+                    betRow], gap: 7), header: casinoTitle)
     }
 
     private var casinoSelectedBet: Int { max(0, casinoStakeField.integerValue) }
@@ -2354,7 +2347,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func refreshCasino() {
-        guard let modes = casinoModePicker else { return }
+        guard casinoPageBuilt else { return }
+        casinoTitle.stringValue = ["♠  ", "♣  ", "♦  "][casinoMode.rawValue] + L(Self.casinoGames[casinoMode.rawValue])
         let round = casinoRound
         let active = round?.finished == false
         let finished = round?.finished == true
@@ -2365,7 +2359,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let available = bet > 0 && store.coins >= bet
         casinoMoney.stringValue = String(format: L("💰 %@ coins · %d rounds played · Net %@"), Num.short(store.coins), store.casinoRoundsToday, Num.short(store.casinoNetToday))
         casinoMoney.toolTip = "Exact balance: \(store.coins) coins · Exact casino net: \(store.casinoNetToday)"
-        modes.isEnabled = !active; casinoStakeField.isEnabled = !active
+        casinoStakeField.isEnabled = !active
         casinoBoardPane?.isHidden = casinoMode != .poker
         casinoBoardLabel.stringValue = casinoMode == .poker ? L("Community cards") : " "
         let community: [CasinoCard?] = round?.board.map { Optional($0) } ?? []
@@ -2378,7 +2372,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 return nil
             }
         } else { casinoRivalCards.cards = [nil, nil] }
-        casinoStart?.isHidden = false
+        casinoStart?.isHidden = casinoMode == .baccarat
         casinoStart?.title = active ? L("Round in progress") : (casinoMode == .baccarat ? L("Select Player or Banker") : (bet > 0 ? String(format: L("Deal · %@ coins"), Num.short(bet)) : L("Enter a wager")))
         casinoStart?.isEnabled = !active && casinoMode != .baccarat && available
         casinoAction1?.isHidden = false
