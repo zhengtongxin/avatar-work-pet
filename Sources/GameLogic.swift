@@ -83,6 +83,60 @@ enum CasinoRules {
     static let handNames = ["High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"]
 }
 
+/// One concealed opponent personality is chosen for each Hold'em hand.
+/// All five use estimated equity and pot odds; they differ in risk tolerance, bluff frequency and sizing.
+enum PokerPersona: String, CaseIterable {
+    case aggressor = "Aggressor", safe = "Safe player", trapper = "Trapper", loose = "Loose caller", balanced = "Balanced player"
+
+    func betChance(equity: Double, street: Int) -> Double {
+        switch self {
+        case .aggressor: return min(0.94, 0.32 + equity * 0.75)
+        case .safe: return equity >= 0.65 ? 0.22 + equity * 0.55 : 0.03 + equity * 0.17
+        case .trapper: return equity >= 0.75 && street < 3 ? 0.23 : 0.12 + equity * 0.63
+        case .loose: return 0.12 + equity * 0.44
+        case .balanced: return 0.10 + equity * 0.70
+        }
+    }
+
+    func raiseChance(equity: Double) -> Double {
+        let strength = min(1, max(0, (equity - 0.50) / 0.35))
+        switch self {
+        case .aggressor: return 0.09 + strength * 0.48
+        case .safe: return strength * 0.23
+        case .trapper: return strength * 0.62
+        case .loose: return 0.015 + strength * 0.15
+        case .balanced: return 0.025 + strength * 0.33
+        }
+    }
+
+    func calls(equity: Double, odds: Double, allIn: Bool) -> Bool {
+        let margin: Double
+        let variation: Double
+        switch self {
+        case .aggressor: margin = 0.015; variation = 0.10
+        case .safe: margin = 0.12; variation = 0.045
+        case .trapper: margin = 0.055; variation = 0.07
+        case .loose: margin = -0.035; variation = 0.085
+        case .balanced: margin = 0.055; variation = 0.065
+        }
+        let pressure = allIn ? 0.085 : 0
+        let noise = Double.random(in: -variation...variation)
+        return equity + noise >= min(0.97, max(0.02, odds + margin + pressure))
+    }
+
+    func wagerUnits(equity: Double) -> Int {
+        let roll = Int.random(in: 0..<100)
+        switch self {
+        case .aggressor: return roll < 20 ? 1 : roll < 55 ? 2 : 3
+        case .safe: return roll < 75 ? 1 : roll < 95 ? 2 : 3
+        case .trapper:
+            return equity >= 0.75 ? (roll < 20 ? 1 : roll < 45 ? 2 : 3) : (roll < 75 ? 1 : roll < 95 ? 2 : 3)
+        case .loose: return roll < 65 ? 1 : roll < 90 ? 2 : 3
+        case .balanced: return roll < 45 ? 1 : roll < 80 ? 2 : 3
+        }
+    }
+}
+
 struct CasinoRound {
     enum Mode: Int { case blackjack, poker, baccarat }
     let id: String
@@ -93,7 +147,10 @@ struct CasinoRound {
     var deck = CasinoRules.deck()
     var player: [CasinoCard] = [], rival: [CasinoCard] = [], board: [CasinoCard] = []
     var street = 0
-    var pendingCall = false
+    private(set) var pokerPersona: PokerPersona = .balanced
+    private var rivalRaisesThisStreet = 0
+    var pokerCallAmount: Int { mode == .poker ? max(0, rivalStake - stake) : 0 }
+    var pendingCall: Bool { !finished && pokerCallAmount > 0 }
     var prompt = ""
     var finished = false
     var returned = 0
@@ -107,6 +164,28 @@ struct CasinoRound {
     }
     var maxAllInAdditional: Int { max(0, maxAllInTotal - min(maxAllInTotal, stake)) }
 
+    /// A bet/raise adds 1–3 opening-wager units, plus any outstanding call.
+    func pokerRaiseCost(multiplier: Int) -> Int? {
+        guard mode == .poker, (1...3).contains(multiplier) else { return nil }
+        let (raise, overflow) = initialBet.multipliedReportingOverflow(by: multiplier)
+        let (cost, sumOverflow) = raise.addingReportingOverflow(pokerCallAmount)
+        guard !overflow, !sumOverflow, cost > 0, cost <= maxAllInAdditional else { return nil }
+        return cost
+    }
+
+    /// Sized commitments require the call plus the selected size. Max may be a short all-in call.
+    func pokerAllInAmount(multiplier: Int?, balance: Int) -> Int {
+        let available = max(0, min(balance, maxAllInAdditional))
+        guard let multiplier = multiplier else { return available }
+        guard let cost = pokerRaiseCost(multiplier: multiplier), cost <= available else { return 0 }
+        return cost
+    }
+
+    var pokerPot: Int {
+        let (total, overflow) = stake.addingReportingOverflow(rivalStake)
+        return overflow ? Int.max : total
+    }
+
     init(id: String, mode: Mode, bet: Int, playerBet: Bool = true) {
         self.id = id; self.mode = mode; initialBet = bet; stake = bet; rivalStake = bet; self.playerBet = playerBet
         player = [deck.removeLast(), deck.removeLast()]
@@ -116,6 +195,7 @@ struct CasinoRound {
                 resolveBlackjack()
             }
         } else if mode == .baccarat { playBaccarat() }
+        else { pokerPersona = PokerPersona.allCases.randomElement() ?? .balanced }
     }
 
     mutating func finish(_ message: String, returned: Int) {
@@ -222,123 +302,121 @@ struct CasinoRound {
         return wins / Double(max(1, samples))
     }
 
+    private func pokerWinningReturn() -> Int {
+        // Commission is 5% of the opponent's actual contribution; avoid overflowing on large wallets.
+        let commission = rivalStake / 20 + (rivalStake % 20 == 0 ? 0 : 1)
+        let (total, overflow) = stake.addingReportingOverflow(rivalStake - commission)
+        return overflow ? Int.max : total
+    }
+
     private mutating func advancePokerStreet() {
         if street == 0 { for _ in 0..<3 { board.append(deck.removeLast()) } }
         else if street < 3 { board.append(deck.removeLast()) }
         else {
             let p = CasinoRules.pokerRank(player + board), r = CasinoRules.pokerRank(rival + board)
             if p == r { finish("Split pot", returned: stake) }
-            else if r.lexicographicallyPrecedes(p) { finish("You win!", returned: stake + rivalStake * 95 / 100) }
+            else if r.lexicographicallyPrecedes(p) { finish("You win!", returned: pokerWinningReturn()) }
             else { finish("Opponent wins", returned: 0) }
             return
         }
         street += 1
+        rivalRaisesThisStreet = 0
     }
 
-    private func foldChance(equity: Double, potOdds: Double) -> Int {
-        let cushion = initialBet >= 1_000_000 ? 0.16 : 0.12
-        if equity >= potOdds + cushion { return 0 }
-        if equity >= potOdds + 0.05 { return 5 }
-        if equity >= potOdds { return 18 }
-        if equity + 0.10 < potOdds { return 88 }
-        return 60
+    private mutating func runOutPoker() {
+        while street < 3 && !finished { advancePokerStreet() }
+        if !finished { advancePokerStreet() }
     }
 
-    mutating func advancePoker(raise: Bool, callAmount: Int? = nil) {
-        guard mode == .poker, !finished else { return }
-        if pendingCall {
-            if raise {
-                // A raise facing a bet includes the call plus one more fixed unit.
-                let required = initialBet.multipliedReportingOverflow(by: 2)
-                guard !required.overflow, required.partialValue <= maxAllInAdditional else { return }
-                stake += required.partialValue
-                rivalStake += initialBet
-                prompt = "Opponent calls your raise."
-            } else {
-                let paid = min(min(initialBet, maxAllInAdditional), max(0, callAmount ?? initialBet))
-                guard paid > 0 else { return }
-                stake += paid
-                prompt = paid < initialBet ? "All-in call." : "You call."
-                if paid < initialBet {
-                    // No side pot: cap the opponent's unmatched chips and run out the board.
-                    rivalStake = min(rivalStake, stake)
-                    pendingCall = false
-                    while street < 3 && !finished { advancePokerStreet() }
-                    if !finished { advancePokerStreet() }
+    private mutating func closePokerStreet() {
+        if stake >= maxAllInTotal { runOutPoker() }
+        else { advancePokerStreet() }
+    }
+
+    private func rivalExtraWager(equity: Double) -> Int {
+        let units = pokerPersona.wagerUnits(equity: equity)
+        let (amount, overflow) = initialBet.multipliedReportingOverflow(by: units)
+        let room = max(0, maxAllInTotal - min(maxAllInTotal, rivalStake))
+        return min(room, overflow ? Int.max : amount)
+    }
+
+    /// Resolve an opponent facing a player's bet. Both players have the same contribution cap.
+    private mutating func rivalResponds(allIn: Bool) {
+        let cost = max(0, stake - rivalStake)
+        if cost > 0 {
+            let equity = rivalEquity()
+            let potBeforeCall = Double(stake) + Double(rivalStake)
+            let odds = Double(cost) / max(1, potBeforeCall + Double(cost))
+            guard pokerPersona.calls(equity: equity, odds: odds, allIn: allIn) else {
+                finish("Opponent folds", returned: pokerWinningReturn())
+                return
+            }
+            rivalStake = stake
+            if !allIn && rivalRaisesThisStreet < 2 && stake < maxAllInTotal &&
+                Double.random(in: 0..<1) < pokerPersona.raiseChance(equity: equity) {
+                let extra = rivalExtraWager(equity: equity)
+                if extra > 0 {
+                    rivalStake += extra
+                    rivalRaisesThisStreet += 1
+                    prompt = "Opponent raises."
                     return
                 }
             }
-            pendingCall = false
-            advancePokerStreet()
-            return
         }
-
-        let equity = rivalEquity()
-        if raise {
-            guard initialBet <= maxAllInAdditional else { return }
-            stake += initialBet
-            let callCost = Double(initialBet)
-            let potAfterCall = Double(max(1, stake + rivalStake)) + callCost
-            let potOdds = callCost / potAfterCall
-            let chanceToFold = foldChance(equity: equity, potOdds: potOdds)
-            if Int.random(in: 0..<100) < chanceToFold {
-                finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
-                return
-            }
-            // Call the fixed raise, then re-raise only with strong estimated equity.
-            rivalStake += initialBet
-            let reraiseChance = equity >= 0.82 ? 30 : equity >= 0.70 ? 16 : equity >= 0.60 ? 5 : 0
-            if Int.random(in: 0..<100) < reraiseChance {
-                rivalStake += initialBet
-                pendingCall = true
-                prompt = String(format: "Opponent re-raises by %lld. Call or fold.", Int64(initialBet))
-                return
-            }
-            prompt = "Opponent calls."
-        } else {
-            let ordinaryBetChance = Int((15 + equity * 75).rounded())
-            let betChance = initialBet >= 1_000_000 ? min(95, ordinaryBetChance + 25) : ordinaryBetChance
-            if Int.random(in: 0..<100) < betChance {
-                rivalStake += initialBet
-                pendingCall = true
-                prompt = String(format: "Opponent bets %lld. Call, raise, fold or go all-in.", Int64(initialBet))
-                return
-            }
-            prompt = "Opponent checks."
-        }
-        advancePokerStreet()
+        prompt = "Opponent calls."
+        if allIn { runOutPoker() } else { closePokerStreet() }
     }
 
-    mutating func goAllIn(additional: Int) {
-        guard mode == .poker, !finished, additional > 0 else { return }
-        let facingBet = pendingCall
-        let cappedAdditional = min(additional, maxAllInAdditional)
-        guard cappedAdditional > 0 else { return }
-        stake += cappedAdditional
-        pendingCall = false
-
-        if facingBet && stake <= rivalStake {
-            // A short all-in only matches part of the outstanding bet; return the unmatched excess.
-            rivalStake = stake
-            prompt = "Opponent calls your all-in."
-        } else {
-            let callCost = max(0, stake - rivalStake)
-            let potBeforeCall = Double(max(1, stake + rivalStake))
-            let potOdds = Double(callCost) / max(1, potBeforeCall + Double(callCost))
-            let equity = rivalEquity()
-            // On an all-in, call only when the simulated equity clears both pot odds and a safety margin.
-            // Avoids the previous random "hero call" when the offered price is still unfavorable.
-            let safetyMargin = initialBet >= 1_000_000 ? 0.16 : 0.12
-            guard equity >= min(1.0, potOdds + safetyMargin) else {
-                finish("Opponent folds", returned: stake + rivalStake * 95 / 100)
+    /// Check, call (including a short all-in call), or raise by the selected opening-wager multiple.
+    mutating func advancePoker(raiseBy: Int? = nil, callAmount: Int? = nil) {
+        guard mode == .poker, !finished else { return }
+        if let multiplier = raiseBy {
+            guard let cost = pokerRaiseCost(multiplier: multiplier) else { return }
+            stake += cost
+            rivalResponds(allIn: stake >= maxAllInTotal)
+            return
+        }
+        if pendingCall {
+            let due = pokerCallAmount
+            let paid = min(due, min(maxAllInAdditional, max(0, callAmount ?? due)))
+            guard paid > 0 else { return }
+            stake += paid
+            if paid < due {
+                // No side pot: unmatched opponent chips are removed before showdown.
+                rivalStake = stake
+                prompt = "All-in call."
+                runOutPoker()
+            } else {
+                prompt = "You call."
+                closePokerStreet()
+            }
+            return
+        }
+        if stake >= maxAllInTotal { runOutPoker(); return }
+        let equity = rivalEquity()
+        if Double.random(in: 0..<1) < pokerPersona.betChance(equity: equity, street: street) {
+            let extra = rivalExtraWager(equity: equity)
+            if extra > 0 {
+                rivalStake += extra
+                prompt = "Opponent bets."
                 return
             }
-            rivalStake = stake
-            prompt = "Opponent calls your all-in."
         }
+        prompt = "Opponent checks."
+        closePokerStreet()
+    }
 
-        while street < 3 && !finished { advancePokerStreet() }
-        if !finished { advancePokerStreet() }
+    /// A sized or maximum all-in ends the betting: the opponent folds, calls or matches a short call.
+    mutating func goAllIn(additional: Int) {
+        guard mode == .poker, !finished, additional > 0, additional <= maxAllInAdditional else { return }
+        stake += additional
+        if stake <= rivalStake {
+            rivalStake = stake
+            prompt = "All-in call."
+            runOutPoker()
+        } else {
+            rivalResponds(allIn: true)
+        }
     }
 
     mutating func fold() {
@@ -2308,7 +2386,7 @@ final class GameStore {
         daily = values; onChange?(); return true
     }
 
-    /// Spend today's ordinary energy first, then the persistent update gift balance.
+    /// Spend today's ordinary energy first, then the persistent bonus energy balance.
     private func deductEnergy(_ cost: Int, values: inout [String: Int], now: Date) -> Bool {
         let regular = min(Self.energyCap, max(0, values["energy"] ?? startEnergy))
         guard regular + updateBonusEnergy >= cost else { return false }
@@ -2353,7 +2431,7 @@ final class GameStore {
     /// What the basket sells for right now.
     func sellValue(now: Date = Date()) -> Int { arcadePay(basketValue, now: now) }
 
-    /// Update gifts are stored outside daily progress, so they survive midnight and the ordinary cap.
+    /// Saved bonus energy (including old update gifts and feeding overflow) survives midnight and the ordinary cap.
     private var updateEnergyState: [String: Int] {
         get { d.dictionary(forKey: "game.updateEnergy") as? [String: Int] ?? [:] }
         set { d.set(newValue, forKey: "game.updateEnergy") }
@@ -2398,20 +2476,15 @@ final class GameStore {
         return granted
     }
 
-    /// The first launch of a higher build grants 50 energy only once. No reward for downgrades.
-    @discardableResult func grantUpdateEnergy(build: Int, existingInstall: Bool) -> Int {
+    /// Record the latest build without awarding energy. Previously saved bonus energy is untouched.
+    func recordUpdateBuild(_ build: Int) {
         var state = updateEnergyState
-        let previous = state["build"] ?? 0
-        guard build > previous else { return 0 }
-        let gift = previous > 0 || existingInstall ? 50 : 0
+        guard build > (state["build"] ?? 0) else { return }
         state["build"] = build
-        state["balance"] = updateBonusEnergy + gift
         updateEnergyState = state
-        if gift > 0 { onChange?() }
-        return gift
     }
 
-    /// Total spendable energy: ordinary daily energy plus unspent version gifts.
+    /// Total spendable energy: ordinary daily energy plus saved bonus energy.
     var energy: Int {
         get { regularEnergy + updateBonusEnergy }
         set {

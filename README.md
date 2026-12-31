@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.2 (build 87)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.3 (build 88)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -16,9 +16,11 @@ Blackjack now applies special hands equally to the dealer and player, and neithe
 
 Play now has a separate back-navigation row, scrollable pages, a roomier shop scene with dedicated display and product areas, and separate Pet Care and Luxury Collection views.
 
+Texas Hold’em now has five hidden opponent personalities with different risk tolerances, bluff tendencies and bet sizes. Both ordinary wagers and all-in commitments offer 1×, 2× and 3× opening-wager options. Updates no longer grant bonus energy; saved bonus energy and normal earning sources remain available.
+
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.2).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.3).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
@@ -47,7 +49,7 @@ Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections
 ### Coins and energy
 
 - **Coins** pay for pet snacks, accessories, shop upgrades and casino bets. Earn them from games and shop income.
-- **Energy** is the play resource. The overall energy pool is capped at 30. A new day starts with 10 energy plus pet-level bonuses. It naturally restores 1 every 10 minutes up to the natural-recovery limit; a full pet restores it twice as quickly.
+- **Energy** is the play resource. The ordinary energy pool is capped at 30, with feeding overflow and saved bonus energy able to exceed it. Software updates no longer grant energy. A new day starts with 10 energy plus pet-level bonuses. It naturally restores 1 every 10 minutes up to the natural-recovery limit; a full pet restores it twice as quickly.
 - Logging water, a walk or a toilet break can earn 1 energy, with a shared 30-minute cooldown and up to 15 successful activity rewards per day. Check-in, tasks, fortunes and successful games use the 30-energy pool cap. Feeding can add bonus energy above that cap.
 - Feeding is limited to 5 times per day. Snacks can award up to 40 energy in total across those feedings. Any amount above the 30-energy pool is stored as bonus energy. A snack also adds pet XP and keeps the pet full for 6, 12 or 30 hours, depending on the snack.
 - A full pet boosts active game rewards and passive shop income, and doubles natural energy recovery. Pet levels add daily energy and improve fishing luck.
@@ -75,7 +77,7 @@ The Games page has exactly two destinations: **Casino** and **Mini Games**. Most
 The Casino page shows six games directly: **Blackjack**, **Texas Hold’em**, **Player / Banker**, **Deal or No Deal**, **Higher or Lower** and **Lucky Dice**.
 
 - **Blackjack:** both sides use the same special-hand rules and stop at five cards. The dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses tie. At showdown, five-card 21 beats five cards below 21, followed by four-card 21 and ordinary hands. Equal ordinary or five-card-below-21 hands compare points. Player wins return 2.5× for natural blackjack, 2× for a pair or four-card 21, 3× for five cards below 21 and 5× for five-card 21. A dealer win loses only the original wager. In a three-card hand, Ace counts as 1 or 10.
-- **Texas Hold’em:** play heads-up over four streets. The rival estimates its hand equity by simulating unknown hole cards and future community cards, then weighs that estimate against pot odds before calling, raising, betting or folding. The rival can fold at any stake when its estimated equity does not justify the call. All-in stays visible on every street and is capped at 10× the opening wager for the round. The cards, actions and wager summary stay in fixed positions on the screen.
+- **Texas Hold’em:** play heads-up over four streets. Each hand randomly selects an Aggressor, Safe player, Trapper, Loose caller or Balanced player. The style is revealed after settlement; the rival estimates equity without seeing your hidden cards and varies bets, calls, raises, folds and bluffs. Bet or raise 1×, 2× or 3× the opening wager, plus any outstanding call. Sized all-in and maximum all-in commit the selected chips and run out the board if called. Both players are capped at 10× the opening wager per round. The daily casino profit cap and unfinished-wager refunds still apply.
 - **Player / Banker:** choose a side and wager. The buttons use the selected amount; if your balance is below the default wager, the amount adjusts to fit your available coins.
 - **Deal or No Deal:** choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy.
 - **Higher or Lower:** guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward.

@@ -45,7 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
         let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
         let existingInstall = prefs.bool(forKey: "welcomed")
         let updateCoinGifts = chooseV7WelcomeGift(existingInstall: existingInstall)
-        let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: existingInstall)
+        gameStore.recordUpdateBuild(updateBuild)
         prefs.register(defaults: ["autoUpdates": true, "collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
@@ -111,18 +111,9 @@ final class App: NSObject, NSApplicationDelegate {
             window.setFrameOrigin(NSPoint(x: area.maxX - window.frame.width - 24, y: area.maxY - window.frame.height - 24))
         }
         window.orderFrontRegardless()
-        if updateCoinGifts > 0 || updateGift > 0 {
+        if updateCoinGifts > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                let message: String
-                if updateCoinGifts > 0 && self?.gameStore.v7Choice == .restart {
-                    message = String(format: L("🎁 V7 fresh start: %@ coins"), Num.short(updateCoinGifts))
-                } else if updateCoinGifts > 0 && updateGift > 0 {
-                    message = String(format: L("🎁 V7 gift: +%@ coins · +%d energy"), Num.short(updateCoinGifts), updateGift)
-                } else if updateCoinGifts > 0 {
-                    message = String(format: L("🎁 V7 welcome gift: +%@ coins"), Num.short(updateCoinGifts))
-                } else {
-                    message = String(format: L("🎁 Update gift: +%d energy"), updateGift)
-                }
+                let message = String(format: L(self?.gameStore.v7Choice == .restart ? "🎁 V7 fresh start: %@ coins" : "🎁 V7 welcome gift: +%@ coins"), Num.short(updateCoinGifts))
                 self?.pet.flash(message, seconds: 6)
             }
         }
