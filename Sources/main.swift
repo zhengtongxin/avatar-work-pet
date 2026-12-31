@@ -45,7 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
         let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
         let existingInstall = prefs.bool(forKey: "welcomed")
         let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: existingInstall)
-        let updateCoinGift = gameStore.grantUpdateCoinGift(version: "6.25.4", amount: 50_000_000_000_000, existingInstall: existingInstall)
+        let updateCoinGift = gameStore.grantUpdateCoinGift(version: "6.25.6", amount: 100_000_000_000_000, existingInstall: existingInstall)
         prefs.register(defaults: ["autoUpdates": true, "collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")

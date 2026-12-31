@@ -461,13 +461,18 @@ import Foundation
         defer { giftDefaults.removePersistentDomain(forName: name + ".UpdateCoinGift") }
         let giftStore = GameStore(defaults: giftDefaults)
         giftStore.coins = 12_345
-        let updateGiftAmount = 50_000_000_000_000
-        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: updateGiftAmount, existingInstall: false) == 0)
+        let priorGiftAmount = 50_000_000_000_000
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: priorGiftAmount, existingInstall: false) == 0)
         precondition(giftStore.coins == 12_345)
-        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: updateGiftAmount, existingInstall: true) == updateGiftAmount)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: priorGiftAmount, existingInstall: true) == priorGiftAmount)
         precondition(giftStore.coins == 50_000_000_012_345)
-        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: updateGiftAmount, existingInstall: true) == 0)
-        precondition(giftStore.coins == 50_000_000_012_345)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: priorGiftAmount, existingInstall: true) == 0)
+        let updateGiftAmount = 100_000_000_000_000
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.6", amount: updateGiftAmount, existingInstall: false) == 0)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.6", amount: updateGiftAmount, existingInstall: true) == updateGiftAmount)
+        precondition(giftStore.coins == 150_000_000_012_345)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.6", amount: updateGiftAmount, existingInstall: true) == 0)
+        precondition(giftStore.coins == 150_000_000_012_345)
         // A pre-cap casino day remains visible, but its old net cannot suppress current payouts.
         let casinoDefaults = UserDefaults(suiteName: name + ".Casino")!
         defer { casinoDefaults.removePersistentDomain(forName: name + ".Casino") }
