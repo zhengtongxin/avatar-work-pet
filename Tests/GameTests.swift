@@ -465,12 +465,12 @@ import Foundation
         precondition(casino.settleCasino(id: cappedRound, returned: 2_000) == 2_000)
         precondition(casino.coins == 100_000_000_003_000 && casino.casinoNetToday == legacyNet + 2_000)
         let fiftyTrillionCap = CasinoEconomy.dailyNetProfitCap
-        let largeRound = casino.beginCasino(bet: oneTrillionCap)!
-        precondition(casino.settleCasino(id: largeRound, returned: oneTrillionCap * 2 - 2_000) == oneTrillionCap * 2 - 2_000)
-        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
+        let largeRound = casino.beginCasino(bet: fiftyTrillionCap)!
+        precondition(casino.settleCasino(id: largeRound, returned: fiftyTrillionCap * 2 - 2_000) == fiftyTrillionCap * 2 - 2_000)
+        precondition(casino.casinoNetToday == legacyNet + fiftyTrillionCap)
         let beyondCap = casino.beginCasino(bet: 1_000)!
         precondition(casino.settleCasino(id: beyondCap, returned: 2_000) == 1_000)
-        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
+        precondition(casino.casinoNetToday == legacyNet + fiftyTrillionCap)
 
         store.xp -= 10
         print("Game rules, casino payout cap, miner, sudoku, memory, snake, 2048 and daily limits passed.")
