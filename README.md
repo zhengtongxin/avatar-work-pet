@@ -6,14 +6,15 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **6.25.7 (build 84)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
+The current release is **7.0.0 (build 85)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
-Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use reward multipliers that rise with lifetime coins spent, with shop progression adding up to two more multipliers. At 61T spent, the new spending milestones give ×13, with shop progression adding up to two more multipliers for ×15 before the full-pet bonus. Spending continues to scale up to ×18 at 1P. Table-game net winnings are capped at 1T coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
+Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
-Existing installations receive a one-time 100T coin gift in v6.25.6 and an additional one-time 50T coin gift in v6.25.7, while saved balances are preserved. Casino daily net profit is capped at 1T coins. Feeding is limited to five times per day; its energy reward can exceed the 30-point base pool. The v6.25.1 release adds permanent spending-based game multipliers, extends them beyond 50T, and displays the current multiplier and next spending milestone in the Luxury collection.
+Shop investment now earns its nominal cost back over 240 accrued operating hours before bonuses, with existing owned upgrades included. Every three shop levels increase active game rewards by an additional 1×, up to +100× at level 300, on top of lifetime spending milestones. Casino table net profit remains capped at 1T daily. Feeding remains limited to five times per day, and feeding energy can exceed 30.
+
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.25.7).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.0).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 

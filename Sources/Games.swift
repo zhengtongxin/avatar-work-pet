@@ -902,7 +902,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048"]
     private static let casinoGames = ["Blackjack", "Texas Hold’em", "Player / Banker", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let casinoPages = ["Casino Table", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
-    private static let names = sections + ["Mini Games", "Casino"] + miniGames + casinoPages
+    private static let names = sections + ["Mini Games", "Casino"] + miniGames + casinoPages + ["Guide"]
     private var back: NSButton?
     private var hubTiles: [Tile] = []
     private var tiles: [Tile] = []
@@ -924,8 +924,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var hubTasks: NSButton?, hintButton: NSButton?
     private let hubToday = text("", 12, wrap: 400), checkLabel = text("", 13)
     private var checkButton: NSButton?, guide: NSView?, badgeViews: [BadgeView] = []
-    private var taskLabels: [NSTextField] = [], taskButtons: [NSButton] = []
-    private let taskNote = text(" ", 12)
+    private var taskLabels: [NSTextField] = [], taskButtons: [NSButton] = [], eventPlayButtons: [NSButton] = []
+    private let eventTitle = text("", 22, .bold, wrap: 410)
+    private let eventDescription = text("", 12, wrap: 410)
+    private let eventInstructions = text("", 11, wrap: 410)
+    private let eventStatus = text("", 14, .semibold, wrap: 410)
+    private let eventCollectionLabel = text("", 12, wrap: 410)
+    private let eventProgressBar = NSProgressIndicator()
+    private var drawEventButton: NSButton?
+    private let taskNote = text(" ", 12, wrap: 410)
     private let grabView = GrabView(), grabHud = text("", 13, .medium), grabNote = text("", 13)
     private var grabButton: NSButton?, grabTimer: Timer?, grabTired = false, grabPaused = false
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
@@ -1018,9 +1025,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     /// Opens the games in a popover attached to the pet, or closes it when it is already open.
-    func show(from view: NSView, rect: NSRect) {
-        if let open = popover, open.isShown { pauseSnake(); pauseGrab(); open.close(); return }
+    func show(from view: NSView, rect: NSRect, section: String? = nil) {
+        if let open = popover, open.isShown {
+            if let section = section { self.open(section); refresh(); return }
+            pauseSnake(); pauseGrab(); open.close(); return
+        }
         if content == nil { build() }
+        if let section = section { open(section) }
         refresh()
         guard let content = content else { return }
         let pop = NSPopover(); pop.behavior = .transient; pop.appearance = NSAppearance(named: .aqua)
@@ -1062,13 +1073,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(),
                      miniGamesPage(), casinoHubPage(),
                      minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(),
-                     casinoPage(), dealPage(), higherPage(), dicePage()]
+                     casinoPage(), dealPage(), higherPage(), dicePage(), guidePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
             tabs.addTabViewItem(item)
         }
         tabs.tabViewType = .noTabsNoBorder
-        let control = NSSegmentedControl(labels: Self.sections.map { L($0) }, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
+        let control = NSSegmentedControl(labels: Self.sections.map { L($0 == "Tasks" ? "Events" : $0) }, trackingMode: .selectOne, target: self, action: #selector(pick(_:)))
         let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
         tabs.selectTabViewItem(at: start)
         picker = control; tabs.delegate = self
@@ -1248,11 +1259,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         luxuryHud.stringValue = L(store.spendingRank) + " · " + String(format: L("Spent %@ · %d/%d collected · %d weekly"), Num.short(store.lifetimeSpent), collected, GameStore.luxuryItems.count, store.weeklyCollectionCount)
         if let next = ArcadeEconomy.nextSpendingMilestone(spent: store.lifetimeSpent) {
             luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + String(format: L("Spend %@ more coins for the next multiplier"), Num.short(next - store.lifetimeSpent))
-        } else if store.shopStars < 6 {
-            luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + String(format: L("Spending bonus maxed · upgrade the shop for up to +%d×"), 2 - min(2, store.shopStars / 3))
+        } else if store.shopStars < GameStore.stationMax * GameStore.stations.count {
+            luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + String(format: L("Upgrade %d more shop levels for +1×"), 3 - store.shopStars % 3)
         } else {
             luxuryReward.stringValue = String(format: L("Active game rewards ×%d"), store.arcadeMultiplier) + " · " + L("Maximum game reward multiplier reached")
         }
+        luxuryReward.stringValue += " · " + String(format: L("Shop bonus +%d×"), store.shopStars / 3)
         luxuryShowcase.stringValue = selected.isEmpty ? "🏡  🐾  ✨" : selected.map { $0.icon }.joined(separator: "   ")
         luxuryDisplayed.stringValue = selected.isEmpty ? L("Choose a collection item to display it in your shop.") : String(format: L("On display in your shop: %@"), selected.map { L($0.name) }.joined(separator: " · "))
         for (index, button) in luxuryButtons.enumerated() {
@@ -1316,7 +1328,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         if round.finished {
             mineTimer?.invalidate(); mineTimer = nil
-            if !round.half { store.recordGameFinish(baseCoins: round.earned) }
+            if !round.half { store.recordGameFinish(baseCoins: round.earned); store.recordEventGame(.mine, score: round.earned) }
             mineNote.stringValue = String(format: L("Time is up. You dug up %d coins."), (round.half ? 0 : store.arcadePay(round.earned)))
             if !round.half && round.earned > store.record("mine") { store.setRecord("mine", round.earned); mineNote.stringValue += "  " + L("New record!") }
         }
@@ -1341,8 +1353,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         return tired
     }
 
-    private func pay(_ coins: Int, tired: Bool) -> Int {
+    private func pay(_ coins: Int, tired: Bool, eventGame: EventGame? = nil) -> Int {
         guard !tired else { return 0 }
+        if let eventGame = eventGame { store.recordEventGame(eventGame, score: coins) }
         let paid = store.arcadePay(coins)
         if paid > 0 { store.coins += paid }
         store.recordGameFinish(baseCoins: coins)
@@ -1416,7 +1429,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         game.step(roll)
         snakeView.game = game
         if game.over {
-            let paid = pay(SnakeGame.reward(eaten: game.eaten) + 3 * game.goldenBites, tired: snakeTired)
+            let paid = pay(SnakeGame.reward(eaten: game.eaten) + 3 * game.goldenBites, tired: snakeTired, eventGame: .snake)
             snakeNote.stringValue = String(format: L("Game over. %d bites, +%d 💰"), game.eaten, paid)
             if game.eaten > store.record("snake") {
                 store.setRecord("snake", game.eaten)
@@ -1463,7 +1476,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let timer = Timer(timeInterval: 0.7, repeats: false) { [weak self] _ in self?.memoryView.game?.closeOpen() }
             RunLoop.main.add(timer, forMode: .common)
         } else if outcome == .match, game.finished {
-            let paid = pay(MemoryGame.reward(attempts: game.attempts) + max(0, game.bestStreak - 2), tired: memoryTired)
+            let paid = pay(MemoryGame.reward(attempts: game.attempts) + max(0, game.bestStreak - 2), tired: memoryTired, eventGame: .match)
             memoryNote.stringValue = String(format: L("All pairs found in %d tries. +%d 💰"), game.attempts, paid)
             let best = store.record("match")
             if best == 0 || game.attempts < best {
@@ -1531,7 +1544,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         var rows: [NSView] = []
         for index in GameStore.stations.indices {
             let label = text("", 13, .medium, wrap: 194); label.alignment = .left
-            let stats = text("", 11); stats.alignment = .left; stats.textColor = .secondaryLabelColor
+            let stats = text("", 11, wrap: 202); stats.alignment = .left; stats.textColor = .secondaryLabelColor
             let details = column([label, stats], gap: 1); details.alignment = .leading
             details.widthAnchor.constraint(equalToConstant: 202).isActive = true
             let dish = ActionButton("") { [weak self] in
@@ -1669,6 +1682,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         shopRate.stringValue = rate == 0 ? L("Buy a lemonade stand to open your shop. It earns coins every hour, even while you work.")
             : String(format: L("Passive income: %@ 💰/h"), Num.short(rate)) + (store.isFull() ? "  ·  " + L("😋 +20%") : "")
               + (shift > 0 ? "  ·  " + String(format: L("⚡ on shift: double for %d min"), (shift + 59) / 60) : "  ·  " + L("play a game to double it"))
+        if rate > 0 {
+            shopRate.stringValue += "\n" + String(format: L("Shop invested %@ · Capital return +%@/h · Game rewards ×%d"), Num.short(store.shopCapital), Num.short(store.investmentYield), store.arcadeMultiplier)
+        }
         let pending = store.shopPending(), share = store.tillShare()
         tillBar.value = share
         shopScene.till = share; shopScene.tillText = rate == 0 ? "" : "💰 " + Num.short(pending)
@@ -1688,7 +1704,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         for (index, station) in GameStore.stations.enumerated() {
             let level = levels[index]
             stationLabels[index].stringValue = "\(station.icon) " + L(dishes[index] ? GameStore.dishes[index] : station.name)
-            stationStats[index].stringValue = level > 0 ? String(format: L("Level %d · Rate %d/h"), level, store.stationRate(index)) : String(format: L("Base rate %d/h"), station.base)
+            stationStats[index].stringValue = level > 0 ? String(format: L("Level %d · Capital +%@/h"), level, Num.short(store.stationCapital(index) / GameStore.shopPaybackHours)) : String(format: L("Base rate %d/h"), station.base)
             let dish = dishButtons[index]
             // Kept in place but invisible until the station is bought, so every row lines up.
             dish.alphaValue = level == 0 ? 0 : 1
@@ -1699,6 +1715,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             if let cost = store.stationCost(index) {
                 stationButtons[index].title = String(format: level == 0 ? L("Buy  ·  %@ 💰") : L("Upgrade  ·  %@ 💰"), Num.short(cost))
                 stationButtons[index].isEnabled = store.coins >= cost
+                stationStats[index].stringValue += "\n" + String(format: L("Next: +%@/h capital"), Num.short(store.upgradeYield(index)))
+                stationButtons[index].toolTip = String(format: L("Adds %@ coins per hour from capital, plus base income. Every 3 shop levels increase game rewards by 1×."), Num.short(store.upgradeYield(index)))
             } else {
                 stationButtons[index].title = L("Top level"); stationButtons[index].isEnabled = false
             }
@@ -1741,7 +1759,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             self.moleView.field = field
             if field.state == .won {
                 let seconds = Int(Date().timeIntervalSince(self.moleStart))
-                let paid = self.pay(MoleField.reward, tired: self.moleTired)
+                let paid = self.pay(MoleField.reward, tired: self.moleTired, eventGame: .moles)
                 self.moleNote.stringValue = String(format: L("Every mole still asleep, in %d s. +%d 💰"), seconds, paid)
                 self.store.setRecord("moles", self.store.record("moles") + 1)
                 let fastest = self.store.record("molesTime")
@@ -1791,8 +1809,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             return tile
         }
         hubToday.textColor = .secondaryLabelColor
-        let intro = text(L("Choose Casino or Mini Games. Spend ⚡ to play and earn 💰 coins."), 12, wrap: 420)
-        return page(column([intro, hubHud, row(hubTiles, gap: 12), hubToday, hubEnergy], gap: 10))
+        let intro = text(L("Choose a game to earn virtual coins. Spend coins in Shop to unlock permanent reward multipliers. Open Events for today's campaign."), 12, wrap: 420)
+        let events = ActionButton(L("Today's World Event")) { [weak self] in self?.open("Tasks") }; hubTasks = events
+        let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide") }
+        return page(column([intro, hubHud, row(hubTiles, gap: 12), events, guide, hubToday, hubEnergy], gap: 10))
     }
 
     /// The countdown remains current even when no coins or energy have changed.
@@ -1800,8 +1820,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         guard content != nil else { return }
         hubEnergy.textColor = .secondaryLabelColor
         let recharge = store.nextEnergySeconds().map { String(format: L("Next ⚡ in %d min · Natural cap %d"), max(1, ($0 + 59) / 60), store.energyRegenLimit) } ?? String(format: L("Natural recharge full · Cap %d"), store.energyRegenLimit)
-        hubEnergy.stringValue = recharge + "\n" + String(format: L("Success bonus %d/6 ⚡ today · Feed, fortune and tasks earn more"), store.earnedGameEnergy) + "\n" + String(format: L("Daily energy cap: %d"), GameStore.energyCap) + (store.updateBonusEnergy > 0 ? "\n" + String(format: L("🎁 Update bonus remaining: %d ⚡"), store.updateBonusEnergy) : "")
+        hubEnergy.stringValue = recharge + "\n" + String(format: L("Success bonus %d/6 ⚡ today · Feed, daily events and check-in earn more"), store.earnedGameEnergy) + "\n" + String(format: L("Base energy pool: %d (feeding and gifts can exceed it)"), GameStore.energyCap) + (store.updateBonusEnergy > 0 ? "\n" + String(format: L("🎁 Update bonus remaining: %d ⚡"), store.updateBonusEnergy) : "")
         hubEnergy.isHidden = false
+        refreshTasks()
     }
 
     private func refreshHub() {
@@ -1939,6 +1960,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let paid = store.arcadePay(max(0, base))
         if paid > 0 { store.coins += paid }
         store.recordGameFinish(baseCoins: base)
+        store.recordEventGame(.deal, score: base)
         dealPayout.stringValue = String(format: L("+%d coins"), paid)
         dealNote.stringValue = headline + "\n" + L("Briefcase prizes include shop and full-pet bonuses.")
         refresh()
@@ -2054,7 +2076,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if (higher && next > current) || (!higher && next < current) { higherScore += 1 }
         higherNumber = next
         if higherScore >= 5 || next == current {
-            let paid = pay(higherScore * 3, tired: higherTired)
+            let paid = pay(higherScore * 3, tired: higherTired, eventGame: .higher)
             higherNote.stringValue = String(format: L("Round over: %d correct · +%d 💰"), higherScore, paid)
             higherActive = false
         } else { higherNote.stringValue = String(format: L("The next card was %d. Keep going."), next) }
@@ -2089,7 +2111,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             return card
         }
         diceStart = ActionButton("") { [weak self] in self?.rollDice() }
-        return page(column([text(L("Lucky Dice"), 19, .semibold), diceEnergy, diceFace, diceHud,
+        return page(column([text(L("Lucky Dice"), 19, .semibold), text(L("Roll once for 1 energy. The result determines your coin reward; every completed rewarded roll counts for dice missions."), 11, wrap: 400), diceEnergy, diceFace, diceHud,
                             text(L("Possible payout (including bonuses)"), 12, .semibold),
                             row(Array(cards[0..<3]), gap: 22), row(Array(cards[3..<6]), gap: 22),
                             diceNote, diceStart!], gap: 12))
@@ -2104,7 +2126,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         store.notePlay()
         let face = roll(6) + 1
         let prize = [0, 1, 2, 4, 8, 16, 40][face]
-        let paid = pay(prize, tired: false)
+        let paid = pay(prize, tired: false, eventGame: .dice)
         diceHud.stringValue = L("Rolling…")
         refresh()
         let faces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"]
@@ -2193,7 +2215,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func settleCasinoRound(_ round: CasinoRound) {
         var settled = round
-        if settled.finished { settled.returned = store.settleCasino(id: settled.id, returned: settled.returned) }
+        if settled.finished { settled.returned = store.settleCasino(id: settled.id, returned: settled.returned, eventGame: [EventGame.blackjack, .poker, .banker][settled.mode.rawValue]) }
         casinoRound = settled
         refreshCasino()
     }
@@ -2344,6 +2366,25 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoStatus.stringValue = active && round?.prompt.isEmpty == false ? L(round!.prompt) : casinoStatus.stringValue
     }
 
+    private func guidePage() -> NSView {
+        let entries = [
+            ("Start here", "Draw today's event on the pet card or in Events. Follow the four missions, use the Play buttons, then claim each reward and the final chest. Daily progress resets at local midnight."),
+            ("Energy", "Most mini-games cost 1 energy for a rewarded round. Practice rounds do not count toward missions. Energy recharges naturally, through feeding, check-in and event rewards. The base energy pool caps at 30. Feeding up to five times a day and update gifts can exceed 30."),
+            ("Coins & multipliers", "Earn virtual coins from games and the shop. Every three shop levels add 1× to game rewards; spending milestones add extra multipliers. Shop capital earns its purchase cost back over 240 accrued operating hours, before bonuses. Feeding your pet adds XP and a temporary bonus. Casino table winnings do not use these multipliers."),
+            ("Casino", "Blackjack, Texas Hold’em and Player / Banker use virtual coin wagers, not energy. Finish a hand to earn qualifying event progress, regardless of the result. Never wager more than you can afford in the game. Daily table-game net profit is capped at 1T coins."),
+            ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
+            ("Mini-games", "Mine: finish a digging session. Fishing: click when a fish bites and sell catches in the basket. Snake: move to collect food. Match: reveal matching pairs. Sudoku: fill the territory puzzle. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles."),
+            ("Shop & pet", "Collect the till, upgrade stations and serve customers for coins. Shop capital adds passive income; the till holds eight hours (12 with a cleaner). Buy food to restore energy and fill your pet. The Pet page shows XP, level, food and owned accessories."),
+            ("Event rewards", "Finish the exact game and target shown; you can claim once per mission and once per chest. Event coins use your game multiplier, not wager amounts. Collect all ten event trophy types over time. Existing balances are never removed by events.")
+        ]
+        let views = entries.flatMap { title, message -> [NSView] in
+            let heading = text(L(title), 14, .bold, wrap: 408); heading.alignment = .left
+            let detail = text(L(message), 12, wrap: 408); detail.alignment = .left
+            return [heading, detail]
+        }
+        return page(verticalViewport(column([text(L("How to play"), 21, .bold)] + views, gap: 9), width: 430, height: 530))
+    }
+
     // MARK: Tasks
 
     private var todayLogs: [Int] { history?(1).last?.counts ?? [] }
@@ -2359,16 +2400,32 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             self.refresh()
         }
         check.widthAnchor.constraint(equalToConstant: 120).isActive = true; checkButton = check
-        var rows: [NSView] = [row([checkLabel, check], gap: 10), text(L("TODAY'S TASKS"), 11, .semibold)]
-        taskLabels = []; taskButtons = []
-        for place in 0...4 {
-            let label = text("", 13); label.alignment = .left
-            label.widthAnchor.constraint(equalToConstant: 250).isActive = true
-            let button = ActionButton("") { [weak self] in self?.claim(place) }
-            button.widthAnchor.constraint(equalToConstant: 120).isActive = true
-            taskLabels.append(label); taskButtons.append(button)
-            rows.append(row([label, button], gap: 10))
+        eventProgressBar.minValue = 0; eventProgressBar.maxValue = 1
+        eventProgressBar.isIndeterminate = false; eventProgressBar.style = .bar
+        eventProgressBar.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        let draw = ActionButton(L("Draw today's event")) { [weak self] in
+            guard let self = self else { return }
+            self.store.drawWorldEvent(self.roll); self.refresh()
         }
+        drawEventButton = draw
+        eventInstructions.textColor = .secondaryLabelColor
+        var rows: [NSView] = [eventTitle, eventDescription, draw, eventStatus, eventProgressBar, eventInstructions]
+        taskLabels = []; taskButtons = []; eventPlayButtons = []
+        for place in 0...4 {
+            let label = text("", 12, .medium, wrap: 220); label.alignment = .left
+            label.widthAnchor.constraint(equalToConstant: 220).isActive = true
+            let button = ActionButton("") { [weak self] in self?.claim(place) }
+            button.widthAnchor.constraint(equalToConstant: 100).isActive = true
+            taskLabels.append(label); taskButtons.append(button)
+            if place < 4 {
+                let play = ActionButton(L("Play")) { [weak self] in self?.openEventMission(place) }
+                play.widthAnchor.constraint(equalToConstant: 64).isActive = true
+                eventPlayButtons.append(play)
+                rows.append(row([label, play, button], gap: 6))
+            } else { rows.append(row([label, button], gap: 10)) }
+        }
+        let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide") }
+        rows += [eventCollectionLabel, guide, row([checkLabel, check], gap: 10)]
         badgeViews = GameStore.badges.map { badge in
             let view = BadgeView()
             view.widthAnchor.constraint(equalToConstant: 66).isActive = true
@@ -2384,33 +2441,79 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             return view
         }
         let half = badgeViews.count / 2
-        return page(column(rows + [text(L("BADGES"), 11, .semibold), row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4), taskNote, taskReset], gap: 7))
+        return page(verticalViewport(column(rows + [text(L("BADGES"), 11, .semibold), row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4), taskNote, taskReset], gap: 9), width: 430, height: 530))
+    }
+
+    private func openEventMission(_ index: Int) {
+        let missions = store.eventMissions
+        guard missions.indices.contains(index), !store.eventLocked(index) else { return }
+        switch missions[index].game {
+        case .blackjack: openCasinoMode(.blackjack)
+        case .poker: openCasinoMode(.poker)
+        case .banker: openCasinoMode(.baccarat)
+        default: open(missions[index].game.rawValue)
+        }
     }
 
     private func claim(_ place: Int) {
-        let list = store.todayTasks
-        let paid = place < list.count ? store.claimTask(list[place], logs: todayLogs) : store.claimAllTasks()
-        guard paid > 0 else { return }
-        taskNote.stringValue = place < list.count ? String(format: L("Collected! +%d 💰 and +%d ⚡"), paid, GameStore.taskEnergy) : String(format: L("All done! +%d 💰 and +%d ⚡"), paid, GameStore.allTasksEnergy)
-        if place == list.count { onCheer?(nil) }
+        let ready = place == store.eventMissions.count ? store.eventChestReady : store.eventReady(place)
+        guard ready else { return }
+        let paid = store.claimEvent(place)
+        taskNote.stringValue = String(format: L("Collected! +%@ coins"), Num.short(paid))
+        if place == store.eventMissions.count { onCheer?(nil) }
         refresh()
     }
 
     private func refreshTasks() {
-        let list = store.todayTasks
-        guard taskLabels.count == list.count + 1 else { return }
+        guard taskLabels.count == 5 else { return }
+        let event = store.worldEvent
+        let missions = store.eventMissions
         let logs = todayLogs
-        for (place, index) in list.enumerated() {
-            let task = GameStore.tasks[index]
-            let done = min(task.goal, store.taskProgress(index, logs: logs))
-            taskLabels[place].stringValue = "\(task.icon)  " + String(format: L(task.title), task.goal) + (task.goal > 1 ? "   \(done)/\(task.goal)" : "")
-            taskButtons[place].title = store.taskClaimed(index) ? L("✓ Collected") : String(format: L("%d 💰 + %d ⚡"), task.coins, GameStore.taskEnergy)
-            taskButtons[place].isEnabled = store.taskReady(index, logs: logs)
+        eventTitle.stringValue = event.map { $0.icon + "  " + L($0.name) } ?? L("Today's World Event")
+        let themes: [String: NSColor] = ["Economic Crisis": .systemRed, "Golden Day": .systemOrange, "The Great Heist": .systemPurple, "Boss Battle": .systemRed, "Championship Day": .systemBlue, "Casino Royale": .systemGreen, "Gold Rush": .systemOrange, "Chaos Day": .systemPurple, "Blackout": .systemBlue, "Mystery Day": .systemPink]
+        eventTitle.textColor = event.flatMap { themes[$0.name] } ?? .labelColor
+        eventDescription.stringValue = event.map { L($0.description) } ?? L("Draw one event per day. Play the listed games, claim four mission rewards and unlock a collectible chest. No rerolls.")
+        drawEventButton?.isHidden = event != nil
+        eventInstructions.isHidden = event == nil
+        eventInstructions.stringValue = L("Play → finish the target → click the reward to claim. Each mission gives 1 energy; the chest gives 3.")
+        let total = missions.reduce(0) { $0 + $1.goal }
+        let progress = missions.indices.reduce(0) { $0 + min(missions[$1].goal, store.eventProgress($1)) }
+        eventProgressBar.doubleValue = total == 0 ? 0 : Double(progress) / Double(total)
+        let count = store.eventCompleteCount
+        let ordinary = "\(count)/4 " + L("missions complete")
+        eventStatus.stringValue = event.map { e in
+            switch e.name {
+            case "Boss Battle": return "🐉 " + L("Dragon HP") + " \(1000 - count * 250)/1000"
+            case "Economic Crisis": return "📈 " + L("Recovery") + " \(count * 25)%"
+            case "The Great Heist": return "🔐 " + (0..<4).map { $0 < count ? String([7,2,9,4][$0]) : "?" }.joined(separator: " ")
+            case "Gold Rush": return "💎 \(progress)/\(total) " + L(e.unit)
+            case "Blackout": return (0..<4).map { store.eventProgress($0) >= missions[$0].goal ? "💡" : "🌑" }.joined(separator: "  ") + "  \(count)/4 " + L(e.unit)
+            case "Championship Day": return (0..<4).map { store.eventProgress($0) >= missions[$0].goal ? "🏅" : "○" }.joined(separator: "  ") + "  \(count)/4"
+            case "Mystery Day": return (0..<4).map { store.eventClaimed($0) ? "🎉" : "🎁" }.joined(separator: "  ") + "  \(count)/4"
+            default: return e.icon + " " + ordinary + " · " + L(e.unit)
+            }
+        } ?? L("Not drawn yet")
+        for i in 0..<4 {
+            let available = missions.indices.contains(i)
+            taskLabels[i].isHidden = !available; taskButtons[i].isHidden = !available; eventPlayButtons[i].isHidden = !available
+            guard available else { continue }
+            let mission = missions[i], done = min(mission.goal, store.eventProgress(i))
+            let score = mission.minimum > 0 ? " · " + String(format: L("base coins ≥%d"), mission.minimum) : ""
+            let cost = mission.game == .deal && !store.dealPlayedToday ? 0 : mission.game.energyCost
+            taskLabels[i].stringValue = (store.eventClaimed(i) ? "✓ " : "") + L(mission.title) + "\n" + L(mission.game.rawValue) + " · \(done)/\(mission.goal) · ⚡\(cost)" + score
+            eventPlayButtons[i].isEnabled = !store.eventLocked(i) && done < mission.goal
+            eventPlayButtons[i].title = store.eventLocked(i) ? L("Locked") : L("Play")
+            taskButtons[i].title = store.eventClaimed(i) ? L("✓ Collected") : event?.name == "Mystery Day" ? L("Reveal") : "+" + Num.short(store.eventReward(i)) + " 💰"
+            taskButtons[i].isEnabled = store.eventReady(i)
         }
-        taskLabels[list.count].stringValue = "🎁  " + L("Finish all four")
-        taskButtons[list.count].title = store.allTasksClaimed ? L("✓ Collected") : String(format: L("%d 💰 + %d ⚡"), GameStore.allTasksCoins, GameStore.allTasksEnergy)
-        taskButtons[list.count].isEnabled = store.allTasksReady
-        if let index = Self.sections.firstIndex(of: "Tasks") { picker?.setLabel(L("Tasks") + (store.giftWaiting(logs: logs) ? " 🎁" : ""), forSegment: index) }
+        taskLabels[4].isHidden = event == nil; taskButtons[4].isHidden = event == nil
+        taskLabels[4].stringValue = "🎁 " + (event.map { L($0.chest) } ?? "") + "\n" + L("Claim all four missions first")
+        taskButtons[4].title = store.eventFinished ? L("✓ Collected") : "+" + Num.short(store.eventReward(4)) + " 💰"
+        taskButtons[4].isEnabled = store.eventChestReady
+        let collection = store.eventCollection
+        eventCollectionLabel.stringValue = L("Event collection") + " · \(collection.count)/10\n" + WorldEvent.all.map { collection[$0.name, default: 0] > 0 ? $0.icon + "✓" : $0.icon + "○" }.joined(separator: "  ")
+        eventCollectionLabel.toolTip = WorldEvent.all.map { L($0.name) + ": \(collection[$0.name, default: 0])" }.joined(separator: "\n")
+        if let index = Self.sections.firstIndex(of: "Tasks") { picker?.setLabel(L("Events") + (store.giftWaiting(logs: logs) ? " 🎁" : ""), forSegment: index) }
         checkLabel.stringValue = "📅  " + (store.checkInReady ? String(format: L("Daily check-in  ·  day %d"), store.nextStreak) : String(format: L("Checked in  ·  day %d of your streak"), store.streak))
         checkButton?.title = store.checkInReady ? String(format: L("%d 💰 + %d ⚡"), GameStore.checkInCoins(day: store.nextStreak), GameStore.checkInEnergy(day: store.nextStreak)) : L("✓ Collected")
         checkButton?.isEnabled = store.checkInReady
@@ -2423,9 +2526,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let now = Date(), midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86400)
         let hours = Int(midnight.timeIntervalSince(now)) / 3600 + 1
         taskReset.textColor = .secondaryLabelColor
-        taskReset.stringValue = String(format: L("New tasks in about %d h. Each task gives 1 energy; all four give 3 extra."), hours)
-        let collected = list.filter { store.taskClaimed($0) }.count
-        hubTasks?.title = String(format: L("Today's tasks: %d of 4 collected"), collected) + (store.giftWaiting(logs: logs) ? "  🎁" : "")
+        taskReset.stringValue = String(format: L("New event in about %d h. Claim each mission for 1 energy; the chest gives 3 extra."), hours)
+        hubTasks?.title = event.map { $0.icon + " " + L($0.name) + " · \(count)/4" } ?? L("Draw today’s event")
     }
 
     // MARK: Snack Grab
@@ -2479,7 +2581,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         grabView.game = game
         if game.over {
             grabTimer?.invalidate(); grabTimer = nil
-            let paid = pay(GrabGame.reward(score: game.score) + game.bonusCoins, tired: grabTired)
+            let paid = pay(GrabGame.reward(score: game.score) + game.bonusCoins, tired: grabTired, eventGame: .grab)
             grabNote.stringValue = String(format: L("Time is up. %d treats, +%d 💰"), game.score, paid)
             if game.score > store.record("grab") {
                 store.setRecord("grab", game.score)
@@ -2544,13 +2646,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func endGomoku(_ game: Gomoku) {
         switch game.winner {
         case 1:
-            gomokuNote.stringValue = String(format: L("Five in a row! You win. +%d 💰"), pay(gomokuEasy ? Gomoku.easyReward : Gomoku.reward, tired: gomokuTired))
+            gomokuNote.stringValue = String(format: L("Five in a row! You win. +%d 💰"), pay(gomokuEasy ? Gomoku.easyReward : Gomoku.reward, tired: gomokuTired, eventGame: .gomoku))
             store.setRecord("gomokuWon", store.record("gomokuWon") + 1)
             onCheer?(nil)
         case 2:
             gomokuNote.stringValue = L("Your rival got five in a row. No coins this time.")
             store.setRecord("gomokuLost", store.record("gomokuLost") + 1)
-        default: gomokuNote.stringValue = String(format: L("The board is full. +%d 💰"), pay(Gomoku.drawReward, tired: gomokuTired))
+        default: gomokuNote.stringValue = String(format: L("The board is full. +%d 💰"), pay(Gomoku.drawReward, tired: gomokuTired, eventGame: .gomoku))
         }
         refreshGomoku()
     }
@@ -2618,7 +2720,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func sudokuSolved(_ puzzle: PatchPuzzle) {
         let seconds = Int(Date().timeIntervalSince(sudokuStart))
-        let paid = pay(PatchPuzzle.reward(size: puzzle.size), tired: sudokuTired)
+        let paid = pay(PatchPuzzle.reward(size: puzzle.size), tired: sudokuTired, eventGame: .sudoku)
         sudokuNote.stringValue = String(format: L("Every row, column and colour has its pet, in %d s. +%d 💰"), seconds, paid)
         store.setRecord("sudoku", store.record("sudoku") + 1)
         onCheer?(nil)
@@ -2706,6 +2808,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let caught = Fishing.best((0..<draws).map { _ in Int.random(in: 0..<Fishing.total) }, level: store.level)
             store.catchFish(caught, half: tiredCast)
             store.recordGameFinish(baseCoins: caught.coins)
+            if !tiredCast && caught.coins > 0 { store.recordEventGame(.fish, score: caught.coins) }
             showPond(.caught(caught.icon))
             let reaction = Date().timeIntervalSince(biteTime), millis = Int((reaction * 1000).rounded())
             let fastest = store.record("reel")

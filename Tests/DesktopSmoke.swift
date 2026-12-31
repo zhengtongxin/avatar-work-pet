@@ -140,6 +140,7 @@ enum DesktopSmoke {
         for language in ["en", "zh"] {
             Lang.choice = language
             let gameStore = GameStore(defaults: prefs)
+            _ = gameStore.drawWorldEvent { _ in 0 }
             let games = GameWindow(store: gameStore)
             games.avatarImage = { Avatar.cat.thumbnail }
             games.avatarName = { Avatar.cat.rawValue }
@@ -147,7 +148,7 @@ enum DesktopSmoke {
                 ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
                 ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),
                 ("Casino", false, "casino"), ("Casino Table", false, "casino-blackjack"),
-                ("Casino Table", true, "casino-texas"), ("Tasks", false, "tasks")
+                ("Casino Table", true, "casino-texas"), ("Tasks", false, "tasks"), ("Guide", false, "guide")
             ] {
                 let panel = games.previewForTests(section: section, management: manage)
                 let fixture = NSWindow(contentRect: panel.bounds, styleMask: .borderless, backing: .buffered, defer: false)

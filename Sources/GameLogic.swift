@@ -1007,9 +1007,9 @@ enum ArcadeEconomy {
     static func nextSpendingMilestone(spent: Int) -> Int? {
         spendingMilestones.first { $0 > max(0, spent) }
     }
-    /// Shop upgrades add up to two more multipliers on top of cumulative spending.
+    /// Every three shop levels add a permanent multiplier, all the way to level 300.
     static func multiplier(stars: Int, spent: Int = 0) -> Int {
-        let shopMultiplier = 1 + min(2, max(0, stars) / 3)
+        let shopMultiplier = 1 + max(0, min(300, stars)) / 3
         return shopMultiplier + spendingMultiplier(spent: spent) - 1
     }
     static func reward(_ base: Int, stars: Int, spent: Int = 0) -> Int {
@@ -1336,6 +1336,65 @@ struct MoleField {
 /// A one-time goal with a coin reward.
 struct Badge { let id: String; let icon: String; let name: String; let need: String; let coins: Int }
 
+// Daily events use real completed games, not clicks, wagers or coins earned.
+enum EventGame: String, CaseIterable {
+    case mine = "Mine", fish = "Fishing", snake = "Snake", match = "Match", sudoku = "Sudoku"
+    case gomoku = "Gomoku", grab = "Grab", moles = "Moles", tiles = "2048"
+    case blackjack = "Blackjack", poker = "Texas Hold’em", banker = "Player / Banker"
+    case deal = "Deal or No Deal", higher = "Higher or Lower", dice = "Lucky Dice"
+    var energyCost: Int {
+        switch self {
+        case .blackjack, .poker, .banker, .tiles: return 0
+        case .deal: return 10 // worst case, today's first round is free
+        default: return 1
+        }
+    }
+}
+
+struct EventMission {
+    let game: EventGame
+    let title: String
+    let goal: Int
+    let minimum: Int
+    init(_ game: EventGame, _ title: String, _ goal: Int = 1, minimum: Int = 0) {
+        self.game = game; self.title = title; self.goal = goal; self.minimum = minimum
+    }
+}
+
+struct WorldEvent {
+    let name: String
+    let icon: String
+    let description: String
+    let unit: String
+    let weight: Int
+    let chest: String
+    let missions: [EventMission]
+    var ordered: Bool { name == "The Great Heist" || name == "Chaos Day" }
+    var rewardFactor: Int { name == "Golden Day" ? 2 : 1 }
+    static let all: [WorldEvent] = [
+        .init(name: "Economic Crisis", icon: "📉", description: "Recover the economy by restoring four sources of activity. Each completed mission restores one quarter of the recovery plan. Your existing balance stays safe.", unit: "Recovery", weight: 12, chest: "Recovery Chest", missions: [
+            .init(.mine, "Restart production", minimum: 1), .init(.match, "Restore trade"), .init(.dice, "Reopen entertainment", 2), .init(.grab, "Rebuild supply", minimum: 1)]),
+        .init(name: "Golden Day", icon: "🌟", description: "Complete four different games to celebrate. Every event mission and the final chest pay double their usual event coins.", unit: "Gold stars", weight: 12, chest: "Golden Chest", missions: [
+            .init(.dice, "Golden roll"), .init(.fish, "Golden catch"), .init(.match, "Golden pair"), .init(.mine, "Golden mine", minimum: 1)]),
+        .init(name: "The Great Heist", icon: "🕵️", description: "Recover four vault digits in order. Finish each challenge before moving to the next. The vault opens when all four digits are revealed.", unit: "Vault digits", weight: 10, chest: "Secret Vault", missions: [
+            .init(.match, "Decode security"), .init(.dice, "Find the combination"), .init(.sudoku, "Crack the lock"), .init(.deal, "Open the vault")]),
+        .init(name: "Boss Battle", icon: "🐉", description: "Each mission removes 250 HP from the dragon. Finish all four to defeat it and earn the treasure. Losing a round never damages your pet.", unit: "Dragon HP", weight: 8, chest: "Dragon Treasure", missions: [
+            .init(.mine, "Break its armor", minimum: 1), .init(.snake, "Dodge its attack", minimum: 1), .init(.grab, "Gather ammunition", minimum: 1), .init(.dice, "Final strike", 2)]),
+        .init(name: "Championship Day", icon: "🏆", description: "Earn medals by reaching the listed base-coin targets, before multipliers. Practice runs do not count.", unit: "Medals", weight: 10, chest: "Champion Trophy", missions: [
+            .init(.snake, "Snake medal", minimum: 2), .init(.grab, "Grab medal", minimum: 2), .init(.mine, "Mining medal", minimum: 2), .init(.match, "Memory medal", minimum: 3)]),
+        .init(name: "Casino Royale", icon: "♠️", description: "Complete four casino challenges at any affordable stake. Results count even if you lose; no high wagers or winning streaks required. Table games use virtual coins only.", unit: "VIP stamps", weight: 12, chest: "VIP Chest", missions: [
+            .init(.blackjack, "Finish a blackjack hand"), .init(.poker, "Finish a poker hand"), .init(.banker, "Finish a Player / Banker hand"), .init(.dice, "Roll the dice")]),
+        .init(name: "Gold Rush", icon: "💎", description: "Collect ten gold fragments across four activities. One eligible finish gives one fragment. Collect all ten to claim the reserve.", unit: "Gold fragments", weight: 10, chest: "Gold Reserve", missions: [
+            .init(.mine, "Mine fragments", 3, minimum: 1), .init(.fish, "River fragments", 3), .init(.dice, "Lucky fragments", 2), .init(.grab, "Hidden fragments", 2, minimum: 1)]),
+        .init(name: "Chaos Day", icon: "🌀", description: "An unpredictable chain of four games awaits. Follow the order shown; each stage unlocks the next. The challenge changes with each draw.", unit: "Chaos seals", weight: 8, chest: "Chaos Chest", missions: [
+            .init(.dice, "Seal one"), .init(.higher, "Seal two"), .init(.match, "Seal three"), .init(.snake, "Seal four", minimum: 1)]),
+        .init(name: "Blackout", icon: "⚡", description: "Restore four districts by completing their repair challenges. Each completed district turns its lights back on.", unit: "Districts restored", weight: 10, chest: "Power Core", missions: [
+            .init(.sudoku, "Control room"), .init(.match, "Substation"), .init(.mine, "Generator", minimum: 1), .init(.grab, "Distribution grid", minimum: 1)]),
+        .init(name: "Mystery Day", icon: "🎁", description: "Unlock four sealed parcels. Individual rewards are revealed as you claim them; finish all four for the grand mystery box.", unit: "Parcels", weight: 8, chest: "Grand Mystery Box", missions: [
+            .init(.fish, "Parcel A"), .init(.dice, "Parcel B"), .init(.match, "Parcel C"), .init(.grab, "Parcel D", minimum: 1)])
+    ]
+}
+
 struct DailyTask { let kind: String; let icon: String; let title: String; let goal: Int; let coins: Int }
 
 enum WeekStats {
@@ -1434,6 +1493,20 @@ final class GameStore {
             if old > 0 { coins += old }
             d.set(true, forKey: "game.economy.v2")
         }
+        if !d.bool(forKey: "game.economy.v7") {
+            let now = Date()
+            let legacyRate = ArcadeEconomy.passiveRate(shopRate, stars: shopStars)
+            let old = pendingShop(now: now, rate: legacyRate, cashierPay: max(3, min(8, legacyRate / 4)))
+            if tillSince > 0 {
+                let time = Int(now.timeIntervalSince1970)
+                if time > tillSince { tillSince = time }
+                if shopStaff[0], ordersSince > 0, time >= ordersSince {
+                    ordersSince = time - min(orderGap - 1, (time - ordersSince) % orderGap)
+                }
+            }
+            if old > 0 { coins += min(old, Int.max - coins) }
+            d.set(true, forKey: "game.economy.v7")
+        }
     }
 
     static func day(_ date: Date = Date()) -> String {
@@ -1444,7 +1517,7 @@ final class GameStore {
     // The old balance stays intact; only future spending counts toward collection status.
     var lifetimeSpent: Int { max(0, d.integer(forKey: "game.lifetimeSpent")) }
     private func recordSpending(_ amount: Int) {
-        if amount > 0 { d.set(lifetimeSpent + amount, forKey: "game.lifetimeSpent") }
+        if amount > 0 { let (sum, overflow) = lifetimeSpent.addingReportingOverflow(amount); d.set(overflow ? Int.max : sum, forKey: "game.lifetimeSpent") }
     }
     static let spendingRanks = [(0, "Member"), (10_000, "Collector"), (100_000, "VIP"), (500_000, "Diamond VIP"), (1_000_000, "Pet Tycoon"), (5_000_000, "Pet Emperor"), (100_000_000, "Superstar collector"), (1_000_000_000_000, "Galactic tycoon"), (50_000_000_000_000, "Coin legend"),
                                       (100_000_000_000_000, "Celestial collector"), (500_000_000_000_000, "Universal tycoon"),
@@ -1530,7 +1603,7 @@ final class GameStore {
         d.set(coins - bet, forKey: "game.coins")
         onChange?(); return true
     }
-    @discardableResult func settleCasino(id: String, returned: Int) -> Int {
+    @discardableResult func settleCasino(id: String, returned: Int, eventGame: EventGame? = nil) -> Int {
         guard d.string(forKey: "game.casino.id") == id else { return 0 }
         let stake = d.integer(forKey: "game.casino.stake")
         let perRoundCap = stake > Int.max / 5 ? Int.max : stake * 5
@@ -1553,6 +1626,7 @@ final class GameStore {
         daily = values
         let (balance, balanceOverflow) = coins.addingReportingOverflow(payout)
         d.set(balanceOverflow ? Int.max : balance, forKey: "game.coins")
+        if let eventGame = eventGame { recordEventGame(eventGame) }
         onChange?()
         return payout
     }
@@ -1579,7 +1653,7 @@ final class GameStore {
             d.set(max(0, newValue), forKey: "game.coins")
             if newValue < before { recordSpending(before - max(0, newValue)) }
             // Coins that come in today count towards the "earn" task.
-            if newValue > before { var values = daily; values["won"] = (values["won"] ?? 0) + newValue - before; daily = values }
+            if newValue > before { var values = daily; let gain = newValue - before; let (sum, overflow) = (values["won"] ?? 0).addingReportingOverflow(gain); values["won"] = overflow ? Int.max : sum; daily = values }
             onChange?()
         }
     }
@@ -1610,6 +1684,90 @@ final class GameStore {
         get { d.integer(forKey: "game.bestTile") }
         set { d.set(newValue, forKey: "game.bestTile") }
     }
+    // MARK: Daily world events
+    var eventIndex: Int? {
+        guard let index = daily["worldEvent"], WorldEvent.all.indices.contains(index) else { return nil }
+        return index
+    }
+    var worldEvent: WorldEvent? { eventIndex.map { WorldEvent.all[$0] } }
+    var eventMissions: [EventMission] {
+        guard let event = worldEvent else { return [] }
+        if event.name == "Chaos Day" {
+            let offset = (daily["eventChaos"] ?? 0) % event.missions.count
+            return Array(event.missions.dropFirst(offset)) + Array(event.missions.prefix(offset))
+        }
+        return event.missions
+    }
+    @discardableResult func drawWorldEvent(_ roll: (Int) -> Int) -> Int {
+        if let index = eventIndex { return index }
+        let prior = d.object(forKey: "game.lastWorldEvent") as? Int
+        let choices = WorldEvent.all.indices.filter { $0 != prior }
+        let total = choices.reduce(0) { $0 + WorldEvent.all[$1].weight }
+        var ticket = min(total - 1, max(0, roll(total)))
+        var chosen = choices[0]
+        for i in choices {
+            if ticket < WorldEvent.all[i].weight { chosen = i; break }
+            ticket -= WorldEvent.all[i].weight
+        }
+        var values = daily
+        values["worldEvent"] = chosen
+        values["eventChaos"] = min(3, max(0, roll(4)))
+        // Existing fortune reward from an upgrade earlier today cannot be claimed twice.
+        if values["fortune"] == nil {
+            values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.fortuneEnergy)
+        }
+        daily = values
+        d.set(chosen, forKey: "game.lastWorldEvent")
+        onChange?()
+        return chosen
+    }
+    func eventProgress(_ index: Int) -> Int { daily["eventProgress\(index)"] ?? 0 }
+    func eventClaimed(_ index: Int) -> Bool { daily["eventClaim\(index)"] == 1 }
+    func eventReady(_ index: Int) -> Bool {
+        eventMissions.indices.contains(index) && eventProgress(index) >= eventMissions[index].goal && !eventClaimed(index)
+    }
+    var eventCompleteCount: Int { eventMissions.indices.filter { eventProgress($0) >= eventMissions[$0].goal }.count }
+    var eventFinished: Bool { daily["eventFinished"] == 1 }
+    var eventChestReady: Bool { worldEvent != nil && !eventFinished && eventCompleteCount == eventMissions.count && eventMissions.indices.allSatisfy { eventClaimed($0) } }
+    var eventCollection: [String: Int] { d.dictionary(forKey: "game.eventCollection") as? [String: Int] ?? [:] }
+    func eventLocked(_ index: Int) -> Bool {
+        worldEvent?.ordered == true && (0..<index).contains { eventProgress($0) < eventMissions[$0].goal }
+    }
+    /// Call only from completed gameplay paths; practice and interrupted rounds never count.
+    func recordEventGame(_ game: EventGame, score: Int = 0) {
+        guard worldEvent != nil else { return }
+        for (i, mission) in eventMissions.enumerated() {
+            guard mission.game == game, !eventLocked(i), score >= mission.minimum, eventProgress(i) < mission.goal else { continue }
+            var values = daily; values["eventProgress\(i)"] = eventProgress(i) + 1; daily = values
+            onChange?()
+            return
+        }
+    }
+    func eventReward(_ index: Int) -> Int {
+        guard let event = worldEvent else { return 0 }
+        let base = index == eventMissions.count ? 80 : event.name == "Mystery Day" ? [12, 24, 18, 36][max(0, min(3, index))] : 12
+        // No effect on casino payouts, return limits or other games.
+        let reward = base * event.rewardFactor * arcadeMultiplier
+        return min(reward, Int.max - coins)
+    }
+    @discardableResult func claimEvent(_ index: Int) -> Int {
+        guard let event = worldEvent else { return 0 }
+        let chest = index == eventMissions.count
+        guard chest ? eventChestReady : eventReady(index) else { return 0 }
+        let paid = eventReward(index)
+        var values = daily
+        values[chest ? "eventFinished" : "eventClaim\(index)"] = 1
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + (chest ? Self.allTasksEnergy : Self.taskEnergy))
+        daily = values
+        if chest {
+            var collection = eventCollection
+            collection[event.name, default: 0] += 1
+            d.set(collection, forKey: "game.eventCollection")
+        }
+        if paid > 0 { coins += paid } else { onChange?() }
+        return paid
+    }
+
     // MARK: Daily tasks
 
     /// Four of these are set each day.
@@ -1703,7 +1861,29 @@ final class GameStore {
         let plain = Self.stations.indices.reduce(0) { $0 + stationRate($1) }
         return plain * (100 + 5 * shopRank + 5 * shopDecor.filter { $0 }.count) / 100
     }
-    var passiveShopRate: Int { ArcadeEconomy.passiveRate(shopRate, stars: shopStars) }
+    /// Owned shop capital is reconstructed from saved levels and purchases, including old upgrades.
+    /// 240 accrued operating hours recover the nominal purchase cost; rush and full-pet bonuses are extra.
+    static let shopPaybackHours = 240
+    static func priceForStation(_ index: Int, level: Int) -> Int {
+        var cost = Double(stations[index].cost)
+        for _ in 0..<max(0, min(stationMax, level)) { cost *= 1.6 }
+        return Int(cost.rounded())
+    }
+    func stationCapital(_ index: Int) -> Int {
+        (0..<shopLevels[index]).reduce(0) { $0 + Self.priceForStation(index, level: $1) } + (shopDishes[index] ? dishCost(index) : 0)
+    }
+    var shopCapital: Int {
+        Self.stations.indices.reduce(0) { $0 + stationCapital($1) }
+        + Self.staff.indices.reduce(0) { $0 + (shopStaff[$1] ? Self.staff[$1].3 : 0) }
+        + Self.decor.indices.reduce(0) { $0 + (shopDecor[$1] ? Self.decor[$1].2 : 0) }
+    }
+    var investmentYield: Int { shopCapital / Self.shopPaybackHours }
+    var passiveShopRate: Int { ArcadeEconomy.passiveRate(shopRate, stars: shopStars) + investmentYield }
+    /// Guaranteed marginal capital income; ordinary base-rate gains are additional.
+    func upgradeYield(_ index: Int) -> Int {
+        guard let price = stationCost(index) else { return 0 }
+        return (shopCapital + price) / Self.shopPaybackHours - investmentYield
+    }
     var arcadeMultiplier: Int { ArcadeEconomy.multiplier(stars: shopStars, spent: lifetimeSpent) }
     func arcadePay(_ base: Int, now: Date = Date()) -> Int {
         let reward = ArcadeEconomy.reward(base, stars: shopStars, spent: lifetimeSpent)
@@ -1717,9 +1897,7 @@ final class GameStore {
     func stationCost(_ index: Int) -> Int? {
         let level = shopLevels[index]
         guard level < Self.stationMax else { return nil }
-        var cost = Double(Self.stations[index].cost)
-        for _ in 0..<level { cost *= 1.6 }
-        return Int(cost.rounded())
+        return Self.priceForStation(index, level: level)
     }
     /// A dish costs three times its station's list price and needs the station at level 3.
     func dishCost(_ index: Int) -> Int { Self.stations[index].cost * 3 }
@@ -1816,7 +1994,7 @@ final class GameStore {
     @discardableResult func collectShop(now: Date = Date()) -> Int {
         let paid = settle(now: now)
         guard paid > 0 else { return 0 }
-        coins += paid
+        coins += min(paid, Int.max - coins)
         noteTill()
         return paid
     }
@@ -1828,13 +2006,14 @@ final class GameStore {
         return min(3, max(0, (Int(now.timeIntervalSince1970) - ordersSince) / orderGap))
     }
     /// Serving a customer pays a quarter of an hour's income, at least 3 coins.
-    var orderPay: Int { max(3, min(8, passiveShopRate / 4)) }
+    var orderPay: Int { max(3, min(8, ArcadeEconomy.passiveRate(shopRate, stars: shopStars) / 4)) + investmentYield / 12 }
     @discardableResult func serveOrder(now: Date = Date()) -> Int {
         let waiting = ordersWaiting(now: now)
         guard waiting > 0 else { return 0 }
         ordersSince = waiting == 3 ? Int(now.timeIntervalSince1970) - 2 * orderGap : ordersSince + orderGap
-        coins += orderPay
-        return orderPay
+        let paid = min(orderPay, Int.max - coins)
+        coins += paid
+        return paid
     }
     /// The cheapest next station level the purse cannot pay for yet: which one, and how many coins short.
     func nextGoal() -> (index: Int, short: Int)? {
@@ -1864,7 +2043,7 @@ final class GameStore {
     var allTasksReady: Bool { !allTasksClaimed && todayTasks.allSatisfy { taskClaimed($0) } }
     /// Something is waiting to be collected.
     func giftWaiting(logs: [Int]) -> Bool {
-        allTasksReady || checkInReady || tillFull() || ordersWaiting() == 3 || todayTasks.contains { taskReady($0, logs: logs) } || Self.badges.contains { badgeReady($0.id) }
+        eventChestReady || eventMissions.indices.contains { eventReady($0) } || checkInReady || tillFull() || ordersWaiting() == 3 || Self.badges.contains { badgeReady($0.id) }
     }
 
     // MARK: Daily check-in
@@ -2140,6 +2319,30 @@ final class GameStore {
     }
     var updateBonusEnergy: Int { max(0, updateEnergyState["balance"] ?? 0) }
     private var regularEnergy: Int { min(Self.energyCap, max(0, daily["energy"] ?? startEnergy)) }
+
+    enum V7Choice: String { case keep, restart }
+    static let v7KeepGift = 88_000_000_000_000
+    static let v7RestartGift = 188_000_000_000_000
+    var v7Choice: V7Choice? { d.string(forKey: "game.v7.choice").flatMap(V7Choice.init(rawValue:)) }
+    /// One irreversible choice per installation. A restart clears game progress only,
+    /// keeping app settings, activity/payroll records, reminders and old gift receipts.
+    @discardableResult func claimV7WelcomeGift(_ choice: V7Choice) -> Int {
+        guard v7Choice == nil, !d.bool(forKey: "game.updateCoinGift.7.0.0") else { return 0 }
+        d.set(choice.rawValue, forKey: "game.v7.choice")
+        if choice == .restart {
+            let previousBuild = updateEnergyState["build"] ?? 0
+            let keepKeys: Set<String> = ["game.v7.choice", "game.economy.v2", "game.economy.v7", "game.basketMigrated"]
+            for key in d.dictionaryRepresentation().keys where key.hasPrefix("game.") && !key.hasPrefix("game.updateCoinGift.") && !keepKeys.contains(key) {
+                d.removeObject(forKey: key)
+            }
+            updateEnergyState = ["build": previousBuild, "balance": 0]
+            d.set(Self.v7RestartGift, forKey: "game.coins")
+            d.set(true, forKey: "game.updateCoinGift.7.0.0")
+            onChange?()
+            return Self.v7RestartGift
+        }
+        return grantUpdateCoinGift(version: "7.0.0", amount: Self.v7KeepGift, existingInstall: true)
+    }
 
     /// A versioned one-time coin gift for people updating an existing installation.
     @discardableResult func grantUpdateCoinGift(version: String, amount: Int, existingInstall: Bool) -> Int {

@@ -44,10 +44,8 @@ final class App: NSObject, NSApplicationDelegate {
         }
         let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
         let existingInstall = prefs.bool(forKey: "welcomed")
+        let updateCoinGifts = chooseV7WelcomeGift(existingInstall: existingInstall)
         let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: existingInstall)
-        let updateCoinGift = gameStore.grantUpdateCoinGift(version: "6.25.6", amount: 100_000_000_000_000, existingInstall: existingInstall)
-        let followUpCoinGift = gameStore.grantUpdateCoinGift(version: "6.25.7", amount: 50_000_000_000_000, existingInstall: existingInstall)
-        let updateCoinGifts = updateCoinGift + followUpCoinGift
         prefs.register(defaults: ["autoUpdates": true, "collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
@@ -83,11 +81,13 @@ final class App: NSObject, NSApplicationDelegate {
         pet.accessory = gameStore.wearing; pet.coins = gameStore.coins; pet.energy = gameStore.energy; pet.hungry = !gameStore.isFull()
         pet.onCoins = { [weak self] in self?.openPlay() }
         pet.onFortune = { [weak self] in
-            guard let self = self, self.gameStore.fortune == nil else { return }
-            _ = self.gameStore.drawDailyFortune { Int.random(in: 0..<$0) }
-            self.refresh()
-            self.pet.play(.pop)
-            self.pet.flash(String(format: L("⚡ +%d  ·  %d energy to play"), GameStore.fortuneEnergy, self.gameStore.energy))
+            guard let self = self else { return }
+            if self.gameStore.eventIndex == nil {
+                self.gameStore.drawWorldEvent { Int.random(in: 0..<$0) }
+                self.refresh()
+                self.pet.play(.pop)
+            }
+            self.openPlaySection("Tasks")
         }
         lastCoins = gameStore.coins
         gameStore.onChange = { [weak self] in
@@ -96,7 +96,7 @@ final class App: NSObject, NSApplicationDelegate {
             let gained = self.gameStore.coins - self.lastCoins
             self.lastCoins = self.gameStore.coins
             if gained > 0 { self.pet.flash(String(format: "💰 +%d", gained), seconds: 2.5); self.ding("Tink") }
-            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.energy = self.gameStore.energy; self.pet.gift = self.gameStore.giftWaiting(logs: self.activity.counts()); self.pet.hungry = !self.gameStore.isFull(); self.playWindow.refresh()
+            self.pet.accessory = self.gameStore.wearing; self.pet.coins = self.gameStore.coins; self.pet.energy = self.gameStore.energy; self.pet.gift = self.gameStore.giftWaiting(logs: self.activity.counts()); self.pet.hungry = !self.gameStore.isFull(); self.pet.fortune = self.fortuneText(); self.playWindow.refresh()
         }
         pet.onToggle = { [weak self] in self?.toggleCollapsed() }
         pet.menu = makeMenu()
@@ -114,10 +114,12 @@ final class App: NSObject, NSApplicationDelegate {
         if updateCoinGifts > 0 || updateGift > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 let message: String
-                if updateCoinGifts > 0 && updateGift > 0 {
-                    message = String(format: L("🎁 Update gifts: +%@ coins · +%d energy"), Num.short(updateCoinGifts), updateGift)
+                if updateCoinGifts > 0 && self?.gameStore.v7Choice == .restart {
+                    message = String(format: L("🎁 V7 fresh start: %@ coins"), Num.short(updateCoinGifts))
+                } else if updateCoinGifts > 0 && updateGift > 0 {
+                    message = String(format: L("🎁 V7 gift: +%@ coins · +%d energy"), Num.short(updateCoinGifts), updateGift)
                 } else if updateCoinGifts > 0 {
-                    message = String(format: L("🎁 Update gift: +%@ coins"), Num.short(updateCoinGifts))
+                    message = String(format: L("🎁 V7 welcome gift: +%@ coins"), Num.short(updateCoinGifts))
                 } else {
                     message = String(format: L("🎁 Update gift: +%d energy"), updateGift)
                 }
@@ -133,6 +135,30 @@ final class App: NSObject, NSApplicationDelegate {
         let clock = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh(); self?.checkDaily() }
         RunLoop.main.add(clock, forMode: .common)
         timer = clock
+    }
+
+    /// Make the one-time irreversible choice before any game window or timer loads.
+    private func chooseV7WelcomeGift(existingInstall: Bool) -> Int {
+        guard gameStore.v7Choice == nil else { return 0 }
+        if !existingInstall && gameStore.coins == 0 && gameStore.shopStars == 0 {
+            return gameStore.claimV7WelcomeGift(.restart)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        while true {
+            let alert = NSAlert()
+            alert.messageText = L("Welcome to Avatar V7!")
+            alert.informativeText = L("Choose your one-time gift. Keep: add 88T coins to your existing balance and preserve all game progress. Restart: erase your balance, shop, upgrades, items, game records and event collections, then start with 188T coins. Your work records and app settings stay unchanged.")
+            alert.addButton(withTitle: L("Keep progress +88T"))
+            alert.addButton(withTitle: L("Restart with 188T"))
+            if alert.runModal() != .alertSecondButtonReturn { return gameStore.claimV7WelcomeGift(.keep) }
+            let confirm = NSAlert()
+            confirm.alertStyle = .critical
+            confirm.messageText = L("Permanently reset game progress?")
+            confirm.informativeText = L("This deletes all existing game progress and replaces your balance with 188T. It cannot be undone. If you want to keep your shop and coins, go back and choose +88T.")
+            confirm.addButton(withTitle: L("Go back"))
+            confirm.addButton(withTitle: L("Erase progress and start over"))
+            if confirm.runModal() == .alertSecondButtonReturn { return gameStore.claimV7WelcomeGift(.restart) }
+        }
     }
 
     /// The right-click menu, in three short groups: things to open, how the pet looks and behaves, and the rest.
@@ -203,7 +229,8 @@ final class App: NSObject, NSApplicationDelegate {
             if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         } catch { alert(error.localizedDescription) }
     }
-    @objc func openPlay() {
+    @objc func openPlay() { openPlaySection(nil) }
+    private func openPlaySection(_ section: String?) {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
         playWindow.avatarName = { [weak self] in self?.avatarChoice ?? "" }
         playWindow.onCheer = { [weak self] line in
@@ -220,7 +247,7 @@ final class App: NSObject, NSApplicationDelegate {
             }
         }
         if !window.isVisible { window.orderFrontRegardless() }
-        playWindow.show(from: pet, rect: pet.bounds)
+        playWindow.show(from: pet, rect: pet.bounds, section: section)
     }
 
     @objc func setLanguage(_ sender: NSMenuItem) {
@@ -309,9 +336,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// Today's fortune as one line, or nil before it is drawn.
     func fortuneText() -> String? {
-        guard let drawn = gameStore.fortune, Fortune.lines.indices.contains(drawn) else { return nil }
-        let line = Fortune.lines[drawn]
-        return "\(Fortune.items[drawn % Fortune.items.count]) \(L(Fortune.levels[line.level]))  ·  \(L(line.text))"
+        guard let event = gameStore.worldEvent else { return nil }
+        return event.icon + " " + L(event.name) + " · \(gameStore.eventCompleteCount)/4"
     }
 
     func refresh() {

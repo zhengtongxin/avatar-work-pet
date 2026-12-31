@@ -318,15 +318,15 @@ import Foundation
         precondition(helped.serve(0, roll) == 1)
         helped.step(0.4, roll)
         precondition(helped.serve(0, roll) == 2 && helped.earned == 8)
-        precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 3)
-        precondition(ArcadeEconomy.reward(10, stars: 17) == 30 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
+        precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 6)
+        precondition(ArcadeEconomy.reward(10, stars: 17) == 60 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
         precondition(ArcadeEconomy.spendingMultiplier(spent: 999) == 1 && ArcadeEconomy.spendingMultiplier(spent: 1_000) == 2)
         precondition(ArcadeEconomy.spendingMultiplier(spent: 50_000_000_000_000) == 13)
         precondition(ArcadeEconomy.spendingMultiplier(spent: 61_000_000_000_000) == 13)
         precondition(ArcadeEconomy.nextSpendingMilestone(spent: 61_000_000_000_000) == 100_000_000_000_000)
-        precondition(ArcadeEconomy.multiplier(stars: 17, spent: 61_000_000_000_000) == 15)
-        precondition(ArcadeEconomy.multiplier(stars: 17, spent: 1_000_000_000_000_000) == 18)
-        precondition(ArcadeEconomy.reward(10, stars: 17, spent: 61_000_000_000_000) == 150)
+        precondition(ArcadeEconomy.multiplier(stars: 17, spent: 61_000_000_000_000) == 18)
+        precondition(ArcadeEconomy.multiplier(stars: 17, spent: 1_000_000_000_000_000) == 21)
+        precondition(ArcadeEconomy.reward(10, stars: 17, spent: 61_000_000_000_000) == 180)
         // Golden snake food and treat combo rewards.
         var golden = SnakeGame.make(roll)
         golden.eaten = 4; golden.food = golden.body[0] + 1
@@ -384,15 +384,15 @@ import Foundation
         precondition(store.ordersWaiting(now: later(65)) == 3 && store.servedByCashier(now: later(65)) == 0 && store.tillCap == 8 * 3600 && store.orderGap == 1200)
         precondition(store.hire(0, now: later(60)) && store.ordersWaiting(now: later(200)) == 0 && store.servedByCashier(now: later(60)) == 3 && store.servedByCashier(now: later(120)) == 6)
         let takings = store.shopPending(now: later(120))
-        precondition(takings == 9 + 6 * store.orderPay && store.collectShop(now: later(120)) == takings && store.servedByCashier(now: later(121)) == 0 && store.taskProgress(7, logs: []) == 1)
+        precondition(takings == store.passiveShopRate + 6 * store.orderPay && store.collectShop(now: later(120)) == takings && store.servedByCashier(now: later(121)) == 0 && store.taskProgress(7, logs: []) == 1)
         precondition(store.hire(1, now: later(120)) && store.tillCap == 12 * 3600 && !store.tillFull(now: later(120 + 719)) && store.tillFull(now: later(120 + 720)))
         precondition(store.hire(2, now: later(120)) && store.orderGap == 720 && store.servedByCashier(now: later(120 + 720)) == 60 && store.servedByCashier(now: later(9999)) == 60)
         // A rush triples 15 minutes, then rests for 4 hours. Big decorations need a bigger shop.
         precondition(store.collectShop(now: later(2000)) > 0 && store.rushWait(now: later(2000)) == 0 && store.startRush(now: later(2000)) && !store.startRush(now: later(2010)))
         precondition(store.rushSecondsLeft(now: later(2005)) == 600 && store.rushWait(now: later(2000 + 239)) == 60 && store.rushWait(now: later(2000 + 240)) == 0)
-        let calm = store.shopRate * 60 / 60
-        precondition(store.shopPending(now: later(2015)) - store.servedByCashier(now: later(2015)) * store.orderPay == store.shopRate * 45 / 60)
-        precondition(store.shopPending(now: later(2060)) - store.servedByCashier(now: later(2060)) * store.orderPay == calm + store.shopRate * 30 / 60)
+        let calm = store.passiveShopRate
+        precondition(store.shopPending(now: later(2015)) - store.servedByCashier(now: later(2015)) * store.orderPay == store.passiveShopRate * 45 / 60)
+        precondition(store.shopPending(now: later(2060)) - store.servedByCashier(now: later(2060)) * store.orderPay == calm + store.passiveShopRate * 30 / 60)
         store.coins = 99_999
         precondition(store.shopRank < 2 && !store.decorate(4, now: later(2060)) && store.decorate(3, now: later(2060)))
         precondition(Num.short(9500) == "9500" && Num.short(12_345) == "12.3k" && Num.short(250_900) == "250k" && Num.short(1_250_000) == "1.2M")
@@ -504,6 +504,95 @@ import Foundation
         precondition(casino.settleCasino(id: beyondCap, returned: 2_000) == 1_000)
         precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
 
+        // V7: all users get the same one-time gift, not a wallet reset or a spend milestone.
+        let v7Key = name + ".V7"
+        let v7Defaults = UserDefaults(suiteName: v7Key)!
+        defer { v7Defaults.removePersistentDomain(forName: v7Key) }
+        let v7 = GameStore(defaults: v7Defaults)
+        precondition(v7.coins == 0 && v7.claimV7WelcomeGift(.keep) == 88_000_000_000_000)
+        precondition(v7.coins == 88_000_000_000_000 && v7.claimV7WelcomeGift(.keep) == 0 && v7.lifetimeSpent == 0)
+        precondition(giftStore.claimV7WelcomeGift(.keep) == 88_000_000_000_000)
+        precondition(giftStore.coins == 288_000_000_012_345 && giftStore.claimV7WelcomeGift(.keep) == 0)
+        precondition(v7.claimV7WelcomeGift(.restart) == 0 && v7.v7Choice == .keep)
+        let restartKey = name + ".V7Restart"
+        let restartDefaults = UserDefaults(suiteName: restartKey)!
+        defer { restartDefaults.removePersistentDomain(forName: restartKey) }
+        let restart = GameStore(defaults: restartDefaults)
+        restart.coins = 200_000_000_000_000
+        restart.shopLevels = [12, 14, 25, 0, 0, 0]
+        restart.xp = 100; restartDefaults.set("zh", forKey: "language")
+        restartDefaults.set(true, forKey: "game.updateCoinGift.6.25.7")
+        precondition(restart.claimV7WelcomeGift(.restart) == 188_000_000_000_000)
+        precondition(restart.coins == 188_000_000_000_000 && restart.shopStars == 0 && restart.xp == 0 && restart.lifetimeSpent == 0)
+        precondition(restartDefaults.string(forKey: "language") == "zh" && restartDefaults.bool(forKey: "game.updateCoinGift.6.25.7"))
+        precondition(restart.claimV7WelcomeGift(.keep) == 0 && restart.claimV7WelcomeGift(.restart) == 0)
+        precondition(GameStore(defaults: restartDefaults).v7Choice == .restart)
+        // Every existing owned level earns an investment return, even if lifetime spending was not tracked.
+        v7.shopLevels = [40, 40, 40, 40, 40, 40]
+        precondition(v7.shopCapital > 1_000_000_000_000 && v7.investmentYield == v7.shopCapital / 240)
+        precondition(v7.arcadeMultiplier == 81 && v7.passiveShopRate >= v7.investmentYield)
+        let cap = v7.shopCapital, rate = v7.passiveShopRate, expectedYield = v7.upgradeYield(5)
+        let price = v7.stationCost(5)!
+        precondition(v7.buyStation(5, now: opening))
+        precondition(v7.shopCapital == cap + price && v7.passiveShopRate >= rate + expectedYield)
+        v7.shopLevels = Array(repeating: 50, count: 6)
+        precondition(v7.shopCapital > cap && v7.arcadeMultiplier >= 101 && v7.passiveShopRate > rate)
+        // All ten events: persistent draws, exact completed-game progress, one-time rewards.
+        precondition(WorldEvent.all.count == 10 && WorldEvent.all.reduce(0) { $0 + $1.weight } == 100)
+        for (index, event) in WorldEvent.all.enumerated() {
+            let key = name + ".Event.\(index)"
+            let eventDefaults = UserDefaults(suiteName: key)!
+            defer { eventDefaults.removePersistentDomain(forName: key) }
+            let eventStore = GameStore(defaults: eventDefaults)
+            var eventDay = "2027-01-01"
+            eventStore.today = { eventDay }
+            let ticket = WorldEvent.all.prefix(index).reduce(0) { $0 + $1.weight }
+            precondition(eventStore.drawWorldEvent { n in min(n - 1, ticket) } == index)
+            let energy = eventStore.energy
+            precondition(eventStore.drawWorldEvent { _ in 0 } == index && eventStore.energy == energy)
+            precondition(event.missions.count == 4 && Set(event.missions.map { $0.game }).count == 4)
+            precondition(event.missions.reduce(0) { $0 + $1.game.energyCost * $1.goal } <= GameStore.energyCap)
+            precondition(eventStore.claimEvent(4) == 0 && eventStore.claimEvent(0) == 0)
+            let missions = eventStore.eventMissions
+            if event.ordered {
+                eventStore.recordEventGame(missions[1].game, score: Int.max)
+                precondition(eventStore.eventProgress(1) == 0)
+            }
+            for (i, mission) in missions.enumerated() {
+                if mission.minimum > 0 {
+                    eventStore.recordEventGame(mission.game, score: mission.minimum - 1)
+                    precondition(eventStore.eventProgress(i) == 0)
+                }
+                for _ in 0..<(mission.goal + 2) { eventStore.recordEventGame(mission.game, score: max(5, mission.minimum)) }
+                precondition(eventStore.eventProgress(i) == mission.goal)
+                let expected = eventStore.eventReward(i)
+                precondition(eventStore.claimEvent(i) == expected && eventStore.claimEvent(i) == 0)
+            }
+            precondition(eventStore.eventChestReady && eventStore.eventCompleteCount == 4)
+            let chest = eventStore.eventReward(4)
+            precondition(eventStore.claimEvent(4) == chest && eventStore.claimEvent(4) == 0)
+            precondition(eventStore.eventCollection[event.name] == 1)
+            let reopened = GameStore(defaults: eventDefaults); reopened.today = { eventDay }
+            precondition(reopened.eventFinished && reopened.eventIndex == index)
+            eventDay = "2027-01-02"
+            precondition(eventStore.eventIndex == nil && !eventStore.eventFinished)
+            precondition(eventStore.drawWorldEvent { _ in 0 } != index && eventStore.eventCollection[event.name] == 1)
+        }
+        // Casino rewards count only once per actual settled wager, never on repeated callbacks.
+        let eventsKey = name + ".CasinoEvent"
+        let eventsDefaults = UserDefaults(suiteName: eventsKey)!
+        defer { eventsDefaults.removePersistentDomain(forName: eventsKey) }
+        let eventsCasino = GameStore(defaults: eventsDefaults)
+        eventsCasino.today = { "2027-01-01" }
+        eventsCasino.coins = 1000
+        _ = eventsCasino.drawWorldEvent { _ in 52 }
+        precondition(eventsCasino.worldEvent?.name == "Casino Royale")
+        let hand = eventsCasino.beginCasino(bet: 10)!
+        precondition(eventsCasino.eventProgress(0) == 0)
+        _ = eventsCasino.settleCasino(id: hand, returned: 0, eventGame: .blackjack)
+        precondition(eventsCasino.eventProgress(0) == 1)
+        _ = eventsCasino.settleCasino(id: hand, returned: 20, eventGame: .blackjack)
+        precondition(eventsCasino.eventProgress(0) == 1)
         store.xp -= 10
         print("Game rules, casino payout cap, miner, sudoku, memory, snake, 2048 and daily limits passed.")
     }
