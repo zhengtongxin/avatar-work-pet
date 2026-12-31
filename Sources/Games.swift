@@ -463,7 +463,7 @@ private final class MoleView: NSView {
     }
 }
 
-/// A picture of the shop: the pet behind its counter, what it sells, who is waiting and how full the till is.
+/// A picture of the shop: the pet behind its counter, what it sells, who is waiting and whether there are takings to collect.
 private final class ShopSceneView: NSView {
     var sign = "" { didSet { needsDisplay = true } }
     var displayIcons: [String] = [] { didSet { needsDisplay = true } }
@@ -1011,7 +1011,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
     private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
     private let hubEnergy = text("", 12, wrap: 400), taskReset = text("", 11, wrap: 400)
-    private let shopTitle = text("", 15, .semibold), shopRate = text("", 12, wrap: 420), tillLabel = text("", 13, .medium), tillBar = ProgressBar()
+    private let shopTitle = text("", 15, .semibold), shopRate = text("", 12, wrap: 420), tillLabel = text("", 13, .medium)
     private let orderLabel = text("", 12, wrap: 420), shopNote = text(" ", 12, wrap: 420)
     private var collectButton: NSButton?, serveButton: NSButton?, stationLabels: [NSTextField] = [], stationButtons: [NSButton] = [], shopTimer: Timer?
     private var stationStats: [NSTextField] = []
@@ -1568,12 +1568,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func shopPage() -> NSView {
-        tillBar.widthAnchor.constraint(equalToConstant: 250).isActive = true
-        tillBar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         let collect = ActionButton("") { [weak self] in
             guard let self = self else { return }
             let paid = self.store.collectShop()
-            if paid > 0 { self.shopNote.stringValue = String(format: L("Till emptied. +%d 💰"), paid); self.refresh() }
+            if paid > 0 { self.shopNote.stringValue = String(format: L("Till emptied. +%@ 💰"), Num.short(paid)); self.refresh() }
         }
         collect.controlSize = .large; collect.widthAnchor.constraint(equalToConstant: 150).isActive = true; collectButton = collect
         let serve = ActionButton("") { [weak self] in
@@ -1600,7 +1598,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         shopScene.widthAnchor.constraint(equalToConstant: 420).isActive = true
         shopScene.heightAnchor.constraint(equalToConstant: 194).isActive = true
-        let service = column([shopScene, shopRate, row([column([tillLabel, tillBar], gap: 4), collect], gap: 10),
+        let service = column([shopScene, shopRate, row([tillLabel, collect], gap: 10),
                               row([orderLabel, serve], gap: 10), rush], gap: 10)
         orderLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
         let cafe = column([cafeHud, cafeProgress, cafeOrder, row(cafeButtons, gap: 6), cafeNote, start], gap: 14)
@@ -1638,7 +1636,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let helper = GameStore.staff[index]
             let name = text(helper.0 + "  " + L(helper.1), 12, .medium, wrap: 240)
             name.alignment = .left
-            let summaries = ["Auto-service · +2 coins/order", "12 h storage · +2 s patience", "Faster arrivals · 10 orders/shift"]
+            let summaries = ["Auto-service · +2 coins/order", "Customer patience +2 s", "Faster arrivals · 10 orders/shift"]
             let benefit = text(L(summaries[index]), 11, wrap: 240)
             benefit.alignment = .left; benefit.textColor = .secondaryLabelColor
             let details = column([name, benefit], gap: 2); details.alignment = .leading
@@ -1753,10 +1751,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         if rate > 0 {
             shopRate.stringValue += "\n" + String(format: L("Shop invested %@ · Capital return +%@/h · Game rewards ×%d"), Num.short(store.shopCapital), Num.short(store.investmentYield), store.arcadeMultiplier)
         }
-        let pending = store.shopPending(), share = store.tillShare()
-        tillBar.value = share
-        shopScene.till = share; shopScene.tillText = rate == 0 ? "" : "💰 " + Num.short(pending)
-        tillLabel.stringValue = rate == 0 ? L("Till: closed") : store.tillFull() ? String(format: L("Till is full: %@ 💰"), Num.short(pending)) : String(format: L("In the till: %@ 💰"), Num.short(pending))
+        let pending = store.shopPending()
+        shopScene.till = pending > 0 ? 0.65 : 0; shopScene.tillText = rate == 0 ? "" : "💰 " + Num.short(pending)
+        tillLabel.stringValue = rate == 0 ? L("Till: closed") : String(format: L("Till: %@ 💰 · No time limit"), Num.short(pending))
         collectButton?.title = String(format: L("Collect %@ 💰"), Num.short(pending)); collectButton?.isEnabled = pending > 0
         let rushLeft = store.rushSecondsLeft(), rushWait = store.rushWait()
         rushButton?.title = rushLeft > 0 ? String(format: L("📣 Rush hour: triple income for %d more min"), (rushLeft + 59) / 60)
@@ -1805,7 +1802,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         } else {
             shopGoal.stringValue = rate > 0 ? L("You can afford an upgrade right now.") : ""
         }
-        if let index = Self.sections.firstIndex(of: "Shop") { picker?.setLabel(L("Shop") + (store.tillFull() || waiting == 3 ? " 🎁" : ""), forSegment: index) }
+        if let index = Self.sections.firstIndex(of: "Shop") { picker?.setLabel(L("Shop") + (waiting == 3 ? " 🎁" : ""), forSegment: index) }
         refreshCafe()
         // While Play is open the till keeps counting up.
         if shopTimer == nil {
@@ -2507,7 +2504,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             ("Player / Banker", "Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager."),
             ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
             ("Mini-games", "Mine: finish a digging session. Fishing: click when a fish bites and sell catches in the basket. Snake: move to collect food. Match: reveal matching pairs. Sudoku: fill the territory puzzle. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles."),
-            ("Shop & pet", "Collect the till, upgrade stations and serve customers for coins. Shop capital adds passive income; the till holds eight hours (12 with a cleaner). Buy food to restore energy and fill your pet. The Pet page shows XP, level, food and owned accessories."),
+            ("Shop & pet", "Collect the till, upgrade stations and serve customers for coins. Shop capital adds passive income; the till has no time limit. Buy food to restore energy and fill your pet. The Pet page shows XP, level, food and owned accessories."),
             ("Event rewards", "Finish the exact game and target shown; you can claim once per mission and once per chest. Event coins use your game multiplier, not wager amounts. Collect all ten event trophy types over time. Existing balances are never removed by events.")
         ]
         let topics = NSPopUpButton(frame: .zero, pullsDown: false)

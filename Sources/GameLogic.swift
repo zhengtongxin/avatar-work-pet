@@ -144,7 +144,7 @@ struct CasinoRound {
     let initialBet: Int
     var stake: Int
     var rivalStake: Int
-    var deck = CasinoRules.deck()
+    var deck: [CasinoCard]
     var player: [CasinoCard] = [], rival: [CasinoCard] = [], board: [CasinoCard] = []
     var street = 0
     private(set) var pokerPersona: PokerPersona = .balanced
@@ -186,11 +186,12 @@ struct CasinoRound {
         return overflow ? Int.max : total
     }
 
-    init(id: String, mode: Mode, bet: Int, playerBet: Bool = true, playerOnButton: Bool = true) {
+    init(id: String, mode: Mode, bet: Int, playerBet: Bool = true, playerOnButton: Bool = true, deck: [CasinoCard] = CasinoRules.deck()) {
+        self.deck = deck
         self.id = id; self.mode = mode; initialBet = bet; stake = bet; rivalStake = bet; self.playerBet = playerBet
         self.playerOnButton = playerOnButton; minimumRaise = bet
-        player = [deck.removeLast(), deck.removeLast()]
-        rival = [deck.removeLast(), deck.removeLast()]
+        player = [self.deck.removeLast(), self.deck.removeLast()]
+        rival = [self.deck.removeLast(), self.deck.removeLast()]
         if mode == .blackjack {
             if CasinoRules.blackjackHand(player) != .ordinary || CasinoRules.blackjackHand(rival) != .ordinary {
                 resolveBlackjack()
@@ -1949,7 +1950,7 @@ final class GameStore {
     static let dishLevel = 3
     /// Helpers, hired once each: (icon, name, what they do, price).
     static let staff = [("🐹", "Hamster cashier", "Automatically serves waiting customers into the till. Adds 2 base coins to every completed cafe order.", 400),
-                        ("🦝", "Raccoon cleaner", "Extends till storage from 8 to 12 hours. Adds 2 seconds of patience to each cafe customer.", 1200),
+                        ("🦝", "Raccoon cleaner", "Adds 2 seconds of patience to each cafe customer.", 1200),
                         ("🦜", "Parrot greeter", "Brings a passive customer every 12 instead of 20 minutes. Raises the cafe shift limit from 8 to 10 orders.", 3000)]
     /// Decorations, bought once each. Every one lifts income by 5%.
     static let decor = [("🪴", "Potted plant", 150), ("🏮", "Paper lantern", 500), ("🖼️", "Painting", 1500), ("⛲", "Fountain", 5000),
@@ -1959,8 +1960,6 @@ final class GameStore {
     /// A rush triples income for 15 minutes and can be called once every 4 hours.
     static let rushSeconds = 900, rushRest = 4 * 3600
     static let stationMax = 50
-    /// The till holds at most this many hours of takings; a cleaner stretches it to 12.
-    static let tillHours = 8
     static let ranks = [(0, "Street stall"), (5, "Corner kiosk"), (12, "Cosy café"), (20, "Busy restaurant"), (35, "Food hall"), (50, "Food empire"), (75, "Regional chain"), (125, "National brand"), (200, "Global franchise"), (300, "World empire")]
 
     var shopLevels: [Int] {
@@ -2020,8 +2019,6 @@ final class GameStore {
         let reward = ArcadeEconomy.reward(base, stars: shopStars, spent: lifetimeSpent)
         return isFull(now: now) ? PetCare.gameBoost(reward) : reward
     }
-    /// Seconds of takings the till can hold.
-    var tillCap: Int { (shopStaff[1] ? 12 : Self.tillHours) * 3600 }
     /// Seconds between customers.
     var orderGap: Int { shopStaff[2] ? 720 : 1200 }
     /// The first level costs the list price; each further level costs 1.6 times the one before.
@@ -2043,7 +2040,7 @@ final class GameStore {
         if ordersSince == 0 { ordersSince = time }
         if tillSince == 0 { tillSince = time }
         recordSpending(min(cost, earned))
-        coins += earned - cost
+        coins += min(earned - cost, Int.max - coins)
         return true
     }
     private func setFlag(_ key: String, _ list: [Bool], _ index: Int) { var next = list; next[index] = true; d.set(next, forKey: key) }
@@ -2091,7 +2088,7 @@ final class GameStore {
     /// Customers the cashier has served since the till was last emptied.
     func servedByCashier(now: Date = Date()) -> Int {
         guard shopStaff[0], shopRate > 0, ordersSince > 0 else { return 0 }
-        return max(0, min(tillCap / orderGap, (Int(now.timeIntervalSince1970) - ordersSince) / orderGap))
+        return max(0, (Int(now.timeIntervalSince1970) - ordersSince) / orderGap)
     }
     /// What is waiting in the till. Time on a shift counts double; a full pet adds a fifth; the cashier's sales are added.
     func shopPending(now: Date = Date()) -> Int {
@@ -2100,18 +2097,19 @@ final class GameStore {
     private func pendingShop(now: Date, rate: Int, cashierPay: Int) -> Int {
         let time = Int(now.timeIntervalSince1970)
         guard shopRate > 0, tillSince > 0, time > tillSince else { return 0 }
-        let plain = min(tillCap, time - tillSince), end = tillSince + plain
+        let plain = time - tillSince, end = time
         let doubled = min(plain, max(0, min(time, shiftUntil) - tillSince))
         // A rush counts three times over, so it adds two more shares for the seconds it covers.
         let rushed = max(0, min(end, rushStart + Self.rushSeconds) - max(tillSince, rushStart))
-        return withBonus(rate * (plain + doubled + 2 * rushed) / 3600, now: now) + servedByCashier(now: now) * cashierPay
-    }
-    /// The till is full: nothing more is earned until it is emptied.
-    func tillFull(now: Date = Date()) -> Bool { shopRate > 0 && tillSince > 0 && Int(now.timeIntervalSince1970) - tillSince >= tillCap }
-    /// How full the till is, 0 to 1.
-    func tillShare(now: Date = Date()) -> Double {
-        guard shopRate > 0, tillSince > 0 else { return 0 }
-        return min(1, Double(Int(now.timeIntervalSince1970) - tillSince) / Double(tillCap))
+        // Divide the full-width product so long absences at high rates don't overflow.
+        let seconds = plain + doubled + 2 * rushed
+        let product = rate.multipliedFullWidth(by: seconds)
+        guard product.high < 1800 else { return Int.max }
+        let base = Int(3600).dividingFullWidth(product).quotient
+        let bonus = isFull(now: now) ? base / 5 : 0
+        let (sales, overflow) = servedByCashier(now: now).multipliedReportingOverflow(by: cashierPay)
+        guard !overflow, bonus <= Int.max - base, sales <= Int.max - base - bonus else { return Int.max }
+        return base + bonus + sales
     }
     /// Takes what is in the till and starts counting again. Returns the amount without adding it to the purse.
     private func settle(now: Date) -> Int {
@@ -2123,7 +2121,7 @@ final class GameStore {
         return paid
     }
     @discardableResult func collectShop(now: Date = Date()) -> Int {
-        let paid = settle(now: now)
+        let paid = min(settle(now: now), Int.max - coins)
         guard paid > 0 else { return 0 }
         coins += min(paid, Int.max - coins)
         noteTill()
@@ -2174,7 +2172,7 @@ final class GameStore {
     var allTasksReady: Bool { !allTasksClaimed && todayTasks.allSatisfy { taskClaimed($0) } }
     /// Something is waiting to be collected.
     func giftWaiting(logs: [Int]) -> Bool {
-        eventChestReady || eventMissions.indices.contains { eventReady($0) } || checkInReady || tillFull() || ordersWaiting() == 3 || Self.badges.contains { badgeReady($0.id) }
+        eventChestReady || eventMissions.indices.contains { eventReady($0) } || checkInReady || ordersWaiting() == 3 || Self.badges.contains { badgeReady($0.id) }
     }
 
     // MARK: Daily check-in

@@ -77,7 +77,8 @@ enum DesktopSmoke {
                 var found: [String] = [], rest = Substring(s)
                 while let at = rest.range(of: "%") {
                     let tail = rest[at.upperBound...]
-                    let end = tail.firstIndex { "@dfs%".contains($0) } ?? tail.endIndex
+                    let end = tail.drop(while: { "0123456789.".contains($0) }).startIndex
+                    guard end < tail.endIndex, "@dfs%".contains(tail[end]) else { rest = tail; continue }
                     if end < tail.endIndex { let mark = String(tail[tail.startIndex...end]); if mark != "%" { found.append(mark) }; rest = tail[tail.index(after: end)...] } else { break }
                 }
                 return found
