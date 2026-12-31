@@ -159,6 +159,30 @@ enum DesktopSmoke {
                 try! image.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("\(filename)-\(language).png"))
                 fixture.contentView = nil; fixture.orderOut(nil)
             }
+            // Rotated Chaos Day must show stage numbers in order in both languages.
+            let chaosKey = name + ".Chaos." + language
+            let chaosPrefs = UserDefaults(suiteName: chaosKey)!
+            defer { chaosPrefs.removePersistentDomain(forName: chaosKey) }
+            let chaos = GameStore(defaults: chaosPrefs)
+            let chaosIndex = WorldEvent.all.firstIndex { $0.name == "Chaos Day" }!
+            let chaosTicket = WorldEvent.all.prefix(chaosIndex).reduce(0) { $0 + $1.weight }
+            _ = chaos.drawWorldEvent { n in n == 4 ? 2 : chaosTicket }
+            let chaosGames = GameWindow(store: chaos)
+            let chaosPanel = chaosGames.previewForTests(section: "Tasks")
+            let labels = children(chaosPanel).compactMap { ($0 as? NSTextField)?.stringValue }
+            let stages = language == "zh" ? ["封印一", "封印二", "封印三", "封印四"] : ["Seal one", "Seal two", "Seal three", "Seal four"]
+            let expectedGames: [EventGame] = [.match, .snake, .dice, .higher]
+            for (i, stage) in stages.enumerated() {
+                precondition(labels.contains { $0.hasPrefix(stage + "\n" + L(expectedGames[i].rawValue) + " · ") },
+                             "Wrong Chaos Day mission label: \(stage), \(language)")
+            }
+            let fixture = NSWindow(contentRect: chaosPanel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            fixture.contentView = chaosPanel; fixture.orderFrontRegardless()
+            chaosPanel.layoutSubtreeIfNeeded()
+            let image = chaosPanel.bitmapImageRepForCachingDisplay(in: chaosPanel.bounds)!
+            chaosPanel.cacheDisplay(in: chaosPanel.bounds, to: image)
+            try! image.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("chaos-\(language).png"))
+            fixture.contentView = nil; fixture.orderOut(nil)
         }
         print("Native salary dashboard, pet layout, activity buttons and game screenshot fixtures passed.")
     }
