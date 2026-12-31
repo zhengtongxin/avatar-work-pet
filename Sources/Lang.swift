@@ -572,6 +572,7 @@ enum Lang {
         "Music box": "音乐盒",
         "Crystal trophy": "水晶奖杯",
         "Golden star": "金色星星",
+        "Pet care": "宠物照顾",
         "Luxury collection": "奢华收藏",
         "Cloud palace": "云端宫殿",
         "Cosmic wardrobe": "星穹衣橱",

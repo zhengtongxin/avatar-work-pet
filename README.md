@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.1 (build 86)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.2 (build 87)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -14,9 +14,11 @@ Shop investment now earns its nominal cost back over 240 accrued operating hours
 
 Blackjack now applies special hands equally to the dealer and player, and neither can draw more than five cards.
 
+Play now has a separate back-navigation row, scrollable pages, a roomier shop scene with dedicated display and product areas, and separate Pet Care and Luxury Collection views.
+
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.1).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.2).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
