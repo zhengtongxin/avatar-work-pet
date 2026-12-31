@@ -6,14 +6,14 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **6.25.6 (build 83)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
+The current release is **6.25.7 (build 84)**. Shop stations can now upgrade beyond level 10, with higher prices and visible rank milestones. The Luxury collection has three high-cost display pieces that appear on the shop scene, and the collection shows owned progress and selected display items.
 
 Mini games, Lucky Dice, Deal or No Deal, and Higher or Lower use reward multipliers that rise with lifetime coins spent, with shop progression adding up to two more multipliers. At 61T spent, the new spending milestones give ×13, with shop progression adding up to two more multipliers for ×15 before the full-pet bonus. Spending continues to scale up to ×18 at 1P. Table-game net winnings are capped at 1T coins per day so mini games remain a worthwhile way to earn. The cap starts from the first round after this update; earlier daily results remain visible and do not block new payouts. Existing coin and energy balances are preserved.
 
-This update gives existing installations a one-time 100T coin gift while keeping their saved balance. Casino daily net profit is capped at 1T coins. Feeding energy does not exceed the 30-point cap; extra feeds still add XP and fullness. The v6.25.1 release adds permanent spending-based game multipliers, extends them beyond 50T, and displays the current multiplier and next spending milestone in the Luxury collection.
+Existing installations receive a one-time 100T coin gift in v6.25.6 and an additional one-time 50T coin gift in v6.25.7, while saved balances are preserved. Casino daily net profit is capped at 1T coins. Feeding is limited to five times per day; its energy reward can exceed the 30-point base pool. The v6.25.1 release adds permanent spending-based game multipliers, extends them beyond 50T, and displays the current multiplier and next spending milestone in the Luxury collection.
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.25.6).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v6.25.7).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
@@ -43,8 +43,8 @@ Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections
 
 - **Coins** pay for pet snacks, accessories, shop upgrades and casino bets. Earn them from games and shop income.
 - **Energy** is the play resource. The overall energy pool is capped at 30. A new day starts with 10 energy plus pet-level bonuses. It naturally restores 1 every 10 minutes up to the natural-recovery limit; a full pet restores it twice as quickly.
-- Logging water, a walk or a toilet break can earn 1 energy, with a shared 30-minute cooldown and up to 15 successful activity rewards per day. Check-in, tasks, fortunes, feeding and successful games can also add energy. All of it respects the 30-energy pool cap.
-- Feeding is limited to 5 times per day. Snacks can award up to 40 energy in total across those feedings, but the 30-energy pool cap still applies. A snack also adds pet XP and keeps the pet full for 6, 12 or 30 hours, depending on the snack.
+- Logging water, a walk or a toilet break can earn 1 energy, with a shared 30-minute cooldown and up to 15 successful activity rewards per day. Check-in, tasks, fortunes and successful games use the 30-energy pool cap. Feeding can add bonus energy above that cap.
+- Feeding is limited to 5 times per day. Snacks can award up to 40 energy in total across those feedings. Any amount above the 30-energy pool is stored as bonus energy. A snack also adds pet XP and keeps the pet full for 6, 12 or 30 hours, depending on the snack.
 - A full pet boosts active game rewards and passive shop income, and doubles natural energy recovery. Pet levels add daily energy and improve fishing luck.
 
 ### Games

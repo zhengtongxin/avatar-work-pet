@@ -456,7 +456,7 @@ import Foundation
         feedingStore.energy = 22
         let feedingNow = Date(timeIntervalSince1970: 1_800_000_000)
         for _ in 0..<5 { precondition(feedingStore.feed(2, now: feedingNow)) }
-        precondition(feedingStore.energy == 30 && feedingStore.feedingEnergyToday == 8 && feedingStore.feedingsToday == 5)
+        precondition(feedingStore.energy == 62 && feedingStore.updateBonusEnergy == 32 && feedingStore.feedingEnergyToday == 40 && feedingStore.feedingsToday == 5)
         let giftDefaults = UserDefaults(suiteName: name + ".UpdateCoinGift")!
         defer { giftDefaults.removePersistentDomain(forName: name + ".UpdateCoinGift") }
         let giftStore = GameStore(defaults: giftDefaults)
@@ -473,6 +473,12 @@ import Foundation
         precondition(giftStore.coins == 150_000_000_012_345)
         precondition(giftStore.grantUpdateCoinGift(version: "6.25.6", amount: updateGiftAmount, existingInstall: true) == 0)
         precondition(giftStore.coins == 150_000_000_012_345)
+        let followUpGiftAmount = 50_000_000_000_000
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.7", amount: followUpGiftAmount, existingInstall: false) == 0)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.7", amount: followUpGiftAmount, existingInstall: true) == followUpGiftAmount)
+        precondition(giftStore.coins == 200_000_000_012_345)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.7", amount: followUpGiftAmount, existingInstall: true) == 0)
+        precondition(giftStore.coins == 200_000_000_012_345)
         // A pre-cap casino day remains visible, but its old net cannot suppress current payouts.
         let casinoDefaults = UserDefaults(suiteName: name + ".Casino")!
         defer { casinoDefaults.removePersistentDomain(forName: name + ".Casino") }
