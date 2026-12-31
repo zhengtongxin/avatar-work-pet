@@ -1818,8 +1818,14 @@ final class GameStore {
     var eventMissions: [EventMission] {
         guard let event = worldEvent else { return [] }
         if event.name == "Chaos Day" {
-            let offset = (daily["eventChaos"] ?? 0) % event.missions.count
-            return Array(event.missions.dropFirst(offset)) + Array(event.missions.prefix(offset))
+            let count = event.missions.count
+            let offset = ((daily["eventChaos"] ?? 0) % count + count) % count
+            let rotated = Array(event.missions.dropFirst(offset)) + Array(event.missions.prefix(offset))
+            // The saved rotation changes the games, not the stage numbers.
+            // Keep progress and claims indexed by the same positions as before.
+            return zip(event.missions, rotated).map { stage, mission in
+                EventMission(mission.game, stage.title, mission.goal, minimum: mission.minimum)
+            }
         }
         return event.missions
     }

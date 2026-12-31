@@ -1,6 +1,58 @@
 import Foundation
 
 @main enum GameTests {
+    static func testChaosDay(defaultsPrefix: String) {
+        let index = WorldEvent.all.firstIndex { $0.name == "Chaos Day" }!
+        let ticket = WorldEvent.all.prefix(index).reduce(0) { $0 + $1.weight }
+        let games: [EventGame] = [.dice, .higher, .match, .snake]
+        let titles = ["Seal one", "Seal two", "Seal three", "Seal four"]
+
+        for offset in games.indices {
+            let key = defaultsPrefix + ".ChaosDay.\(offset)"
+            let defaults = UserDefaults(suiteName: key)!
+            defer { defaults.removePersistentDomain(forName: key) }
+            let store = GameStore(defaults: defaults)
+            store.today = { "2027-01-01" }
+            precondition(store.drawWorldEvent { $0 == games.count ? offset : ticket } == index)
+
+            let expectedGames = games.indices.map { games[($0 + offset) % games.count] }
+            let missions = store.eventMissions
+            precondition(missions.map(\.title) == titles, "Chaos Day seal titles are out of order for rotation \(offset)")
+            precondition(missions.map(\.game) == expectedGames)
+            precondition(missions.map(\.goal) == [1, 1, 1, 1])
+            precondition(missions.map(\.minimum) == expectedGames.map { $0 == .snake ? 1 : 0 })
+
+            for game in expectedGames.dropFirst() { store.recordEventGame(game, score: 1) }
+            precondition(games.indices.map { store.eventProgress($0) } == [0, 0, 0, 0])
+            store.recordEventGame(expectedGames[0], score: 1)
+            let firstReward = store.eventReward(0)
+            precondition(store.claimEvent(0) == firstReward)
+
+            let reopened = GameStore(defaults: defaults)
+            reopened.today = store.today
+            precondition(reopened.drawWorldEvent { _ in preconditionFailure("Chaos Day rerolled on the same day") } == index)
+            precondition(reopened.eventMissions.map(\.game) == expectedGames)
+            precondition(reopened.eventMissions.map(\.title) == titles)
+            precondition(games.indices.map { reopened.eventProgress($0) } == [1, 0, 0, 0])
+            precondition(reopened.eventClaimed(0) && reopened.claimEvent(0) == 0)
+
+            for stage in expectedGames.indices.dropFirst() {
+                let game = expectedGames[stage]
+                if game == .snake {
+                    reopened.recordEventGame(game, score: 0)
+                    precondition(reopened.eventProgress(stage) == 0)
+                }
+                reopened.recordEventGame(game, score: 1)
+                precondition(reopened.eventProgress(stage) == 1)
+                let reward = reopened.eventReward(stage)
+                precondition(reopened.claimEvent(stage) == reward)
+            }
+            let chest = reopened.eventReward(4)
+            precondition(reopened.eventChestReady && reopened.claimEvent(4) == chest)
+            precondition(reopened.eventFinished && reopened.claimEvent(4) == 0)
+        }
+    }
+
     static func main() {
         precondition(Board2048.merge([2, 2, 4, 0]) == ([4, 4, 0, 0], 4))
         precondition(Board2048.merge([2, 2, 2, 2]) == ([4, 4, 0, 0], 8))
@@ -610,6 +662,7 @@ import Foundation
             precondition(eventStore.eventIndex == nil && !eventStore.eventFinished)
             precondition(eventStore.drawWorldEvent { _ in 0 } != index && eventStore.eventCollection[event.name] == 1)
         }
+        testChaosDay(defaultsPrefix: name)
         // Casino rewards count only once per actual settled wager, never on repeated callbacks.
         let eventsKey = name + ".CasinoEvent"
         let eventsDefaults = UserDefaults(suiteName: eventsKey)!
