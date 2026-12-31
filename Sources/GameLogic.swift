@@ -1024,7 +1024,7 @@ enum ArcadeEconomy {
 
 /// Keeps table-game winnings in scale with energy-based mini-game rewards.
 enum CasinoEconomy {
-    static let dailyNetProfitCap = 1_000_000_000_000
+    static let dailyNetProfitCap = 50_000_000_000_000
 
     /// netToday already includes the round's wager and any raises.
     static func allowedReturn(_ requested: Int, netToday: Int, baseline: Int = 0) -> Int {
