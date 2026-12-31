@@ -942,6 +942,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let casinoRivalLabel = text("", 12, .semibold, wrap: 202), casinoPlayerLabel = text("", 12, .semibold, wrap: 202)
     private let casinoBoardLabel = text("", 11, .semibold)
     private var casinoBoardPane: NSView?
+    private var casinoHands: NSStackView?
     private let casinoRivalCards = CasinoCardStrip(), casinoPlayerCards = CasinoCardStrip(), casinoBoardCards = CasinoCardStrip()
     private let casinoStatus = text("", 14, .semibold, wrap: 420)
     private let casinoPayout = text("", 12, .medium, wrap: 420)
@@ -2277,8 +2278,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let boardArea = column([casinoBoardLabel, casinoBoardCards], gap: 3)
         casinoBoardPane = boardArea; boardArea.isHidden = true
         let hands = row([column([casinoRivalLabel, casinoRivalCards], gap: 3),
+                         boardArea,
                          column([casinoPlayerLabel, casinoPlayerCards], gap: 3)], gap: 12)
         hands.alignment = .top
+        casinoHands = hands
         let rules = ActionButton(L("Rules")) { [weak self] in
             guard let self = self else { return }
             let alert = NSAlert()
@@ -2287,7 +2290,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             alert.addButton(withTitle: L("OK")); alert.runModal()
         }
         rules.widthAnchor.constraint(equalToConstant: 84).isActive = true
-        return page(column([casinoMoney, boardArea, hands, casinoStatus, casinoPayout,
+        return page(column([casinoMoney, hands, casinoStatus, casinoPayout,
                     row([casinoStakeField, start, rules], gap: 8), row([one, two, three, four], gap: 6),
                     betRow], gap: 7), header: casinoTitle)
     }
@@ -2360,7 +2363,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoMoney.stringValue = String(format: L("💰 %@ coins · %d rounds played · Net %@"), Num.short(store.coins), store.casinoRoundsToday, Num.short(store.casinoNetToday))
         casinoMoney.toolTip = "Exact balance: \(store.coins) coins · Exact casino net: \(store.casinoNetToday)"
         casinoStakeField.isEnabled = !active
-        casinoBoardPane?.isHidden = casinoMode != .poker
+        let pokerLayout = casinoMode == .poker
+        if !pokerLayout { casinoBoardPane?.isHidden = true }
+        if let hands = casinoHands, hands.orientation != (pokerLayout ? .vertical : .horizontal) {
+            hands.orientation = pokerLayout ? .vertical : .horizontal
+            hands.alignment = pokerLayout ? .centerX : .top
+            hands.spacing = pokerLayout ? 4 : 12
+        }
+        casinoBoardPane?.isHidden = !pokerLayout
         casinoBoardLabel.stringValue = casinoMode == .poker ? L("Community cards") : " "
         let community: [CasinoCard?] = round?.board.map { Optional($0) } ?? []
         let hiddenCommunity: [CasinoCard?] = Array(repeating: nil, count: max(0, 5 - community.count))
