@@ -447,6 +447,17 @@ import Foundation
         var hinted = Sudoku6.make(roll)
         let gap = hinted.cells.firstIndex(where: { $0 == nil })!
         precondition(hinted.reveal(gap) && !hinted.reveal(gap) && hinted.cells[gap] == hinted.solution[gap] && hinted.mistakes == 0)
+        let giftDefaults = UserDefaults(suiteName: name + ".UpdateCoinGift")!
+        defer { giftDefaults.removePersistentDomain(forName: name + ".UpdateCoinGift") }
+        let giftStore = GameStore(defaults: giftDefaults)
+        giftStore.coins = 12_345
+        let updateGiftAmount = 50_000_000_000_000
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: updateGiftAmount, existingInstall: false) == 0)
+        precondition(giftStore.coins == 12_345)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: updateGiftAmount, existingInstall: true) == updateGiftAmount)
+        precondition(giftStore.coins == 50_000_000_012_345)
+        precondition(giftStore.grantUpdateCoinGift(version: "6.25.4", amount: updateGiftAmount, existingInstall: true) == 0)
+        precondition(giftStore.coins == 50_000_000_012_345)
         // A pre-cap casino day remains visible, but its old net cannot suppress current payouts.
         let casinoDefaults = UserDefaults(suiteName: name + ".Casino")!
         defer { casinoDefaults.removePersistentDomain(forName: name + ".Casino") }
@@ -457,14 +468,14 @@ import Foundation
         casinoDefaults.set(["casinoNet": legacyNet - 1_000, "casinoRounds": 669], forKey: "game.daily")
         casinoDefaults.set(UUID().uuidString, forKey: "game.casino.id")
         casinoDefaults.set(1_000, forKey: "game.casino.stake")
-        casinoDefaults.set(100_000_000_000_000, forKey: "game.coins")
+        casinoDefaults.set(2_000_000_000_000, forKey: "game.coins")
         let oldRoundID = casinoDefaults.string(forKey: "game.casino.id")!
-        precondition(casino.settleCasino(id: oldRoundID, returned: 2_000) == 2_000 && casino.coins == 100_000_000_002_000)
+        precondition(casino.settleCasino(id: oldRoundID, returned: 2_000) == 2_000 && casino.coins == 2_000_000_002_000)
         precondition(casino.casinoNetToday == legacyNet + 1_000)
         let cappedRound = casino.beginCasino(bet: 1_000)!
         precondition(casino.settleCasino(id: cappedRound, returned: 2_000) == 2_000)
-        precondition(casino.coins == 100_000_000_003_000 && casino.casinoNetToday == legacyNet + 2_000)
-        let fiftyTrillionCap = CasinoEconomy.dailyNetProfitCap
+        precondition(casino.coins == 2_000_000_003_000 && casino.casinoNetToday == legacyNet + 2_000)
+        let oneTrillionCap = CasinoEconomy.dailyNetProfitCap
         let largeRound = casino.beginCasino(bet: fiftyTrillionCap)!
         precondition(casino.settleCasino(id: largeRound, returned: fiftyTrillionCap * 2 - 2_000) == fiftyTrillionCap * 2 - 2_000)
         precondition(casino.casinoNetToday == legacyNet + fiftyTrillionCap)

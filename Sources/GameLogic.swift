@@ -1024,7 +1024,7 @@ enum ArcadeEconomy {
 
 /// Keeps table-game winnings in scale with energy-based mini-game rewards.
 enum CasinoEconomy {
-    static let dailyNetProfitCap = 50_000_000_000_000
+    static let dailyNetProfitCap = 1_000_000_000_000
 
     /// netToday already includes the round's wager and any raises.
     static func allowedReturn(_ requested: Int, netToday: Int, baseline: Int = 0) -> Int {
@@ -2140,6 +2140,19 @@ final class GameStore {
     }
     var updateBonusEnergy: Int { max(0, updateEnergyState["balance"] ?? 0) }
     private var regularEnergy: Int { min(Self.energyCap, max(0, daily["energy"] ?? startEnergy)) }
+
+    /// A versioned one-time coin gift for people updating an existing installation.
+    @discardableResult func grantUpdateCoinGift(version: String, amount: Int, existingInstall: Bool) -> Int {
+        let key = "game.updateCoinGift.\(version)"
+        guard existingInstall, amount > 0, !d.bool(forKey: key) else { return 0 }
+        d.set(true, forKey: key)
+        let current = coins
+        let (balance, overflow) = current.addingReportingOverflow(amount)
+        let granted = overflow ? max(0, Int.max - max(0, current)) : amount
+        d.set(overflow ? Int.max : balance, forKey: "game.coins")
+        if granted > 0 { onChange?() }
+        return granted
+    }
 
     /// The first launch of a higher build grants 50 energy only once. No reward for downgrades.
     @discardableResult func grantUpdateEnergy(build: Int, existingInstall: Bool) -> Int {

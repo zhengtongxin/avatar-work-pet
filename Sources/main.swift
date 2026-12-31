@@ -43,7 +43,9 @@ final class App: NSObject, NSApplicationDelegate {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
         let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
-        let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: prefs.bool(forKey: "welcomed"))
+        let existingInstall = prefs.bool(forKey: "welcomed")
+        let updateGift = gameStore.grantUpdateEnergy(build: updateBuild, existingInstall: existingInstall)
+        let updateCoinGift = gameStore.grantUpdateCoinGift(version: "6.25.4", amount: 50_000_000_000_000, existingInstall: existingInstall)
         prefs.register(defaults: ["autoUpdates": true, "collapsed": true, "reminderMinutes": 60, "cardWidth": Double(PetView.preferredSize.width), "cardHeight": Double(PetView.preferredSize.height)])
         window = PetWindow(contentRect: pet.bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         pet.collapsed = prefs.bool(forKey: "collapsed")
@@ -107,9 +109,17 @@ final class App: NSObject, NSApplicationDelegate {
             window.setFrameOrigin(NSPoint(x: area.maxX - window.frame.width - 24, y: area.maxY - window.frame.height - 24))
         }
         window.orderFrontRegardless()
-        if updateGift > 0 {
+        if updateCoinGift > 0 || updateGift > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.pet.flash(String(format: L("🎁 Update gift: +%d energy"), updateGift), seconds: 6)
+                let message: String
+                if updateCoinGift > 0 && updateGift > 0 {
+                    message = String(format: L("🎁 Update gifts: +%@ coins · +%d energy"), Num.short(updateCoinGift), updateGift)
+                } else if updateCoinGift > 0 {
+                    message = String(format: L("🎁 Update gift: +%@ coins"), Num.short(updateCoinGift))
+                } else {
+                    message = String(format: L("🎁 Update gift: +%d energy"), updateGift)
+                }
+                self?.pet.flash(message, seconds: 6)
             }
         }
         if firstLaunch { DispatchQueue.main.async { [weak self] in self?.welcome() } }
