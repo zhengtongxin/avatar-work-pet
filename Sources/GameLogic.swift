@@ -2035,7 +2035,7 @@ final class GameStore {
     /// Only the energy actually added to the ordinary pool counts as a feeding reward.
     func feedingEnergyReward(_ index: Int) -> Int {
         guard PetCare.snacks.indices.contains(index), feedingsToday < Self.dailyFeedingLimit else { return 0 }
-        return max(0, min(PetCare.snacks[index].energy, Self.dailyFeedingEnergyLimit - feedingEnergyToday))
+        return max(0, min(PetCare.snacks[index].energy, Self.dailyFeedingEnergyLimit - feedingEnergyToday, Self.energyCap - regularEnergy))
     }
     static let regenInterval = 600
     static let fortuneEnergy = 2
@@ -2245,15 +2245,7 @@ final class GameStore {
         values["feedingCount"] = feedingsToday + 1
         values["feedingEnergy"] = feedingEnergyToday + reward
         values["fed"] = 1
-        let regular = min(Self.energyCap, max(0, values["energy"] ?? startEnergy))
-        let regularReward = min(reward, Self.energyCap - regular)
-        values["energy"] = regular + regularReward
-        let bonusReward = reward - regularReward
-        if bonusReward > 0 {
-            var state = updateEnergyState
-            state["balance"] = updateBonusEnergy + bonusReward
-            updateEnergyState = state
-        }
+        values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + reward)
         // Do not apply the new fed multiplier retroactively to time before feeding.
         values["regenAt"] = values["energy"]! >= energyRegenLimit ? 0 : time
         daily = values

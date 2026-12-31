@@ -457,7 +457,7 @@ import Foundation
         let feedingNow = Date(timeIntervalSince1970: 1_800_000_000)
         for _ in 0..<5 { precondition(feedingStore.feed(2, now: feedingNow)) }
         precondition(feedingStore.feedingsToday == 5 && feedingStore.feedingEnergyToday == 40)
-        precondition(feedingStore.energy == 62)
+        precondition(feedingStore.energy == 30 && feedingStore.feedingEnergyToday == 8 && feedingStore.feedingsToday == 5)
         let giftDefaults = UserDefaults(suiteName: name + ".UpdateCoinGift")!
         defer { giftDefaults.removePersistentDomain(forName: name + ".UpdateCoinGift") }
         let giftStore = GameStore(defaults: giftDefaults)

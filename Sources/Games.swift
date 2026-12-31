@@ -1232,6 +1232,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         coinLabel.toolTip = String(format: L("Exact balance: %@ coins"), String(store.coins))
         let feedingLimitReached = store.feedingsToday >= GameStore.dailyFeedingLimit
         feedingHud.stringValue = String(format: L("Today: %d/%d feedings · %d/%d energy earned"), store.feedingsToday, GameStore.dailyFeedingLimit, store.feedingEnergyToday, GameStore.dailyFeedingEnergyLimit)
+        feedingHud.toolTip = L("Feeding energy stops when the 30-point cap is full. Feedings still give XP and fullness.")
         feedingHud.textColor = feedingLimitReached ? .secondaryLabelColor : .labelColor
         for (index, button) in snackButtons.enumerated() {
             let snack = PetCare.snacks[index]
