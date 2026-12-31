@@ -934,8 +934,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var casinoModePicker: NSSegmentedControl?
     private let casinoStakeField = NSTextField(string: "100")
     private var casinoStart: NSButton?, casinoAction1: NSButton?, casinoAction2: NSButton?, casinoAction3: NSButton?, casinoAction4: NSButton?
-    private var pokerBetButtons: [NSButton] = [], pokerAllInButtons: [NSButton] = []
-    private var pokerBetRow: NSView?, pokerAllInRow: NSView?
+    private var pokerBetButtons: [NSButton] = []
+    private var pokerBetRow: NSView?
     private let casinoMoney = text("", 12, .semibold, wrap: 420)
     private var casinoRulesDetail = ""
     private let casinoRivalLabel = text("", 12, .semibold, wrap: 202), casinoPlayerLabel = text("", 12, .semibold, wrap: 202)
@@ -2265,21 +2265,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             button.controlSize = .large
         }
         pokerBetButtons = (1...3).map { multiplier in
-            let button = ActionButton("") { [weak self] in self?.pokerBet(multiplier: multiplier, allIn: false) }
+            let button = ActionButton("") { [weak self] in self?.pokerBet(multiplier: multiplier) }
             button.widthAnchor.constraint(equalToConstant: 132).isActive = true
             button.controlSize = .large; button.bezelColor = .systemBlue
             return button
         }
-        pokerAllInButtons = (1...3).map { multiplier in
-            let button = ActionButton("") { [weak self] in self?.pokerBet(multiplier: multiplier, allIn: true) }
-            button.widthAnchor.constraint(equalToConstant: 132).isActive = true
-            button.controlSize = .large; button.bezelColor = .systemOrange
-            return button
-        }
-        let betRow = row(pokerBetButtons, gap: 8), allInRow = row(pokerAllInButtons, gap: 8)
-        pokerBetRow = betRow; pokerAllInRow = allInRow
+        let betRow = row(pokerBetButtons, gap: 8)
+        pokerBetRow = betRow
         three.isHidden = true; four.isHidden = true
-        betRow.isHidden = true; allInRow.isHidden = true
+        betRow.isHidden = true
         start.widthAnchor.constraint(equalToConstant: 168).isActive = true
         start.controlSize = .large
         let boardArea = column([casinoBoardLabel, casinoBoardCards], gap: 3)
@@ -2297,7 +2291,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         rules.widthAnchor.constraint(equalToConstant: 84).isActive = true
         return page(column([casinoMoney, boardArea, hands, casinoStatus, casinoPayout,
                     row([casinoStakeField, start, rules], gap: 8), row([one, two, three, four], gap: 6),
-                    betRow, allInRow], gap: 7), header: modes)
+                    betRow], gap: 7), header: modes)
     }
 
     @objc private func pickCasinoMode(_ sender: NSSegmentedControl) {
@@ -2322,13 +2316,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         settleCasinoRound(round)
     }
 
-    private func pokerBet(multiplier: Int, allIn: Bool) {
+    private func pokerBet(multiplier: Int) {
         guard var round = casinoRound, round.mode == .poker, !round.finished else { return }
-        let cost = allIn ? round.pokerAllInAmount(multiplier: multiplier, balance: store.coins)
-                         : (round.pokerRaiseCost(multiplier: multiplier) ?? 0)
+        let cost = round.pokerRaiseCost(multiplier: multiplier) ?? 0
         guard cost > 0, cost <= store.coins, store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
-        if allIn { round.goAllIn(additional: cost) }
-        else { round.advancePoker(raiseBy: multiplier) }
+        round.advancePoker(raiseBy: multiplier)
         settleCasinoRound(round)
     }
 
@@ -2394,7 +2386,6 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoAction3?.isHidden = casinoMode != .poker
         casinoAction4?.isHidden = casinoMode != .poker
         pokerBetRow?.isHidden = casinoMode != .poker
-        pokerAllInRow?.isHidden = casinoMode != .poker
         casinoAction1?.isEnabled = casinoMode == .baccarat ? !active && available : active
         casinoAction2?.isEnabled = casinoMode == .baccarat ? !active && available : active
         casinoAction3?.isEnabled = active && casinoMode == .poker
@@ -2420,10 +2411,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let allInAvailable = active ? (round?.pokerAllInAmount(multiplier: nil, balance: store.coins) ?? 0) : 0
             let callAvailable = min(due, allInAvailable)
             casinoAction1?.title = pendingCall
-                ? (callAvailable < due ? String(format: L("All-in · %@"), Num.short(callAvailable)) : String(format: L("Call +%@"), Num.short(due)))
-                : (active && round?.street == 3 ? L("Showdown") : L("Check"))
+                ? String(format: L("Call +%@"), Num.short(callAvailable))
+                : L("Check")
             casinoAction3?.title = L("Fold")
-            casinoAction4?.title = active ? String(format: L("All-in max · %@"), Num.short(allInAvailable)) : L("All-in max")
+            casinoAction4?.title = active ? String(format: L("All-in · %@"), Num.short(allInAvailable)) : L("All-in")
             casinoAction1?.isEnabled = active && (!pendingCall || callAvailable > 0)
             casinoAction3?.isEnabled = active
             casinoAction4?.isEnabled = active && allInAvailable > 0
@@ -2431,17 +2422,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             for index in 0..<pokerBetButtons.count {
                 let multiplier = index + 1
                 let cost = active ? (round?.pokerRaiseCost(multiplier: multiplier) ?? 0) : 0
-                let sized = active ? (round?.pokerAllInAmount(multiplier: multiplier, balance: store.coins) ?? 0) : 0
                 let label = String(format: L(pendingCall ? "Raise %d×" : "Bet %d×"), multiplier)
                 pokerBetButtons[index].title = cost > 0 ? label + " · " + Num.short(cost) : label
                 pokerBetButtons[index].isEnabled = active && cost > 0 && cost <= store.coins
                 pokerBetButtons[index].toolTip = String(format: L("Total additional wager: %@ coins"), Num.short(cost))
-                let allInLabel = String(format: L("All-in %d×"), multiplier)
-                pokerAllInButtons[index].title = sized > 0 ? allInLabel + " · " + Num.short(sized) : allInLabel
-                pokerAllInButtons[index].isEnabled = active && sized > 0
-                pokerAllInButtons[index].toolTip = String(format: L("Commit %@ coins and run the board if called"), Num.short(sized))
             }
-            casinoRulesDetail = L("Five hidden opponent styles. Bet or raise 1×, 2× or 3× the opening wager plus any call due. Sized all-in or max all-in runs the board if called. Round limit: 10× the opening wager. Five percent commission on winnings.")
+            casinoRulesDetail = L("Five hidden opponent styles. Check or call, bet or raise 1×, 2× or 3× the opening wager plus any call due, or fold. All-in commits the maximum allowed amount and runs the board if called. Showdown is automatic when river betting ends. Round limit: 10× the opening wager. Five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Player · %d"), CasinoRules.baccarat($0.player)) } ?? L("Player")
@@ -2498,7 +2484,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             ("Coins & multipliers", "Earn virtual coins from games and the shop. Every three shop levels add 1× to game rewards; spending milestones add extra multipliers. Shop capital earns its purchase cost back over 240 accrued operating hours, before bonuses. Feeding your pet adds XP and a temporary bonus. Casino table winnings do not use these multipliers."),
             ("Casino", "Blackjack, Texas Hold’em and Player / Banker use virtual coin wagers, not energy. Finish a hand to earn qualifying event progress, regardless of the result. Never wager more than you can afford in the game. Daily table-game net profit is capped at 1T coins."),
             ("Blackjack", "Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10."),
-            ("Texas Hold’em", "Five hidden opponent styles. Bet or raise 1×, 2× or 3× the opening wager plus any call due. Sized all-in or max all-in runs the board if called. Round limit: 10× the opening wager. Five percent commission on winnings."),
+            ("Texas Hold’em", "Five hidden opponent styles. Check or call, bet or raise 1×, 2× or 3× the opening wager plus any call due, or fold. All-in commits the maximum allowed amount and runs the board if called. Showdown is automatic when river betting ends. Round limit: 10× the opening wager. Five percent commission on winnings."),
             ("Player / Banker", "Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager."),
             ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
             ("Mini-games", "Mine: finish a digging session. Fishing: click when a fish bites and sell catches in the basket. Snake: move to collect food. Match: reveal matching pairs. Sudoku: fill the territory puzzle. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles."),
