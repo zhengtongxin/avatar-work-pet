@@ -115,6 +115,7 @@ enum Lang {
         "Recovery Chest": "复苏宝箱",
         "Golden Chest": "黄金宝箱",
         "Secret Vault": "秘密保险库",
+        "Vault unlocked!": "保险库已解锁！",
         "Dragon Treasure": "巨龙宝藏",
         "Champion Trophy": "冠军奖杯",
         "VIP Chest": "贵宾宝箱",

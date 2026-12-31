@@ -94,6 +94,50 @@ import Foundation
         }
     }
 
+    static func testGreatHeist(defaultsPrefix: String) {
+        let index = WorldEvent.all.firstIndex { $0.name == "The Great Heist" }!
+        let ticket = WorldEvent.all.prefix(index).reduce(0) { $0 + $1.weight }
+        for code in [37, 9081] {
+            let key = defaultsPrefix + ".Heist.\(code)"
+            let defaults = UserDefaults(suiteName: key)!
+            defer { defaults.removePersistentDomain(forName: key) }
+            let store = GameStore(defaults: defaults)
+            var day = "2027-01-01"
+            store.today = { day }
+            precondition(store.drawWorldEvent { n in n == 10_000 ? code : n == 4 ? 0 : ticket } == index)
+            let digits = [1000, 100, 10, 1].map { String(code / $0 % 10) }
+            precondition(store.eventVaultDigits == ["?", "?", "?", "?"])
+            let missions = store.eventMissions
+            store.recordEventGame(missions[1].game)
+            precondition(store.eventVaultDigits == ["?", "?", "?", "?"])
+            store.recordEventGame(missions[0].game)
+            precondition(store.eventVaultDigits == [digits[0], "?", "?", "?"])
+            let reopened = GameStore(defaults: defaults)
+            reopened.today = { day }
+            precondition(reopened.drawWorldEvent { _ in preconditionFailure("Heist rerolled") } == index)
+            precondition(reopened.eventVaultDigits == [digits[0], "?", "?", "?"])
+            for (i, mission) in missions.enumerated() {
+                reopened.recordEventGame(mission.game)
+                precondition(reopened.eventVaultDigits == Array(digits.prefix(i + 1)) + Array(repeating: "?", count: 3 - i))
+                precondition(reopened.claimEvent(i) > 0 && reopened.claimEvent(i) == 0)
+            }
+            precondition(reopened.eventVaultDigits == digits && reopened.eventChestReady)
+            precondition(reopened.claimEvent(4) > 0 && reopened.claimEvent(4) == 0)
+            precondition(reopened.eventFinished && reopened.eventVaultDigits == digits)
+            day = "2027-01-02"
+            precondition(reopened.eventVaultDigits.isEmpty)
+        }
+        // A heist already drawn before this update must keep the old visible digits.
+        let legacyKey = defaultsPrefix + ".Heist.legacy"
+        let legacyDefaults = UserDefaults(suiteName: legacyKey)!
+        defer { legacyDefaults.removePersistentDomain(forName: legacyKey) }
+        let legacy = GameStore(defaults: legacyDefaults)
+        legacy.today = { "2027-01-01" }
+        legacyDefaults.set("2027-01-01", forKey: "game.day")
+        legacyDefaults.set(["worldEvent": index, "eventProgress0": 1, "eventClaim0": 1], forKey: "game.daily")
+        precondition(legacy.eventVaultDigits == ["7", "?", "?", "?"] && legacy.eventClaimed(0))
+    }
+
     static func main() {
         precondition(Board2048.merge([2, 2, 4, 0]) == ([4, 4, 0, 0], 4))
         precondition(Board2048.merge([2, 2, 2, 2]) == ([4, 4, 0, 0], 8))
@@ -711,6 +755,7 @@ import Foundation
             precondition(eventStore.drawWorldEvent { _ in 0 } != index && eventStore.eventCollection[event.name] == 1)
         }
         testChaosDay(defaultsPrefix: name)
+        testGreatHeist(defaultsPrefix: name)
         // Casino rewards count only once per actual settled wager, never on repeated callbacks.
         let eventsKey = name + ".CasinoEvent"
         let eventsDefaults = UserDefaults(suiteName: eventsKey)!
