@@ -89,7 +89,7 @@ Casino bets use virtual coins, not energy. You can wager up to your current coin
 
 Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
 
-- Stations earn passive coins while you work. Collect them from the till before it fills; staff can extend its capacity.
+- Stations earn passive coins while you work. Passive income and cashier sales keep accumulating until collected, even after days away. The cleaner adds two seconds of customer patience.
 - A 45-second service shift asks you to prepare customer orders in sequence. Serve quickly to build combos and earn tips.
 - Upgrade stations, teach signature dishes, hire a hamster cashier, raccoon cleaner or parrot greeter, and decorate the shop.
 - A **rush** triples shop income for 15 minutes.

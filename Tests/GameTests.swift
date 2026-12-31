@@ -1,6 +1,47 @@
 import Foundation
 
 @main enum GameTests {
+    static func testBlackjackHouseRules() {
+        func deal(_ player: [Int], _ dealer: [Int], _ draws: [Int] = []) -> CasinoRound {
+            var suits: [Int: Int] = [:]
+            let cards = (player + dealer + draws).map { rank -> CasinoCard in
+                let suit = suits[rank, default: 0]
+                suits[rank] = suit + 1
+                return CasinoCard(rank: rank, suit: suit)
+            }
+            return CasinoRound(id: "fixture", mode: .blackjack, bet: 20, deck: Array(cards.reversed()))
+        }
+        let natural = [14, 13], pair = [8, 8], ordinary = [10, 7]
+        for (player, dealer, payout) in [
+            (natural, pair, 50), (pair, natural, 0), (pair, ordinary, 40),
+            (ordinary, pair, 0), (pair, [9, 9], 20), (natural, natural, 20)
+        ] {
+            let round = deal(player, dealer)
+            precondition(round.finished && round.returned == payout)
+        }
+        for (draws, payout, dealerResult) in [
+            ([6, 10], 40, "Dealer four-card 21"),
+            ([4, 2, 5], 60, "Dealer five-card win"),
+            ([4, 5, 7], 100, "Dealer five-card 21")
+        ] {
+            var player = deal([2, 3], ordinary, draws + [10])
+            for _ in draws { player.hit() }
+            player.hit()
+            precondition(player.finished && player.returned == payout && player.deck.count == 1)
+            precondition(player.player.count == draws.count + 2 && player.rival.count == 2)
+            var dealer = deal(ordinary, [2, 3], draws + [10])
+            dealer.stand()
+            precondition(dealer.finished && dealer.returned == 0 && dealer.result == dealerResult)
+            precondition(dealer.rival.count == draws.count + 2 && dealer.deck.count == 1)
+        }
+        var ace = deal([14, 6], ordinary, [5])
+        ace.hit()
+        precondition(CasinoRules.blackjack(ace.player) == 21 && ace.returned == 40)
+        var bust = deal(ordinary, [2, 3], [4, 7, 9, 10])
+        bust.stand()
+        precondition(bust.rival.count == 5 && bust.returned == 40)
+    }
+
     static func testChaosDay(defaultsPrefix: String) {
         let index = WorldEvent.all.firstIndex { $0.name == "Chaos Day" }!
         let ticket = WorldEvent.all.prefix(index).reduce(0) { $0 + $1.weight }
@@ -396,7 +437,7 @@ import Foundation
             precondition(one.x >= 30 && one.x <= 330 && one.y >= 115 && one.y <= 276)
             for other in made.items[(a + 1)...] { precondition(hypot(one.x - other.x, one.y - other.y) >= one.radius + other.radius) }
         }
-        // The shop: buy and upgrade, earn by the hour up to 8 hours, double on a shift, serve customers.
+        // The shop: buy and upgrade, earn by the hour without a time limit, double on a shift, serve customers.
         day = "2027-02-20"
         let opening = Date(timeIntervalSince1970: 1_800_000_000)
         func later(_ minutes: Int) -> Date { opening.addingTimeInterval(Double(minutes) * 60) }
@@ -405,8 +446,9 @@ import Foundation
         precondition(store.shopRate == 0 && store.shopRank == 0 && !store.buyStation(0, now: opening) && store.shopPending(now: later(60)) == 0)
         store.coins = 60
         precondition(store.stationCost(0) == 20 && store.buyStation(0, now: opening) && store.coins == 40 && store.shopRate == 2 && store.stationCost(0) == 32)
-        precondition(store.shopPending(now: later(60)) == 2 && store.shopPending(now: later(300)) == 10 && store.shopPending(now: later(2000)) == 16)
-        precondition(!store.tillFull(now: later(479)) && store.tillFull(now: later(480)) && store.tillShare(now: later(240)) == 0.5)
+        precondition(store.shopPending(now: later(60)) == 2 && store.shopPending(now: later(300)) == 10 && store.shopPending(now: later(2000)) == 66)
+        precondition(store.shopPending(now: later(24 * 60)) == 48)
+        precondition(GameStore(defaults: defaults).shopPending(now: later(7 * 1440)) == 336)
         precondition(store.collectShop(now: later(120)) == 4 && store.coins == 44 && store.collectShop(now: later(120)) == 0)
         // A level bought later banks what was earned first.
         precondition(store.buyStation(0, now: later(180)) && store.coins == 44 + 2 - 32 && store.shopRate == 4 && store.shopStars == 2)
@@ -433,12 +475,13 @@ import Foundation
         precondition(store.shopRate == 6 && store.dishCost(0) == 60 && store.learnDish(0, now: opening) && !store.learnDish(0, now: opening) && store.stationRate(0) == 9 && store.shopRate == 9)
         precondition(store.decorate(0, now: opening) && !store.decorate(0, now: opening) && store.decorate(1, now: opening) && store.shopRate == 9 * 110 / 100)
         // No cashier: customers wait. With one, they are served into the till.
-        precondition(store.ordersWaiting(now: later(65)) == 3 && store.servedByCashier(now: later(65)) == 0 && store.tillCap == 8 * 3600 && store.orderGap == 1200)
+        precondition(store.ordersWaiting(now: later(65)) == 3 && store.servedByCashier(now: later(65)) == 0 && store.orderGap == 1200)
         precondition(store.hire(0, now: later(60)) && store.ordersWaiting(now: later(200)) == 0 && store.servedByCashier(now: later(60)) == 3 && store.servedByCashier(now: later(120)) == 6)
         let takings = store.shopPending(now: later(120))
         precondition(takings == store.passiveShopRate + 6 * store.orderPay && store.collectShop(now: later(120)) == takings && store.servedByCashier(now: later(121)) == 0 && store.taskProgress(7, logs: []) == 1)
-        precondition(store.hire(1, now: later(120)) && store.tillCap == 12 * 3600 && !store.tillFull(now: later(120 + 719)) && store.tillFull(now: later(120 + 720)))
-        precondition(store.hire(2, now: later(120)) && store.orderGap == 720 && store.servedByCashier(now: later(120 + 720)) == 60 && store.servedByCashier(now: later(9999)) == 60)
+        precondition(store.hire(1, now: later(120)) && store.shopStaff[1])
+        precondition(store.servedByCashier(now: later(120 + 1440)) == 72)
+        precondition(store.hire(2, now: later(120)) && store.orderGap == 720 && store.servedByCashier(now: later(120 + 720)) == 60 && store.servedByCashier(now: later(9999)) == 823)
         // A rush triples 15 minutes, then rests for 4 hours. Big decorations need a bigger shop.
         precondition(store.collectShop(now: later(2000)) > 0 && store.rushWait(now: later(2000)) == 0 && store.startRush(now: later(2000)) && !store.startRush(now: later(2010)))
         precondition(store.rushSecondsLeft(now: later(2005)) == 600 && store.rushWait(now: later(2000 + 239)) == 60 && store.rushWait(now: later(2000 + 240)) == 0)
@@ -557,6 +600,11 @@ import Foundation
         precondition(casino.settleCasino(id: beyondCap, returned: trillion * 2) == trillion * 2)
         precondition(casino.casinoNetToday == legacyNet + trillion * 2 + 2_000)
         precondition(casino.settleCasino(id: beyondCap, returned: trillion * 2) == 0)
+
+        let bigBet = casino.beginCasino(bet: 2 * trillion)!
+        precondition(casino.settleCasino(id: bigBet, returned: 4 * trillion) == 4 * trillion)
+        precondition(casino.settleCasino(id: bigBet, returned: 4 * trillion) == 0)
+        testBlackjackHouseRules()
 
         // Hold'em rank order, kickers, river closure and an exact-balance all-in call.
         func card(_ rank: Int, _ suit: Int) -> CasinoCard { CasinoCard(rank: rank, suit: suit) }
