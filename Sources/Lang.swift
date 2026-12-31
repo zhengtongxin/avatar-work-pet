@@ -25,6 +25,14 @@ enum Lang {
     }
 
     static let chinese: [String: String] = [
+        "Overview": "概览",
+        "Cafe shift": "咖啡班次",
+        "Upgrades": "升级",
+        "Staff & decor": "员工与装饰",
+        "Missions": "任务",
+        "Collection & badges": "收藏与徽章",
+        "Rules": "规则",
+        "Back to %@": "返回 %@",
         "Base energy pool: %d (feeding can exceed it)": "基础体力池：%d（喂食可超出）",
         "Bonus energy remaining: %d ⚡": "剩余奖励体力：%d ⚡",
         "Most mini-games cost 1 energy for a rewarded round. Practice rounds do not count toward missions. Energy recharges naturally, through feeding, games, check-in and event rewards. The base energy pool caps at 30. Feeding up to five times a day can exceed 30. Updates no longer award energy.": "多数有奖励的小游戏消耗1体力。练习局不计入任务。体力可自然恢复，也可通过喂食、游戏、签到和活动获得。基础体力池上限30，每天最多喂食5次，喂食体力可以超出30。更新不再赠送体力。",

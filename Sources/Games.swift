@@ -96,6 +96,7 @@ private func verticalViewport(_ content: NSView) -> NSScrollView {
     scroll.drawsBackground = false
     scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = false
     scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true
+    scroll.verticalScrollElasticity = .none; scroll.horizontalScrollElasticity = .none
     let document = FlippedScrollContent(); document.translatesAutoresizingMaskIntoConstraints = false
     scroll.documentView = document
     document.addSubview(content); content.translatesAutoresizingMaskIntoConstraints = false
@@ -103,26 +104,28 @@ private func verticalViewport(_ content: NSView) -> NSScrollView {
         document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
         document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
         document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-        content.topAnchor.constraint(equalTo: document.topAnchor, constant: 12),
+        content.topAnchor.constraint(equalTo: document.topAnchor, constant: 8),
         content.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: 8),
         content.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -8),
         content.centerXAnchor.constraint(equalTo: document.centerXAnchor),
-        content.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16)
+        content.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -10)
     ])
     return scroll
 }
 
 private func column(_ views: [NSView], gap: CGFloat = 10) -> NSStackView {
     let stack = NSStackView(views: views); stack.orientation = .vertical; stack.alignment = .centerX; stack.spacing = gap
+    stack.detachesHiddenViews = true
     return stack
 }
 
 private func row(_ views: [NSView], gap: CGFloat = 8) -> NSStackView {
     let stack = NSStackView(views: views); stack.orientation = .horizontal; stack.alignment = .centerY; stack.spacing = gap
+    stack.detachesHiddenViews = true
     return stack
 }
 
-/// Every Play page has a viewport that fits the available space. Optional section tabs stay visible.
+/// Play content is sized to fit its panel; the viewport is a fallback for unusually short displays or long translations.
 private func page(_ content: NSView, header: NSView? = nil) -> NSView {
     let view = NSView()
     let card = NSBox(); card.boxType = .custom; card.titlePosition = .noTitle; card.cornerRadius = 18
@@ -145,7 +148,7 @@ private func page(_ content: NSView, header: NSView? = nil) -> NSView {
     if let header = header {
         inner.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: inner.topAnchor, constant: 12),
+            header.topAnchor.constraint(equalTo: inner.topAnchor, constant: 8),
             header.centerXAnchor.constraint(equalTo: inner.centerXAnchor),
             scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 4)
         ])
@@ -933,18 +936,21 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var casinoStart: NSButton?, casinoAction1: NSButton?, casinoAction2: NSButton?, casinoAction3: NSButton?, casinoAction4: NSButton?
     private var pokerBetButtons: [NSButton] = [], pokerAllInButtons: [NSButton] = []
     private var pokerBetRow: NSView?, pokerAllInRow: NSView?
-    private let casinoTitle = text("", 20, .bold)
-    private let casinoMoney = text("", 13, .semibold, wrap: 420)
-    private let casinoRulesLabel = text("", 11, wrap: 410)
-    private let casinoRivalLabel = text("", 13, .semibold), casinoPlayerLabel = text("", 13, .semibold)
+    private let casinoMoney = text("", 12, .semibold, wrap: 420)
+    private var casinoRulesDetail = ""
+    private let casinoRivalLabel = text("", 12, .semibold, wrap: 202), casinoPlayerLabel = text("", 12, .semibold, wrap: 202)
     private let casinoBoardLabel = text("", 11, .semibold)
+    private var casinoBoardPane: NSView?
     private let casinoRivalCards = CasinoCardStrip(), casinoPlayerCards = CasinoCardStrip(), casinoBoardCards = CasinoCardStrip()
-    private let casinoStatus = text("", 17, .semibold, wrap: 420)
-    private let casinoPayout = text("", 14, .medium, wrap: 420)
+    private let casinoStatus = text("", 14, .semibold, wrap: 420)
+    private let casinoPayout = text("", 12, .medium, wrap: 420)
     private let hubHud = text("", 13, .medium, wrap: 420)
     private var hubTasks: NSButton?, hintButton: NSButton?
     private let hubToday = text("", 12, wrap: 400), checkLabel = text("", 13)
-    private var checkButton: NSButton?, guide: NSView?, badgeViews: [BadgeView] = []
+    private var checkButton: NSButton?, badgeViews: [BadgeView] = []
+    private var eventMissionsPane: NSView?, eventCollectionPane: NSView?
+    private var guideEntries: [(String, String)] = []
+    private let guideHeading = text("", 18, .bold, wrap: 410), guideBody = text("", 13, wrap: 410)
     private var taskLabels: [NSTextField] = [], taskButtons: [NSButton] = [], eventPlayButtons: [NSButton] = []
     private let eventTitle = text("", 22, .bold, wrap: 410)
     private let eventDescription = text("", 12, wrap: 410)
@@ -1005,7 +1011,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let orderLabel = text("", 12, wrap: 420), shopNote = text(" ", 12, wrap: 420)
     private var collectButton: NSButton?, serveButton: NSButton?, stationLabels: [NSTextField] = [], stationButtons: [NSButton] = [], shopTimer: Timer?
     private var stationStats: [NSTextField] = []
-    private var shopServicePane: NSView?, shopManagementPane: NSView?
+    private var shopServicePane: NSView?, shopCafePane: NSView?, shopManagementPane: NSView?, shopStaffPane: NSView?
     private weak var shopModePicker: NSSegmentedControl?
     private let cafeHud = text("", 13, .semibold, wrap: 420), cafeOrder = text("", 24, .semibold, wrap: 420)
     private let cafeNote = text("", 12, wrap: 420), cafeProgress = ProgressBar()
@@ -1026,6 +1032,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let dealReveal = text("", 13, .semibold, wrap: 420)
     private let dealPayout = text("", 19, .bold, wrap: 420)
     private var dealCases: [NSButton] = [], dealPrizes: [NSTextField] = [], dealStart: NSButton?, dealAccept: NSButton?, dealReject: NSButton?, dealKeep: NSButton?, dealSwap: NSButton?
+    private var dealOfferActions: NSView?, dealFinalActions: NSView?
     private let higherHud = text("", 14, .medium, wrap: 420), higherNote = text("", 13, wrap: 420), higherCard = PlayingCardFace(), higherNextCard = PlayingCardFace()
     private var higherPayoutLabels: [NSTextField] = []
     private var higherNumber: Int?, higherScore = 0, higherActive = false, higherTired = false, higherHigher: NSButton?, higherLower: NSButton?, higherStart: NSButton?
@@ -1072,7 +1079,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         open(section)
         if section == "Sudoku" && sudokuView.puzzle == nil { startSudoku() }
         if section == "Shop", let mode = shopModePicker {
-            mode.selectedSegment = management ? 1 : 0; pickShopMode(mode)
+            mode.selectedSegment = management ? 2 : 0; pickShopMode(mode)
         }
         if section == "Casino Table", let mode = casinoModePicker {
             casinoMode = management ? .poker : .blackjack
@@ -1106,27 +1113,20 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
         tabs.selectTabViewItem(at: start)
         picker = control; tabs.delegate = self
-        control.widthAnchor.constraint(equalToConstant: 440).isActive = true
-        let leave = ActionButton("‹ " + L("Games")) { [weak self] in self?.backToParent() }
-        leave.controlSize = .regular; leave.font = .systemFont(ofSize: 12); back = leave
-        let returnRow = NSView(); returnRow.addSubview(leave); leave.translatesAutoresizingMaskIntoConstraints = false
-        backRow = returnRow
-        NSLayoutConstraint.activate([
-            returnRow.widthAnchor.constraint(equalToConstant: 440),
-            returnRow.heightAnchor.constraint(equalToConstant: 26),
-            leave.leadingAnchor.constraint(equalTo: returnRow.leadingAnchor),
-            leave.centerYAnchor.constraint(equalTo: returnRow.centerYAnchor),
-            leave.trailingAnchor.constraint(lessThanOrEqualTo: returnRow.trailingAnchor)
-        ])
-        let header = column([control, returnRow], gap: 8)
+        control.widthAnchor.constraint(equalToConstant: 400).isActive = true
+        let leave = ActionButton("‹") { [weak self] in self?.backToParent() }
+        leave.controlSize = .regular; leave.font = .systemFont(ofSize: 18, weight: .medium); back = leave
+        leave.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        backRow = leave
+        let header = row([leave, control], gap: 8)
         header.detachesHiddenViews = true
         let root = NSView(frame: frame)
         for view in [header, tabs] as [NSView] { root.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false }
         syncSections()
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
+            header.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
             header.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            tabs.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 10),
+            tabs.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
             tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor), tabs.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
         content = root
@@ -1161,7 +1161,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? 2
         backRow?.isHidden = Self.sections.contains(current)
         let parent = Self.miniGames.contains(current) ? "Mini Games" : Self.casinoPages.contains(current) ? "Casino" : "Games"
-        back?.title = "‹ " + L(parent)
+        let destination = String(format: L("Back to %@"), L(parent))
+        back?.toolTip = destination; back?.setAccessibilityLabel(destination)
     }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
@@ -1198,8 +1199,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func petPage() -> NSView {
         face.imageScaling = .scaleProportionallyUpOrDown
-        face.widthAnchor.constraint(equalToConstant: 96).isActive = true
-        face.heightAnchor.constraint(equalToConstant: 96).isActive = true
+        face.widthAnchor.constraint(equalToConstant: 78).isActive = true
+        face.heightAnchor.constraint(equalToConstant: 78).isActive = true
+        fullLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 310).isActive = true
+        perkLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 310).isActive = true
         xpBar.widthAnchor.constraint(equalToConstant: 220).isActive = true
         xpBar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         snackButtons = PetCare.snacks.indices.map { index in ActionButton("") { [weak self] in self?.feed(index) } }
@@ -1227,8 +1230,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 if bought { self.onCheer?(nil) }
                 self.refresh()
             }
-            button.widthAnchor.constraint(equalToConstant: 204).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 36).isActive = true
+            button.widthAnchor.constraint(equalToConstant: 100).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            button.font = .systemFont(ofSize: 11)
             return button
         }
         let weekly = ActionButton("") { [weak self] in
@@ -1239,23 +1243,24 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         weekly.widthAnchor.constraint(equalToConstant: 410).isActive = true
         weeklyButton = weekly
         let luxuryCards = GameStore.luxuryItems.enumerated().map { index, item in
-            column([text(L(item.name), 12, .medium, wrap: 204), luxuryButtons[index]], gap: 5)
+            column([text(L(item.name), 11, .medium, wrap: 100), luxuryButtons[index]], gap: 3)
         }
         let groups = [("Pet homes", "home"), ("Rare wardrobe", "style"), ("Restaurant themes", "branch")]
-        var luxury: [NSView] = [text(L("Luxury collection"), 17, .semibold), luxuryHud, luxuryReward, luxuryShowcase, luxuryDisplayed]
+        var luxury: [NSView] = [luxuryHud, luxuryReward, luxuryShowcase, luxuryDisplayed]
         for (title, prefix) in groups {
             let indexes = GameStore.luxuryItems.indices.filter { GameStore.luxuryItems[$0].id.hasPrefix(prefix + ".") }
             luxury.append(text(L(title), 12, .semibold))
-            for start in stride(from: 0, to: indexes.count, by: 2) {
-                let views = indexes[start..<min(start + 2, indexes.count)].map { luxuryCards[$0] }
-                luxury.append(row(views, gap: 12))
+            for start in stride(from: 0, to: indexes.count, by: 4) {
+                let views = indexes[start..<min(start + 4, indexes.count)].map { luxuryCards[$0] }
+                luxury.append(row(views, gap: 7))
             }
         }
         luxury += [text(L("Weekly limited collectible"), 12, .semibold), weekly, luxuryNote,
             text(L("Collect and display luxury items in your shop. They do not increase income."), 11, wrap: 410)]
-        let care = column([hat, face, levelLabel, xpBar, coinLabel, fullLabel, perkLabel, text(L("SNACKS"), 11, .semibold), feedingHud] + snacks +
-                           [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 12)
-        let collection = column(luxury, gap: 12)
+        let profile = row([column([hat, face], gap: 0), column([levelLabel, xpBar, coinLabel, fullLabel, perkLabel], gap: 4)], gap: 20)
+        let care = column([profile, text(L("SNACKS"), 11, .semibold), feedingHud] + snacks +
+                           [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 8)
+        let collection = column(luxury, gap: 7)
         petCarePane = care; petCollectionPane = collection; collection.isHidden = true
         let mode = NSSegmentedControl(labels: [L("Pet care"), L("Luxury collection")], trackingMode: .selectOne, target: self, action: #selector(pickPetMode(_:)))
         mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
@@ -1552,9 +1557,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     // MARK: Shop
 
     @objc private func pickShopMode(_ sender: NSSegmentedControl) {
-        shopServicePane?.isHidden = sender.selectedSegment != 0
-        shopManagementPane?.isHidden = sender.selectedSegment != 1
-        let pane = sender.selectedSegment == 0 ? shopServicePane : shopManagementPane
+        let panes = [shopServicePane, shopCafePane, shopManagementPane, shopStaffPane]
+        for (index, pane) in panes.enumerated() { pane?.isHidden = sender.selectedSegment != index }
+        let pane = panes.indices.contains(sender.selectedSegment) ? panes[sender.selectedSegment] : nil
         if let scroll = pane?.enclosingScrollView {
             scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
         }
@@ -1594,9 +1599,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         shopScene.widthAnchor.constraint(equalToConstant: 420).isActive = true
         shopScene.heightAnchor.constraint(equalToConstant: 194).isActive = true
         let service = column([shopScene, shopRate, row([column([tillLabel, tillBar], gap: 4), collect], gap: 10),
-                              orderLabel, serve, rush, cafeHud, cafeProgress, cafeOrder,
-                              row(cafeButtons, gap: 6), cafeNote, start], gap: 10)
-        shopServicePane = service
+                              row([orderLabel, serve], gap: 10), rush], gap: 10)
+        orderLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
+        let cafe = column([cafeHud, cafeProgress, cafeOrder, row(cafeButtons, gap: 6), cafeNote, start], gap: 14)
+        shopServicePane = service; shopCafePane = cafe; cafe.isHidden = true
 
         stationLabels = []; stationStats = []; stationButtons = []; dishButtons = []
         var rows: [NSView] = []
@@ -1620,7 +1626,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             stationLabels.append(label); stationStats.append(stats); stationButtons.append(button)
             rows.append(row([details, dish, button], gap: 6))
         }
-        rows.append(text(L("Staff"), 12, .semibold))
+        var staffRows: [NSView] = [text(L("Staff"), 14, .semibold)]
         staffButtons = GameStore.staff.indices.map { index in
             let button = ActionButton("") { [weak self] in
                 guard let self = self, self.store.hire(index) else { return }
@@ -1642,10 +1648,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 alert.addButton(withTitle: L("OK")); alert.runModal()
             }
             info.toolTip = explanation; info.setAccessibilityLabel(L(helper.1)); info.widthAnchor.constraint(equalToConstant: 28).isActive = true
-            rows.append(row([details, button, info], gap: 6))
+            staffRows.append(row([details, button, info], gap: 6))
             return button
         }
-        rows.append(text(L("Decorations"), 12, .semibold))
+        staffRows.append(text(L("Decorations"), 14, .semibold))
         decorButtons = GameStore.decor.indices.map { index in
             let button = ActionButton("") { [weak self] in
                 guard let self = self, self.store.decorate(index) else { return }
@@ -1654,13 +1660,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             button.controlSize = .small; button.font = .systemFont(ofSize: 11); button.widthAnchor.constraint(equalToConstant: 67).isActive = true
             return button
         }
-        rows.append(row(decorButtons, gap: 3))
+        staffRows.append(row(decorButtons, gap: 3))
         shopGoal.textColor = .secondaryLabelColor
-        let management = column([shopTitle] + rows + [shopGoal], gap: 10)
+        let management = column([shopTitle] + rows + [shopGoal], gap: 8)
+        let staffing = column(staffRows, gap: 12)
         shopManagementPane = management; management.isHidden = true
-        let mode = NSSegmentedControl(labels: [L("Cafe service"), L("Manage shop")], trackingMode: .selectOne, target: self, action: #selector(pickShopMode(_:)))
+        shopStaffPane = staffing; staffing.isHidden = true
+        let mode = NSSegmentedControl(labels: [L("Overview"), L("Cafe shift"), L("Upgrades"), L("Staff & decor")], trackingMode: .selectOne, target: self, action: #selector(pickShopMode(_:)))
         shopModePicker = mode; mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
-        return page(column([service, management, shopNote], gap: 10), header: mode)
+        return page(column([service, cafe, management, staffing, shopNote], gap: 8), header: mode)
     }
 
     private func startCafe() {
@@ -1964,7 +1972,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         dealCases = (0..<12).map { index in
             let button = ActionButton(String(format: "💼 %02d", index + 1)) { [weak self] in self?.pressDealCase(index) }
             button.widthAnchor.constraint(equalToConstant: 96).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 33).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 28).isActive = true
             return button
         }
         let start = ActionButton("") { [weak self] in self?.startDeal() }; dealStart = start
@@ -1973,19 +1981,19 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let keep = ActionButton(L("Keep my case")) { [weak self] in self?.finishDeal(swap: false) }; dealKeep = keep
         let swap = ActionButton(L("Swap cases")) { [weak self] in self?.finishDeal(swap: true) }; dealSwap = swap
         dealPrizes = DealRound.prizes.sorted().map { _ in
-            let label = text("", 13, .medium)
-            label.widthAnchor.constraint(equalToConstant: 112).isActive = true
+            let label = text("", 12, .medium)
+            label.widthAnchor.constraint(equalToConstant: 96).isActive = true
             return label
         }
-        let prizeLeft = column(Array(dealPrizes[0..<6]), gap: 3)
-        let prizeRight = column(Array(dealPrizes[6..<12]), gap: 3)
-        let prizeTable = column([text(L("Prize board · crossed out = opened"), 12, .semibold),
-                                 row([prizeLeft, prizeRight], gap: 25)], gap: 5)
+        let prizeRows: [NSView] = (0..<3).map { i in row(Array(dealPrizes[(i * 4)..<(i * 4 + 4)]), gap: 8) }
+        let prizeTable = column([text(L("Prize board · crossed out = opened"), 12, .semibold)] + prizeRows, gap: 3)
+        let offerActions = row([accept, reject], gap: 8), finalActions = row([keep, swap], gap: 8)
+        dealOfferActions = offerActions; dealFinalActions = finalActions
         dealPayout.textColor = .systemGreen
         return page(column([dealHud, row(Array(dealCases[0..<4]), gap: 8),
                             row(Array(dealCases[4..<8]), gap: 8), row(Array(dealCases[8..<12]), gap: 8),
-                            prizeTable, dealOffer, row([accept, reject], gap: 8), row([keep, swap], gap: 8),
-                            dealReveal, dealPayout, dealNote, start], gap: 10))
+                            prizeTable, dealOffer, offerActions, finalActions,
+                            dealReveal, dealPayout, dealNote, start], gap: 7))
     }
 
     private func startDeal() {
@@ -2081,6 +2089,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         dealReject?.isHidden = !active || game?.offer == nil
         dealKeep?.isHidden = !finalChoice
         dealSwap?.isHidden = !finalChoice
+        dealOfferActions?.isHidden = !active || game?.offer == nil
+        dealFinalActions?.isHidden = !finalChoice
         dealReveal.stringValue = ""
         if let game = game, let ownIndex = game.ownIndex, let own = game.own {
             if game.finished {
@@ -2230,9 +2240,15 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         wagerFormatter.minimum = 1
         wagerFormatter.maximum = NSNumber(value: Int.max)
         casinoStakeField.formatter = wagerFormatter
-        for strip in [casinoRivalCards, casinoBoardCards, casinoPlayerCards] {
-            strip.widthAnchor.constraint(equalToConstant: 410).isActive = true
-            strip.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        for strip in [casinoRivalCards, casinoPlayerCards] {
+            strip.widthAnchor.constraint(equalToConstant: 204).isActive = true
+            strip.heightAnchor.constraint(equalToConstant: 58).isActive = true
+        }
+        casinoBoardCards.widthAnchor.constraint(equalToConstant: 410).isActive = true
+        casinoBoardCards.heightAnchor.constraint(equalToConstant: 58).isActive = true
+        for label in [casinoRivalLabel, casinoPlayerLabel] {
+            label.widthAnchor.constraint(equalToConstant: 202).isActive = true
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 26).isActive = true
         }
         let start = ActionButton("") { [weak self] in self?.startCasino() }; casinoStart = start
         let one = ActionButton("") { [weak self] in self?.casinoAct(0) }; casinoAction1 = one
@@ -2266,13 +2282,22 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         betRow.isHidden = true; allInRow.isHidden = true
         start.widthAnchor.constraint(equalToConstant: 168).isActive = true
         start.controlSize = .large
-
-        casinoRulesLabel.textColor = .secondaryLabelColor
-        return page(column([casinoTitle, casinoMoney,
-                    casinoRivalLabel, casinoRivalCards, casinoBoardLabel, casinoBoardCards,
-                    casinoPlayerLabel, casinoPlayerCards, casinoStatus, casinoPayout,
-                    row([casinoStakeField, start], gap: 8), row([one, two, three, four], gap: 6),
-                    betRow, allInRow, casinoRulesLabel], gap: 9), header: modes)
+        let boardArea = column([casinoBoardLabel, casinoBoardCards], gap: 3)
+        casinoBoardPane = boardArea; boardArea.isHidden = true
+        let hands = row([column([casinoRivalLabel, casinoRivalCards], gap: 3),
+                         column([casinoPlayerLabel, casinoPlayerCards], gap: 3)], gap: 12)
+        hands.alignment = .top
+        let rules = ActionButton(L("Rules")) { [weak self] in
+            guard let self = self else { return }
+            let alert = NSAlert()
+            alert.messageText = L(["Blackjack","Texas Hold’em","Player / Banker"][self.casinoMode.rawValue])
+            alert.informativeText = self.casinoRulesDetail
+            alert.addButton(withTitle: L("OK")); alert.runModal()
+        }
+        rules.widthAnchor.constraint(equalToConstant: 84).isActive = true
+        return page(column([casinoMoney, boardArea, hands, casinoStatus, casinoPayout,
+                    row([casinoStakeField, start, rules], gap: 8), row([one, two, three, four], gap: 6),
+                    betRow, allInRow], gap: 7), header: modes)
     }
 
     @objc private func pickCasinoMode(_ sender: NSSegmentedControl) {
@@ -2349,8 +2374,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         casinoMoney.stringValue = String(format: L("💰 %@ coins · %d rounds played · Net %@"), Num.short(store.coins), store.casinoRoundsToday, Num.short(store.casinoNetToday))
         casinoMoney.toolTip = "Exact balance: \(store.coins) coins · Exact casino net: \(store.casinoNetToday)"
         modes.isEnabled = !active; casinoStakeField.isEnabled = !active
-        casinoTitle.stringValue = "♠  " + L(["Blackjack", "Texas Hold’em", "Player / Banker"][casinoMode.rawValue])
-        casinoBoardLabel.isHidden = casinoMode != .poker; casinoBoardCards.isHidden = casinoMode != .poker
+        casinoBoardPane?.isHidden = casinoMode != .poker
         casinoBoardLabel.stringValue = casinoMode == .poker ? L("Community cards") : " "
         let community: [CasinoCard?] = round?.board.map { Optional($0) } ?? []
         let hiddenCommunity: [CasinoCard?] = Array(repeating: nil, count: max(0, 5 - community.count))
@@ -2380,7 +2404,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoRivalLabel.stringValue = finished ? String(format: L("Dealer · %d"), CasinoRules.blackjack(round?.rival ?? [])) : L("Dealer")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Your hand · %d"), CasinoRules.blackjack($0.player)) } ?? L("Your hand")
             casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand")
-            casinoRulesLabel.stringValue = L("Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10.")
+            casinoRulesDetail = L("Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10.")
         case .poker:
             let streets = ["Pre-flop", "Flop", "Turn", "River"]
             casinoBoardLabel.stringValue = L(streets[min(3, round?.street ?? 0)]) + " · " + L("Community cards")
@@ -2417,12 +2441,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 pokerAllInButtons[index].isEnabled = active && sized > 0
                 pokerAllInButtons[index].toolTip = String(format: L("Commit %@ coins and run the board if called"), Num.short(sized))
             }
-            casinoRulesLabel.stringValue = L("Five hidden opponent styles. Bet or raise 1×, 2× or 3× the opening wager plus any call due. Sized all-in or max all-in runs the board if called. Round limit: 10× the opening wager. Five percent commission on winnings.")
+            casinoRulesDetail = L("Five hidden opponent styles. Bet or raise 1×, 2× or 3× the opening wager plus any call due. Sized all-in or max all-in runs the board if called. Round limit: 10× the opening wager. Five percent commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Player · %d"), CasinoRules.baccarat($0.player)) } ?? L("Player")
             casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
-            casinoRulesLabel.stringValue = L("Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager.")
+            casinoRulesDetail = L("Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager.")
         }
         casinoPayout.stringValue = ""
         if let round = round {
@@ -2453,35 +2477,55 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
             }
         }
-        casinoRulesLabel.stringValue += "\n" + String(format: L("Virtual coins only. Table-game net profit is capped at %@ per day. No energy cost or reward multiplier. Unfinished wagers are refunded if the app closes before settlement."), Num.short(CasinoEconomy.dailyNetProfitCap))
+        casinoRulesDetail += "\n" + String(format: L("Virtual coins only. Table-game net profit is capped at %@ per day. No energy cost or reward multiplier. Unfinished wagers are refunded if the app closes before settlement."), Num.short(CasinoEconomy.dailyNetProfitCap))
+        casinoPayout.isHidden = casinoPayout.stringValue.isEmpty
         if active, let round = round, !round.prompt.isEmpty {
             let action = L(round.prompt)
             casinoStatus.stringValue = round.mode == .poker ? action + " · " + String(format: L("Pot %@ coins"), Num.short(round.pokerPot)) : action
         }
     }
 
+    @objc private func pickGuideTopic(_ sender: NSPopUpButton) {
+        guard guideEntries.indices.contains(sender.indexOfSelectedItem) else { return }
+        let entry = guideEntries[sender.indexOfSelectedItem]
+        guideHeading.stringValue = L(entry.0); guideBody.stringValue = L(entry.1)
+    }
+
     private func guidePage() -> NSView {
-        let entries = [
+        guideEntries = [
             ("Start here", "Draw today's event on the pet card or in Events. Follow the four missions, use the Play buttons, then claim each reward and the final chest. Daily progress resets at local midnight."),
             ("Energy", "Most mini-games cost 1 energy for a rewarded round. Practice rounds do not count toward missions. Energy recharges naturally, through feeding, games, check-in and event rewards. The base energy pool caps at 30. Feeding up to five times a day can exceed 30. Updates no longer award energy."),
             ("Coins & multipliers", "Earn virtual coins from games and the shop. Every three shop levels add 1× to game rewards; spending milestones add extra multipliers. Shop capital earns its purchase cost back over 240 accrued operating hours, before bonuses. Feeding your pet adds XP and a temporary bonus. Casino table winnings do not use these multipliers."),
             ("Casino", "Blackjack, Texas Hold’em and Player / Banker use virtual coin wagers, not energy. Finish a hand to earn qualifying event progress, regardless of the result. Never wager more than you can afford in the game. Daily table-game net profit is capped at 1T coins."),
+            ("Blackjack", "Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10."),
+            ("Texas Hold’em", "Five hidden opponent styles. Bet or raise 1×, 2× or 3× the opening wager plus any call due. Sized all-in or max all-in runs the board if called. Round limit: 10× the opening wager. Five percent commission on winnings."),
+            ("Player / Banker", "Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager."),
             ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
             ("Mini-games", "Mine: finish a digging session. Fishing: click when a fish bites and sell catches in the basket. Snake: move to collect food. Match: reveal matching pairs. Sudoku: fill the territory puzzle. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles."),
             ("Shop & pet", "Collect the till, upgrade stations and serve customers for coins. Shop capital adds passive income; the till holds eight hours (12 with a cleaner). Buy food to restore energy and fill your pet. The Pet page shows XP, level, food and owned accessories."),
             ("Event rewards", "Finish the exact game and target shown; you can claim once per mission and once per chest. Event coins use your game multiplier, not wager amounts. Collect all ten event trophy types over time. Existing balances are never removed by events.")
         ]
-        let views = entries.flatMap { title, message -> [NSView] in
-            let heading = text(L(title), 14, .bold, wrap: 408); heading.alignment = .left
-            let detail = text(L(message), 12, wrap: 408); detail.alignment = .left
-            return [heading, detail]
-        }
-        return page(column([text(L("How to play"), 21, .bold)] + views, gap: 12))
+        let topics = NSPopUpButton(frame: .zero, pullsDown: false)
+        topics.addItems(withTitles: guideEntries.map { L($0.0) })
+        topics.target = self; topics.action = #selector(pickGuideTopic(_:))
+        topics.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        guideBody.alignment = .left; guideBody.widthAnchor.constraint(equalToConstant: 410).isActive = true
+        topics.selectItem(at: 0); pickGuideTopic(topics)
+        return page(column([text(L("How to play"), 20, .bold), topics, guideHeading, guideBody], gap: 12))
     }
 
     // MARK: Tasks
 
     private var todayLogs: [Int] { history?(1).last?.counts ?? [] }
+
+    @objc private func pickEventMode(_ sender: NSSegmentedControl) {
+        eventMissionsPane?.isHidden = sender.selectedSegment != 0
+        eventCollectionPane?.isHidden = sender.selectedSegment != 1
+        let pane = sender.selectedSegment == 0 ? eventMissionsPane : eventCollectionPane
+        if let scroll = pane?.enclosingScrollView {
+            scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
+        }
+    }
 
     private func tasksPage() -> NSView {
         checkLabel.alignment = .left
@@ -2519,7 +2563,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             } else { rows.append(row([label, button], gap: 10)) }
         }
         let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide") }
-        rows += [eventCollectionLabel, guide, row([checkLabel, check], gap: 10)]
+        rows += [row([checkLabel, check], gap: 10), guide, taskReset]
         badgeViews = GameStore.badges.map { badge in
             let view = BadgeView()
             view.widthAnchor.constraint(equalToConstant: 66).isActive = true
@@ -2535,7 +2579,13 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             return view
         }
         let half = badgeViews.count / 2
-        return page(column(rows + [text(L("BADGES"), 11, .semibold), row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4), taskNote, taskReset], gap: 12))
+        let missions = column(rows, gap: 8)
+        let collection = column([eventCollectionLabel, text(L("BADGES"), 12, .semibold),
+                                 row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4)], gap: 12)
+        eventMissionsPane = missions; eventCollectionPane = collection; collection.isHidden = true
+        let mode = NSSegmentedControl(labels: [L("Missions"), L("Collection & badges")], trackingMode: .selectOne, target: self, action: #selector(pickEventMode(_:)))
+        mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        return page(column([missions, collection, taskNote], gap: 8), header: mode)
     }
 
     private func openEventMission(_ index: Int) {
@@ -2769,8 +2819,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func sudokuPage() -> NSView {
-        sudokuView.widthAnchor.constraint(equalToConstant: 376).isActive = true
-        sudokuView.heightAnchor.constraint(equalToConstant: 376).isActive = true
+        let side = min(CGFloat(350), max(CGFloat(280), (NSScreen.main?.visibleFrame.height ?? 720) - 320))
+        sudokuView.widthAnchor.constraint(equalToConstant: side).isActive = true
+        sudokuView.heightAnchor.constraint(equalToConstant: side).isActive = true
         sudokuView.onTap = { [weak self] index, ruling in
             guard let self = self, var puzzle = self.sudokuView.puzzle, puzzle.active else { return }
             let mistakes = puzzle.mistakes

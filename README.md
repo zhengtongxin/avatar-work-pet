@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.3 (build 88)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.4 (build 89)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -18,9 +18,11 @@ Play now has a separate back-navigation row, scrollable pages, a roomier shop sc
 
 Texas Hold’em now has five hidden opponent personalities with different risk tolerances, bluff tendencies and bet sizes. Both ordinary wagers and all-in commitments offer 1×, 2× and 3× opening-wager options. Updates no longer grant bonus energy; saved bonus energy and normal earning sources remain available.
 
+Play screens now prioritize one-screen gameplay. Casino hands sit side by side, all betting controls remain visible, and long rules open on demand. Shop has Overview, Cafe shift, Upgrades and Staff & decor views; Events separates missions from collections and badges. The luxury collection and prize board use compact grids. A scrolling fallback remains for unusually short displays.
+
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.3).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.4).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
