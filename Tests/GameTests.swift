@@ -447,6 +447,17 @@ import Foundation
         var hinted = Sudoku6.make(roll)
         let gap = hinted.cells.firstIndex(where: { $0 == nil })!
         precondition(hinted.reveal(gap) && !hinted.reveal(gap) && hinted.cells[gap] == hinted.solution[gap] && hinted.mistakes == 0)
+        let feedingDefaults = UserDefaults(suiteName: name + ".FeedingEnergy")!
+        defer { feedingDefaults.removePersistentDomain(forName: name + ".FeedingEnergy") }
+        let feedingStore = GameStore(defaults: feedingDefaults)
+        feedingStore.today = { "2026-12-31" }
+        feedingDefaults.set("2026-12-31", forKey: "game.day")
+        feedingStore.coins = 1_000
+        feedingStore.energy = 22
+        let feedingNow = Date(timeIntervalSince1970: 1_800_000_000)
+        for _ in 0..<5 { precondition(feedingStore.feed(2, now: feedingNow)) }
+        precondition(feedingStore.feedingsToday == 5 && feedingStore.feedingEnergyToday == 40)
+        precondition(feedingStore.energy == 62)
         let giftDefaults = UserDefaults(suiteName: name + ".UpdateCoinGift")!
         defer { giftDefaults.removePersistentDomain(forName: name + ".UpdateCoinGift") }
         let giftStore = GameStore(defaults: giftDefaults)
@@ -476,12 +487,12 @@ import Foundation
         precondition(casino.settleCasino(id: cappedRound, returned: 2_000) == 2_000)
         precondition(casino.coins == 2_000_000_003_000 && casino.casinoNetToday == legacyNet + 2_000)
         let oneTrillionCap = CasinoEconomy.dailyNetProfitCap
-        let largeRound = casino.beginCasino(bet: fiftyTrillionCap)!
-        precondition(casino.settleCasino(id: largeRound, returned: fiftyTrillionCap * 2 - 2_000) == fiftyTrillionCap * 2 - 2_000)
-        precondition(casino.casinoNetToday == legacyNet + fiftyTrillionCap)
+        let largeRound = casino.beginCasino(bet: oneTrillionCap)!
+        precondition(casino.settleCasino(id: largeRound, returned: oneTrillionCap * 2 - 2_000) == oneTrillionCap * 2 - 2_000)
+        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
         let beyondCap = casino.beginCasino(bet: 1_000)!
         precondition(casino.settleCasino(id: beyondCap, returned: 2_000) == 1_000)
-        precondition(casino.casinoNetToday == legacyNet + fiftyTrillionCap)
+        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
 
         store.xp -= 10
         print("Game rules, casino payout cap, miner, sudoku, memory, snake, 2048 and daily limits passed.")
