@@ -479,7 +479,7 @@ import Foundation
         precondition(giftStore.coins == 200_000_000_012_345)
         precondition(giftStore.grantUpdateCoinGift(version: "6.25.7", amount: followUpGiftAmount, existingInstall: true) == 0)
         precondition(giftStore.coins == 200_000_000_012_345)
-        // A pre-cap casino day remains visible, but its old net cannot suppress current payouts.
+        // Prior daily casino results and new unrestricted payouts are preserved.
         let casinoDefaults = UserDefaults(suiteName: name + ".Casino")!
         defer { casinoDefaults.removePersistentDomain(forName: name + ".Casino") }
         let casino = GameStore(defaults: casinoDefaults)
@@ -496,13 +496,45 @@ import Foundation
         let cappedRound = casino.beginCasino(bet: 1_000)!
         precondition(casino.settleCasino(id: cappedRound, returned: 2_000) == 2_000)
         precondition(casino.coins == 2_000_000_003_000 && casino.casinoNetToday == legacyNet + 2_000)
-        let oneTrillionCap = CasinoEconomy.dailyNetProfitCap
-        let largeRound = casino.beginCasino(bet: oneTrillionCap)!
-        precondition(casino.settleCasino(id: largeRound, returned: oneTrillionCap * 2 - 2_000) == oneTrillionCap * 2 - 2_000)
-        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
-        let beyondCap = casino.beginCasino(bet: 1_000)!
-        precondition(casino.settleCasino(id: beyondCap, returned: 2_000) == 1_000)
-        precondition(casino.casinoNetToday == legacyNet + oneTrillionCap)
+        let trillion = 1_000_000_000_000
+        let largeRound = casino.beginCasino(bet: trillion)!
+        precondition(casino.beginCasino(bet: 1) == nil)
+        precondition(casino.settleCasino(id: largeRound, returned: trillion * 2) == trillion * 2)
+        precondition(casino.casinoNetToday == legacyNet + trillion + 2_000)
+        let beyondCap = casino.beginCasino(bet: trillion)!
+        precondition(casino.settleCasino(id: beyondCap, returned: trillion * 2) == trillion * 2)
+        precondition(casino.casinoNetToday == legacyNet + trillion * 2 + 2_000)
+        precondition(casino.settleCasino(id: beyondCap, returned: trillion * 2) == 0)
+
+        // Hold'em rank order, kickers, river closure and an exact-balance all-in call.
+        func card(_ rank: Int, _ suit: Int) -> CasinoCard { CasinoCard(rank: rank, suit: suit) }
+        let wheel = [card(14,0), card(2,1), card(3,0), card(4,2), card(5,3)]
+        precondition(CasinoRules.pokerRank(wheel) == [4,5])
+        let boardCards = [card(2,0), card(5,1), card(8,2), card(11,3), card(13,0)]
+        var river = CasinoRound(id: "river", mode: .poker, bet: 100)
+        river.board = boardCards; river.street = 3
+        river.player = [card(13,1), card(14,1)]
+        river.rival = [card(13,2), card(12,2)]
+        river.rivalStake = 200
+        precondition(river.pokerCallAmount == 100 && river.pokerRaiseCost(multiplier: 2) == 300)
+        river.advancePoker(callAmount: 100, walletExhausted: true)
+        precondition(river.finished && river.result == "You win!" && river.stake == 200 && river.returned == 390)
+        var shortCall = CasinoRound(id: "short", mode: .poker, bet: 100)
+        shortCall.board = boardCards; shortCall.street = 3
+        shortCall.player = [card(13,1), card(14,1)]; shortCall.rival = [card(13,2), card(12,2)]
+        shortCall.rivalStake = 300
+        shortCall.goAllIn(additional: 50)
+        precondition(shortCall.finished && shortCall.stake == 150 && shortCall.rivalStake == 150 && shortCall.returned == 292)
+        var emptyWallet = CasinoRound(id: "empty", mode: .poker, bet: 100)
+        emptyWallet.beginPoker(balance: 0)
+        precondition(emptyWallet.finished && emptyWallet.board.count == 5)
+        let royal = [card(10,0), card(11,0), card(12,0), card(13,0), card(14,0)]
+        precondition(CasinoRules.pokerRank(royal + [card(2,1), card(2,2)]) == [8,14])
+        var split = CasinoRound(id: "split", mode: .poker, bet: 100)
+        split.board = royal; split.street = 3; split.player = [card(2,1), card(2,2)]
+        split.rival = [card(3,1), card(3,2)]; split.rivalStake = 200
+        split.advancePoker(callAmount: 100)
+        precondition(split.finished && split.result == "Split pot" && split.returned == 200)
 
         // V7: all users get the same one-time gift, not a wallet reset or a spend milestone.
         let v7Key = name + ".V7"
@@ -594,6 +626,6 @@ import Foundation
         _ = eventsCasino.settleCasino(id: hand, returned: 20, eventGame: .blackjack)
         precondition(eventsCasino.eventProgress(0) == 1)
         store.xp -= 10
-        print("Game rules, casino payout cap, miner, sudoku, memory, snake, 2048 and daily limits passed.")
+        print("Game rules, uncapped casino payouts, poker settlement, miner, sudoku, memory, snake, 2048 and daily limits passed.")
     }
 }

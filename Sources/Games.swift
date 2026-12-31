@@ -943,6 +943,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let casinoBoardLabel = text("", 11, .semibold)
     private var casinoBoardPane: NSView?
     private var casinoHands: NSStackView?
+    private var casinoDealRow: NSView?
+    private var nextPokerButtonIsPlayer = true
     private let casinoRivalCards = CasinoCardStrip(), casinoPlayerCards = CasinoCardStrip(), casinoBoardCards = CasinoCardStrip()
     private let casinoStatus = text("", 14, .semibold, wrap: 420)
     private let casinoPayout = text("", 12, .medium, wrap: 420)
@@ -2290,9 +2292,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             alert.addButton(withTitle: L("OK")); alert.runModal()
         }
         rules.widthAnchor.constraint(equalToConstant: 84).isActive = true
+        let dealRow = row([casinoStakeField, start], gap: 8)
+        casinoDealRow = dealRow
         return page(column([casinoMoney, hands, casinoStatus, casinoPayout,
-                    row([casinoStakeField, start, rules], gap: 8), row([one, two, three, four], gap: 6),
-                    betRow], gap: 7), header: casinoTitle)
+                    dealRow, row([one, two, three, four], gap: 6),
+                    betRow], gap: 7), header: row([casinoTitle, rules], gap: 12))
     }
 
     private var casinoSelectedBet: Int { max(0, casinoStakeField.integerValue) }
@@ -2308,7 +2312,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         guard casinoRound?.finished != false else { return }
         let bet = casinoSelectedBet
         guard let id = store.beginCasino(bet: bet) else { refreshCasino(); return }
-        let round = CasinoRound(id: id, mode: casinoMode, bet: bet, playerBet: playerBet)
+        var round = CasinoRound(id: id, mode: casinoMode, bet: bet, playerBet: playerBet, playerOnButton: nextPokerButtonIsPlayer)
+        if casinoMode == .poker {
+            nextPokerButtonIsPlayer.toggle()
+            round.beginPoker(balance: store.coins)
+        }
         settleCasinoRound(round)
     }
 
@@ -2316,7 +2324,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         guard var round = casinoRound, round.mode == .poker, !round.finished else { return }
         let cost = round.pokerRaiseCost(multiplier: multiplier) ?? 0
         guard cost > 0, cost <= store.coins, store.raiseCasino(id: round.id, bet: cost) else { refreshCasino(); return }
-        round.advancePoker(raiseBy: multiplier)
+        round.advancePoker(raiseBy: multiplier, walletExhausted: store.coins == 0)
         settleCasinoRound(round)
     }
 
@@ -2332,16 +2340,16 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         case .poker:
             if action == 2 { round.fold() }
             else if action == 3 {
-                let allIn = round.pokerAllInAmount(multiplier: nil, balance: store.coins)
+                let allIn = round.pokerAllInAmount(balance: store.coins)
                 guard allIn > 0, store.raiseCasino(id: round.id, bet: allIn) else { refreshCasino(); return }
                 round.goAllIn(additional: allIn)
             } else if action == 0 {
                 if round.pendingCall {
                     let payment = min(round.pokerCallAmount, store.coins, round.maxAllInAdditional)
                     guard payment > 0, store.raiseCasino(id: round.id, bet: payment) else { refreshCasino(); return }
-                    round.advancePoker(callAmount: payment)
+                    round.advancePoker(callAmount: payment, walletExhausted: store.coins == 0)
                 } else {
-                    round.advancePoker()
+                    round.advancePoker(walletExhausted: store.coins == 0)
                 }
             } else { return }
         case .baccarat: return
@@ -2371,6 +2379,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             hands.spacing = pokerLayout ? 4 : 12
         }
         casinoBoardPane?.isHidden = !pokerLayout
+        casinoDealRow?.isHidden = pokerLayout && active
         casinoBoardLabel.stringValue = casinoMode == .poker ? L("Community cards") : " "
         let community: [CasinoCard?] = round?.board.map { Optional($0) } ?? []
         let hiddenCommunity: [CasinoCard?] = Array(repeating: nil, count: max(0, 5 - community.count))
@@ -2402,9 +2411,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoRulesDetail = L("Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10.")
         case .poker:
             let streets = ["Pre-flop", "Flop", "Turn", "River"]
-            casinoBoardLabel.stringValue = L(streets[min(3, round?.street ?? 0)]) + " · " + L("Community cards")
+            let streetName = L(streets[min(3, round?.street ?? 0)])
+            casinoBoardLabel.stringValue = round.map { streetName + " · " + String(format: L("Pot %@ coins"), Num.short($0.pokerPot)) } ?? streetName + " · " + L("Community cards")
             casinoRivalLabel.stringValue = L("Opponent")
             casinoPlayerLabel.stringValue = L("Your hand")
+            if let round = round, active {
+                if round.playerOnButton { casinoPlayerLabel.stringValue += " · " + L("Button") }
+                else { casinoRivalLabel.stringValue += " · " + L("Button") }
+            }
             if let round = round, round.board.count >= 3 {
                 casinoPlayerLabel.stringValue += " · " + L(CasinoRules.handNames[CasinoRules.pokerRank(round.player + round.board)[0]])
                 if finished { casinoRivalLabel.stringValue += " · " + L(CasinoRules.handNames[CasinoRules.pokerRank(round.rival + round.board)[0]]) }
@@ -2412,7 +2426,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             if let round = round, finished { casinoRivalLabel.stringValue += " · " + L(round.pokerPersona.rawValue) }
             let pendingCall = active && round?.pendingCall == true
             let due = pendingCall ? (round?.pokerCallAmount ?? 0) : 0
-            let allInAvailable = active ? (round?.pokerAllInAmount(multiplier: nil, balance: store.coins) ?? 0) : 0
+            let allInAvailable = active ? (round?.pokerAllInAmount(balance: store.coins) ?? 0) : 0
             let callAvailable = min(due, allInAvailable)
             casinoAction1?.title = pendingCall
                 ? String(format: L("Call +%@"), Num.short(callAvailable))
@@ -2430,8 +2444,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 pokerBetButtons[index].title = cost > 0 ? label + " · " + Num.short(cost) : label
                 pokerBetButtons[index].isEnabled = active && cost > 0 && cost <= store.coins
                 pokerBetButtons[index].toolTip = String(format: L("Total additional wager: %@ coins"), Num.short(cost))
+                pokerBetButtons[index].font = .systemFont(ofSize: 12, weight: .semibold)
             }
-            casinoRulesDetail = L("Five hidden opponent styles. Check or call, bet or raise 1×, 2× or 3× the opening wager plus any call due, or fold. All-in commits the maximum allowed amount and runs the board if called. Showdown is automatic when river betting ends. Round limit: 10× the opening wager. Five percent commission on winnings.")
+            casinoRulesDetail = L("Heads-up Hold’em with equal opening antes and an alternating button. The button acts first pre-flop and last on later streets. Best five of seven cards wins. Bet 1×–3× the opening wager; raise 1×–3× the last full raise, plus any call due. All-in uses the remaining allowed chips; unmatched chips are excluded. Showdown is automatic. Five opponent styles; round limit 10× opening wager, 5% commission on winnings.")
         case .baccarat:
             casinoRivalLabel.stringValue = round.map { String(format: L("Banker · %d"), CasinoRules.baccarat($0.rival)) } ?? L("Banker")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Player · %d"), CasinoRules.baccarat($0.player)) } ?? L("Player")
@@ -2448,8 +2463,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoPayout.textColor = net > 0 ? .systemGreen : net < 0 ? .systemRed : .secondaryLabelColor
             } else {
                 if round.mode == .poker {
-                    casinoStatus.stringValue = String(format: L("Pot %@ coins"), Num.short(round.pokerPot))
-                    casinoPayout.stringValue = String(format: L("Wager %@ · To call %@"), Num.short(round.stake), Num.short(round.pokerCallAmount))
+                    casinoStatus.stringValue = L("Your move")
+                    casinoPayout.stringValue = String(format: L("You %@ · Opponent %@ · To call %@"), Num.short(round.stake), Num.short(round.rivalStake), Num.short(round.pokerCallAmount))
                     casinoPayout.toolTip = "Exact pot: \(round.pokerPot) · Your wager: \(round.stake) · To call: \(round.pokerCallAmount)"
                 } else {
                     casinoStatus.stringValue = String(format: L("Wager %@ coins"), Num.short(round.stake))
@@ -2467,11 +2482,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoAction1?.title = L("Bet Player"); casinoAction2?.title = L("Bet Banker")
             }
         }
-        casinoRulesDetail += "\n" + String(format: L("Virtual coins only. Table-game net profit is capped at %@ per day. No energy cost or reward multiplier. Unfinished wagers are refunded if the app closes before settlement."), Num.short(CasinoEconomy.dailyNetProfitCap))
+        casinoRulesDetail += "\n" + L("Virtual coins only. No daily profit cap, energy cost or reward multiplier. Unfinished wagers are refunded if the app closes before settlement.")
         casinoPayout.isHidden = casinoPayout.stringValue.isEmpty
         if active, let round = round, !round.prompt.isEmpty {
             let action = L(round.prompt)
-            casinoStatus.stringValue = round.mode == .poker ? action + " · " + String(format: L("Pot %@ coins"), Num.short(round.pokerPot)) : action
+            casinoStatus.stringValue = action
         }
     }
 
@@ -2486,9 +2501,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             ("Start here", "Draw today's event on the pet card or in Events. Follow the four missions, use the Play buttons, then claim each reward and the final chest. Daily progress resets at local midnight."),
             ("Energy", "Most mini-games cost 1 energy for a rewarded round. Practice rounds do not count toward missions. Energy recharges naturally, through feeding, games, check-in and event rewards. The base energy pool caps at 30. Feeding up to five times a day can exceed 30. Updates no longer award energy."),
             ("Coins & multipliers", "Earn virtual coins from games and the shop. Every three shop levels add 1× to game rewards; spending milestones add extra multipliers. Shop capital earns its purchase cost back over 240 accrued operating hours, before bonuses. Feeding your pet adds XP and a temporary bonus. Casino table winnings do not use these multipliers."),
-            ("Casino", "Blackjack, Texas Hold’em and Player / Banker use virtual coin wagers, not energy. Finish a hand to earn qualifying event progress, regardless of the result. Never wager more than you can afford in the game. Daily table-game net profit is capped at 1T coins."),
+            ("Casino", "Blackjack, Texas Hold’em and Player / Banker use virtual coin wagers, not energy. Finish a hand to earn qualifying event progress, regardless of the result. No daily casino profit cap."),
             ("Blackjack", "Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10."),
-            ("Texas Hold’em", "Five hidden opponent styles. Check or call, bet or raise 1×, 2× or 3× the opening wager plus any call due, or fold. All-in commits the maximum allowed amount and runs the board if called. Showdown is automatic when river betting ends. Round limit: 10× the opening wager. Five percent commission on winnings."),
+            ("Texas Hold’em", "Heads-up Hold’em with equal opening antes and an alternating button. The button acts first pre-flop and last on later streets. Best five of seven cards wins. Bet 1×–3× the opening wager; raise 1×–3× the last full raise, plus any call due. All-in uses the remaining allowed chips; unmatched chips are excluded. Showdown is automatic. Five opponent styles; round limit 10× opening wager, 5% commission on winnings."),
             ("Player / Banker", "Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager."),
             ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
             ("Mini-games", "Mine: finish a digging session. Fishing: click when a fish bites and sell catches in the basket. Snake: move to collect food. Match: reveal matching pairs. Sudoku: fill the territory puzzle. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles."),

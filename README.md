@@ -6,11 +6,11 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.7 (build 92)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.8 (build 93)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
-Shop investment now earns its nominal cost back over 240 accrued operating hours before bonuses, with existing owned upgrades included. Every three shop levels increase active game rewards by an additional 1×, up to +100× at level 300, on top of lifetime spending milestones. Casino table net profit remains capped at 1T daily. Feeding remains limited to five times per day, and feeding energy can exceed 30.
+Shop investment now earns its nominal cost back over 240 accrued operating hours before bonuses, with existing owned upgrades included. Every three shop levels increase active game rewards by an additional 1×, up to +100× at level 300, on top of lifetime spending milestones. Casino table earnings no longer have a daily profit cap. Feeding remains limited to five times per day, and feeding energy can exceed 30.
 
 Blackjack now applies special hands equally to the dealer and player, and neither can draw more than five cards.
 
@@ -18,11 +18,11 @@ Play now has a separate back-navigation row, scrollable pages, a roomier shop sc
 
 Texas Hold’em now has five hidden opponent personalities with different risk tolerances, bluff tendencies and bet sizes. Bet and raise offer 1×, 2× and 3× opening-wager options. There is one All-in button, with a single Check/Call button, Fold, and automatic showdown after river betting. Updates no longer grant bonus energy; saved bonus energy and normal earning sources remain available.
 
-Play screens now prioritize one-screen gameplay. Blackjack, Texas Hold’em and Player / Banker open separately from the Casino menu without a shared mode switcher. Texas Hold’em uses three separate card rows: opponent, five community cards, and player. Other casino hands sit side by side; all betting controls remain accessible and long rules open on demand. Shop has Overview, Cafe shift, Upgrades and Staff & decor views; Events separates missions from collections and badges. The luxury collection and prize board use compact grids. A scrolling fallback remains for unusually short displays.
+Play screens now prioritize one-screen gameplay. Blackjack, Texas Hold’em and Player / Banker open separately from the Casino menu without a shared mode switcher. Texas Hold’em uses three separate card rows: opponent, five community cards with street and pot, and player. The dealer button, contributions and call amount are shown; the opening wager controls disappear during a hand. Other casino hands sit side by side; all betting controls remain accessible and long rules open on demand. Shop has Overview, Cafe shift, Upgrades and Staff & decor views; Events separates missions from collections and badges. The luxury collection and prize board use compact grids. A scrolling fallback remains for unusually short displays.
 
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.7).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.8).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
@@ -79,7 +79,7 @@ The Games page has exactly two destinations: **Casino** and **Mini Games**. Most
 The Casino page shows six games directly: **Blackjack**, **Texas Hold’em**, **Player / Banker**, **Deal or No Deal**, **Higher or Lower** and **Lucky Dice**.
 
 - **Blackjack:** both sides use the same special-hand rules and stop at five cards. The dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses tie. At showdown, five-card 21 beats five cards below 21, followed by four-card 21 and ordinary hands. Equal ordinary or five-card-below-21 hands compare points. Player wins return 2.5× for natural blackjack, 2× for a pair or four-card 21, 3× for five cards below 21 and 5× for five-card 21. A dealer win loses only the original wager. In a three-card hand, Ace counts as 1 or 10.
-- **Texas Hold’em:** play heads-up over four streets. Each hand randomly selects an Aggressor, Safe player, Trapper, Loose caller or Balanced player. The style is revealed after settlement; the rival estimates equity without seeing your hidden cards and varies bets, calls, raises, folds and bluffs. Bet or raise 1×, 2× or 3× the opening wager, plus any outstanding call. All-in commits the maximum available wager within the round cap and runs out the board if called. Check or call to complete the final betting round; showdown happens automatically. Both players are capped at 10× the opening wager per round. The daily casino profit cap and unfinished-wager refunds still apply.
+- **Texas Hold’em:** play heads-up over four streets. Each hand randomly selects an Aggressor, Safe player, Trapper, Loose caller or Balanced player. The style is revealed after settlement; the rival estimates equity without seeing your hidden cards and varies bets, calls, raises, folds and bluffs. Both players ante the opening wager and dealer-button position alternates between hands during play. The button acts first pre-flop and last on later streets. Bet 1×, 2× or 3× the opening wager, or raise by 1×, 2× or 3× the last full raise plus any outstanding call. All-in commits the maximum available wager within the round cap and runs out the board if called. Check or call to complete the final betting round; showdown happens automatically. Both players are capped at 10× the opening wager per round. There is no daily casino profit cap; unfinished wagers still receive refunds.
 - **Player / Banker:** choose a side and wager. The buttons use the selected amount; if your balance is below the default wager, the amount adjusts to fit your available coins.
 - **Deal or No Deal:** choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy.
 - **Higher or Lower:** guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward.

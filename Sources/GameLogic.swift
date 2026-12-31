@@ -149,6 +149,9 @@ struct CasinoRound {
     var street = 0
     private(set) var pokerPersona: PokerPersona = .balanced
     private var rivalRaisesThisStreet = 0
+    private var rivalCheckedThisStreet = false
+    let playerOnButton: Bool
+    private(set) var minimumRaise: Int
     var pokerCallAmount: Int { mode == .poker ? max(0, rivalStake - stake) : 0 }
     var pendingCall: Bool { !finished && pokerCallAmount > 0 }
     var prompt = ""
@@ -164,21 +167,18 @@ struct CasinoRound {
     }
     var maxAllInAdditional: Int { max(0, maxAllInTotal - min(maxAllInTotal, stake)) }
 
-    /// A bet/raise adds 1–3 opening-wager units, plus any outstanding call.
+    /// A bet starts at the opening wager; a raise must match the last full raise size.
     func pokerRaiseCost(multiplier: Int) -> Int? {
         guard mode == .poker, (1...3).contains(multiplier) else { return nil }
-        let (raise, overflow) = initialBet.multipliedReportingOverflow(by: multiplier)
+        let (raise, overflow) = minimumRaise.multipliedReportingOverflow(by: multiplier)
         let (cost, sumOverflow) = raise.addingReportingOverflow(pokerCallAmount)
         guard !overflow, !sumOverflow, cost > 0, cost <= maxAllInAdditional else { return nil }
         return cost
     }
 
-    /// Sized commitments require the call plus the selected size. Max may be a short all-in call.
-    func pokerAllInAmount(multiplier: Int?, balance: Int) -> Int {
-        let available = max(0, min(balance, maxAllInAdditional))
-        guard let multiplier = multiplier else { return available }
-        guard let cost = pokerRaiseCost(multiplier: multiplier), cost <= available else { return 0 }
-        return cost
+    /// Maximum available contribution, including a possible short all-in call.
+    func pokerAllInAmount(balance: Int) -> Int {
+        max(0, min(balance, maxAllInAdditional))
     }
 
     var pokerPot: Int {
@@ -186,8 +186,9 @@ struct CasinoRound {
         return overflow ? Int.max : total
     }
 
-    init(id: String, mode: Mode, bet: Int, playerBet: Bool = true) {
+    init(id: String, mode: Mode, bet: Int, playerBet: Bool = true, playerOnButton: Bool = true) {
         self.id = id; self.mode = mode; initialBet = bet; stake = bet; rivalStake = bet; self.playerBet = playerBet
+        self.playerOnButton = playerOnButton; minimumRaise = bet
         player = [deck.removeLast(), deck.removeLast()]
         rival = [deck.removeLast(), deck.removeLast()]
         if mode == .blackjack {
@@ -278,7 +279,9 @@ struct CasinoRound {
         let finalP = CasinoRules.baccarat(player), finalB = CasinoRules.baccarat(rival)
         if finalP == finalB { finish("Tie — stake returned", returned: stake) }
         else if (finalP > finalB) == playerBet {
-            finish(finalP > finalB ? "Player wins" : "Banker wins", returned: stake + (playerBet ? stake : stake * 95 / 100))
+            let profit = playerBet ? stake : (stake / 100) * 95 + (stake % 100) * 95 / 100
+            let (payout, overflow) = stake.addingReportingOverflow(profit)
+            finish(finalP > finalB ? "Player wins" : "Banker wins", returned: overflow ? Int.max : payout)
         } else { finish(finalP > finalB ? "Player wins" : "Banker wins", returned: 0) }
     }
 
@@ -321,6 +324,8 @@ struct CasinoRound {
         }
         street += 1
         rivalRaisesThisStreet = 0
+        rivalCheckedThisStreet = false
+        minimumRaise = initialBet
     }
 
     private mutating func runOutPoker() {
@@ -329,13 +334,41 @@ struct CasinoRound {
     }
 
     private mutating func closePokerStreet() {
-        if stake >= maxAllInTotal { runOutPoker() }
-        else { advancePokerStreet() }
+        if stake >= maxAllInTotal { runOutPoker(); return }
+        advancePokerStreet()
+        if !finished { beginPokerStreet() }
+    }
+
+    /// Each side antes the opening wager. The button acts first pre-flop and last thereafter.
+    mutating func beginPoker(balance: Int) {
+        guard mode == .poker, !finished else { return }
+        if balance <= 0 { runOutPoker() } else { beginPokerStreet() }
+    }
+
+    private mutating func beginPokerStreet() {
+        prompt = "Your move"
+        let playerFirst = street == 0 ? playerOnButton : !playerOnButton
+        if !playerFirst { opponentCheckOrBet() }
+    }
+
+    private mutating func opponentCheckOrBet() {
+        let equity = rivalEquity()
+        if Double.random(in: 0..<1) < pokerPersona.betChance(equity: equity, street: street) {
+            let extra = rivalExtraWager(equity: equity)
+            if extra > 0 {
+                rivalStake += extra
+                minimumRaise = max(minimumRaise, extra)
+                prompt = "Opponent bets."
+                return
+            }
+        }
+        rivalCheckedThisStreet = true
+        prompt = "Opponent checks."
     }
 
     private func rivalExtraWager(equity: Double) -> Int {
         let units = pokerPersona.wagerUnits(equity: equity)
-        let (amount, overflow) = initialBet.multipliedReportingOverflow(by: units)
+        let (amount, overflow) = minimumRaise.multipliedReportingOverflow(by: units)
         let room = max(0, maxAllInTotal - min(maxAllInTotal, rivalStake))
         return min(room, overflow ? Int.max : amount)
     }
@@ -357,6 +390,7 @@ struct CasinoRound {
                 let extra = rivalExtraWager(equity: equity)
                 if extra > 0 {
                     rivalStake += extra
+                    minimumRaise = max(minimumRaise, extra)
                     rivalRaisesThisStreet += 1
                     prompt = "Opponent raises."
                     return
@@ -368,12 +402,13 @@ struct CasinoRound {
     }
 
     /// Check, call (including a short all-in call), or raise by the selected opening-wager multiple.
-    mutating func advancePoker(raiseBy: Int? = nil, callAmount: Int? = nil) {
+    mutating func advancePoker(raiseBy: Int? = nil, callAmount: Int? = nil, walletExhausted: Bool = false) {
         guard mode == .poker, !finished else { return }
         if let multiplier = raiseBy {
             guard let cost = pokerRaiseCost(multiplier: multiplier) else { return }
+            minimumRaise = cost - pokerCallAmount
             stake += cost
-            rivalResponds(allIn: stake >= maxAllInTotal)
+            rivalResponds(allIn: walletExhausted || stake >= maxAllInTotal)
             return
         }
         if pendingCall {
@@ -381,7 +416,7 @@ struct CasinoRound {
             let paid = min(due, min(maxAllInAdditional, max(0, callAmount ?? due)))
             guard paid > 0 else { return }
             stake += paid
-            if paid < due {
+            if paid < due || walletExhausted {
                 // No side pot: unmatched opponent chips are removed before showdown.
                 rivalStake = stake
                 prompt = "All-in call."
@@ -392,21 +427,13 @@ struct CasinoRound {
             }
             return
         }
-        if stake >= maxAllInTotal { runOutPoker(); return }
-        let equity = rivalEquity()
-        if Double.random(in: 0..<1) < pokerPersona.betChance(equity: equity, street: street) {
-            let extra = rivalExtraWager(equity: equity)
-            if extra > 0 {
-                rivalStake += extra
-                prompt = "Opponent bets."
-                return
-            }
-        }
-        prompt = "Opponent checks."
-        closePokerStreet()
+        if walletExhausted || stake >= maxAllInTotal { runOutPoker(); return }
+        if rivalCheckedThisStreet { closePokerStreet(); return }
+        opponentCheckOrBet()
+        if rivalCheckedThisStreet { closePokerStreet() }
     }
 
-    /// A sized or maximum all-in ends the betting: the opponent folds, calls or matches a short call.
+    /// All-in ends betting: the opponent folds, calls or matches a short call.
     mutating func goAllIn(additional: Int) {
         guard mode == .poker, !finished, additional > 0, additional <= maxAllInAdditional else { return }
         stake += additional
@@ -1141,20 +1168,6 @@ enum ArcadeEconomy {
     }
 }
 
-/// Keeps table-game winnings in scale with energy-based mini-game rewards.
-enum CasinoEconomy {
-    static let dailyNetProfitCap = 1_000_000_000_000
-
-    /// netToday already includes the round's wager and any raises.
-    static func allowedReturn(_ requested: Int, netToday: Int, baseline: Int = 0) -> Int {
-        let (profitSinceBaseline, profitOverflow) = netToday.subtractingReportingOverflow(baseline)
-        let profit = profitOverflow ? (netToday >= baseline ? Int.max : Int.min) : profitSinceBaseline
-        let (room, roomOverflow) = dailyNetProfitCap.subtractingReportingOverflow(profit)
-        let allowedRoom = roomOverflow ? (profit < 0 ? Int.max : 0) : max(0, room)
-        return min(max(0, requested), allowedRoom)
-    }
-}
-
 /// Sixteen cards, eight pairs.
 struct MemoryGame {
     enum Outcome { case ignored, first, match, miss }
@@ -1699,13 +1712,12 @@ final class GameStore {
     var casinoRoundsToday: Int { daily["casinoRounds"] ?? 0 }
     var casinoNetToday: Int { daily["casinoNet"] ?? 0 }
     func beginCasino(bet: Int) -> String? {
-        guard bet > 0, coins >= bet else { return nil }
+        guard bet > 0, coins >= bet, d.string(forKey: "game.casino.id") == nil else { return nil }
         let id = UUID().uuidString
         var values = daily
-        values["casinoRounds"] = casinoRoundsToday + 1
-        // Keep pre-cap daily results as history without letting them block payouts after an update.
-        if values["casinoCapBaseline"] == nil { values["casinoCapBaseline"] = casinoNetToday }
-        values["casinoNet"] = casinoNetToday - bet
+        values["casinoRounds"] = casinoRoundsToday == Int.max ? Int.max : casinoRoundsToday + 1
+        let (net, overflow) = casinoNetToday.subtractingReportingOverflow(bet)
+        values["casinoNet"] = overflow ? Int.min : net
         daily = values
         d.set(id, forKey: "game.casino.id")
         d.set(bet, forKey: "game.casino.stake")
@@ -1718,7 +1730,9 @@ final class GameStore {
         guard d.string(forKey: "game.casino.id") == id, bet > 0,
               paid <= Int.max - bet, coins >= bet else { return false }
         d.set(paid + bet, forKey: "game.casino.stake")
-        var values = daily; values["casinoNet"] = casinoNetToday - bet; daily = values
+        var values = daily
+        let (net, overflow) = casinoNetToday.subtractingReportingOverflow(bet)
+        values["casinoNet"] = overflow ? Int.min : net; daily = values
         d.set(coins - bet, forKey: "game.coins")
         onChange?(); return true
     }
@@ -1727,17 +1741,8 @@ final class GameStore {
         let stake = d.integer(forKey: "game.casino.stake")
         let perRoundCap = stake > Int.max / 5 ? Int.max : stake * 5
         var values = daily
-        // A round already in progress during the cap rollout has no baseline yet.
-        // Infer it before this round's wager so a winning hand still receives its payout.
-        let baseline: Int
-        if let saved = values["casinoCapBaseline"] {
-            baseline = saved
-        } else {
-            let (inferred, overflow) = casinoNetToday.addingReportingOverflow(stake)
-            baseline = overflow ? Int.max : inferred
-            values["casinoCapBaseline"] = baseline
-        }
-        let payout = CasinoEconomy.allowedReturn(min(max(0, returned), perRoundCap), netToday: casinoNetToday, baseline: baseline)
+        // No daily profit cap. Retain legitimate per-hand payout limits and integer safety.
+        let payout = min(max(0, returned), perRoundCap, Int.max - coins)
         // Clear the token before crediting, so a repeated UI callback cannot pay twice.
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
         let (net, netOverflow) = casinoNetToday.addingReportingOverflow(payout)
@@ -1758,7 +1763,8 @@ final class GameStore {
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
         guard stake > 0 else { return 0 }
         var values = daily
-        values["casinoNet"] = casinoNetToday + stake
+        let (net, overflow) = casinoNetToday.addingReportingOverflow(stake)
+        values["casinoNet"] = overflow ? Int.max : net
         daily = values
         let balance = coins
         d.set(balance > Int.max - stake ? Int.max : balance + stake, forKey: "game.coins")
