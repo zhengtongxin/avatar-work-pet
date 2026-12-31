@@ -2306,7 +2306,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoRivalLabel.stringValue = finished ? String(format: L("Dealer · %d"), CasinoRules.blackjack(round?.rival ?? [])) : L("Dealer")
             casinoPlayerLabel.stringValue = round.map { String(format: L("Your hand · %d"), CasinoRules.blackjack($0.player)) } ?? L("Your hand")
             casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand")
-            casinoRulesLabel.stringValue = L("Beat the dealer without going over 21. Dealer stands on 17. Natural blackjack pays 3:2. Pair pays 2x; four-card 21 pays 2x; five cards below 21 pay 3x and five-card 21 pays 5x. In a three-card hand, Ace is 1 or 10.")
+            casinoRulesLabel.stringValue = L("Both sides use the same bonuses and a five-card limit. Dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses push. Five-card 21 beats five cards below 21, then four-card 21, then ordinary hands. Player wins return 2.5x for blackjack, 2x for pairs or four-card 21, 3x for five cards below 21, and 5x for five-card 21. Three-card Ace is 1 or 10.")
         case .poker:
             let streets = ["Pre-flop", "Flop", "Turn", "River"]
             casinoBoardLabel.stringValue = L(streets[min(3, round?.street ?? 0)]) + " · " + L("Community cards")

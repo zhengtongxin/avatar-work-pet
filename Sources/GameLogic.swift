@@ -23,6 +23,19 @@ enum CasinoRules {
         while value > 21 && aces > 0 { value -= aceReduction; aces -= 1 }
         return value
     }
+    /// Both sides use the same special-hand ranking.
+    enum BlackjackHand: Int {
+        case bust, ordinary, pair, fourCard21, fiveCard, blackjack, fiveCard21
+    }
+    static func blackjackHand(_ hand: [CasinoCard]) -> BlackjackHand {
+        let total = blackjack(hand)
+        if total > 21 { return .bust }
+        if hand.count == 5 { return total == 21 ? .fiveCard21 : .fiveCard }
+        if hand.count == 4 && total == 21 { return .fourCard21 }
+        if hand.count == 2 && total == 21 { return .blackjack }
+        if hand.count == 2 && hand[0].rank == hand[1].rank { return .pair }
+        return .ordinary
+    }
     static func baccarat(_ hand: [CasinoCard]) -> Int { hand.reduce(0) { $0 + $1.baccaratValue } % 10 }
 
     // Lexicographically comparable five-card rank: category, followed by ordered kickers.
@@ -99,13 +112,8 @@ struct CasinoRound {
         player = [deck.removeLast(), deck.removeLast()]
         rival = [deck.removeLast(), deck.removeLast()]
         if mode == .blackjack {
-            let p = CasinoRules.blackjack(player), r = CasinoRules.blackjack(rival)
-            if p == 21 || r == 21 {
-                if p == r { finish("Push", returned: stake) }
-                else if p == 21 { finish("Blackjack!", returned: stake * 5 / 2) }
-                else { finish("Dealer blackjack", returned: 0) }
-            } else if player[0].rank == player[1].rank {
-                finish("Pair bonus!", returned: stake * 2)
+            if CasinoRules.blackjackHand(player) != .ordinary || CasinoRules.blackjackHand(rival) != .ordinary {
+                resolveBlackjack()
             }
         } else if mode == .baccarat { playBaccarat() }
     }
@@ -116,24 +124,57 @@ struct CasinoRound {
     }
 
     mutating func hit() {
-        guard mode == .blackjack, !finished else { return }
+        guard mode == .blackjack, !finished, player.count < 5 else { return }
         player.append(deck.removeLast())
         let p = CasinoRules.blackjack(player)
         if p > 21 { finish("Bust", returned: 0) }
-        else if player.count == 5 {
-            finish(p == 21 ? "Five-card 21!" : "Five-card win!", returned: stake * (p == 21 ? 5 : 3))
-        } else if player.count == 4 && p == 21 {
-            finish("Four-card 21!", returned: stake * 2)
-        } else if p == 21 { stand() }
+        else if player.count == 5 || p == 21 { stand() }
     }
 
     mutating func stand() {
         guard mode == .blackjack, !finished else { return }
-        while CasinoRules.blackjack(rival) < 17 { rival.append(deck.removeLast()) }
-        let p = CasinoRules.blackjack(player), r = CasinoRules.blackjack(rival)
-        if r > 21 || p > r { finish("You win!", returned: stake * 2) }
-        else if p == r { finish("Push", returned: stake) }
-        else { finish("Dealer wins", returned: 0) }
+        // Both sides stop at five cards. The dealer still follows the stand-on-17 rule.
+        while rival.count < 5 && CasinoRules.blackjack(rival) < 17 {
+            rival.append(deck.removeLast())
+        }
+        resolveBlackjack()
+    }
+
+    private mutating func resolveBlackjack() {
+        let p = CasinoRules.blackjackHand(player), r = CasinoRules.blackjackHand(rival)
+        if p == .bust { finish("Bust", returned: 0); return }
+        let playerTotal = CasinoRules.blackjack(player), rivalTotal = CasinoRules.blackjack(rival)
+        let compareTotals = p == r && (p == .ordinary || p == .fiveCard)
+        if p == r && (!compareTotals || playerTotal == rivalTotal) {
+            finish("Push", returned: stake); return
+        }
+        let playerWins = p.rawValue > r.rawValue || (compareTotals && playerTotal > rivalTotal)
+        if !playerWins {
+            switch r {
+            case .blackjack: finish("Dealer blackjack", returned: 0)
+            case .pair: finish("Dealer pair bonus", returned: 0)
+            case .fourCard21: finish("Dealer four-card 21", returned: 0)
+            case .fiveCard: finish("Dealer five-card win", returned: 0)
+            case .fiveCard21: finish("Dealer five-card 21", returned: 0)
+            default: finish("Dealer wins", returned: 0)
+            }
+            return
+        }
+        let multiplier = p == .fiveCard21 ? 5 : p == .fiveCard ? 3 : 2
+        let (product, overflow) = stake.multipliedReportingOverflow(by: multiplier)
+        var payout = overflow ? Int.max : product
+        if p == .blackjack {
+            let (naturalPayout, naturalOverflow) = payout.addingReportingOverflow(stake / 2)
+            payout = naturalOverflow ? Int.max : naturalPayout
+        }
+        switch p {
+        case .blackjack: finish("Blackjack!", returned: payout)
+        case .pair: finish("Pair bonus!", returned: payout)
+        case .fourCard21: finish("Four-card 21!", returned: payout)
+        case .fiveCard: finish("Five-card win!", returned: payout)
+        case .fiveCard21: finish("Five-card 21!", returned: payout)
+        default: finish("You win!", returned: payout)
+        }
     }
 
     private mutating func playBaccarat() {

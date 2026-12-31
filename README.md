@@ -6,15 +6,17 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.0 (build 85)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.1 (build 86)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
 Shop investment now earns its nominal cost back over 240 accrued operating hours before bonuses, with existing owned upgrades included. Every three shop levels increase active game rewards by an additional 1×, up to +100× at level 300, on top of lifetime spending milestones. Casino table net profit remains capped at 1T daily. Feeding remains limited to five times per day, and feeding energy can exceed 30.
 
+Blackjack now applies special hands equally to the dealer and player, and neither can draw more than five cards.
+
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.0).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.1).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
@@ -70,7 +72,7 @@ The Games page has exactly two destinations: **Casino** and **Mini Games**. Most
 
 The Casino page shows six games directly: **Blackjack**, **Texas Hold’em**, **Player / Banker**, **Deal or No Deal**, **Higher or Lower** and **Lucky Dice**.
 
-- **Blackjack:** beat the dealer without going over 21. The dealer stands on 17. Natural blackjack pays 3:2; a matching first two cards returns 2×; four-card 21 returns 2×; five cards below 21 return 3×; five-card 21 returns 5×. In a three-card hand, Ace counts as 1 or 10. Multipliers include the original wager.
+- **Blackjack:** both sides use the same special-hand rules and stop at five cards. The dealer stands on 17. Opening blackjack beats a pair; matching opening bonuses tie. At showdown, five-card 21 beats five cards below 21, followed by four-card 21 and ordinary hands. Equal ordinary or five-card-below-21 hands compare points. Player wins return 2.5× for natural blackjack, 2× for a pair or four-card 21, 3× for five cards below 21 and 5× for five-card 21. A dealer win loses only the original wager. In a three-card hand, Ace counts as 1 or 10.
 - **Texas Hold’em:** play heads-up over four streets. The rival estimates its hand equity by simulating unknown hole cards and future community cards, then weighs that estimate against pot odds before calling, raising, betting or folding. The rival can fold at any stake when its estimated equity does not justify the call. All-in stays visible on every street and is capped at 10× the opening wager for the round. The cards, actions and wager summary stay in fixed positions on the screen.
 - **Player / Banker:** choose a side and wager. The buttons use the selected amount; if your balance is below the default wager, the amount adjusts to fit your available coins.
 - **Deal or No Deal:** choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy.
