@@ -1844,6 +1844,9 @@ final class GameStore {
         var values = daily
         values["worldEvent"] = chosen
         values["eventChaos"] = min(3, max(0, roll(4)))
+        if WorldEvent.all[chosen].name == "The Great Heist" {
+            values["eventVaultCode"] = min(9999, max(0, roll(10_000)))
+        }
         // Existing fortune reward from an upgrade earlier today cannot be claimed twice.
         if values["fortune"] == nil {
             values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.fortuneEnergy)
@@ -1852,6 +1855,16 @@ final class GameStore {
         d.set(chosen, forKey: "game.lastWorldEvent")
         onChange?()
         return chosen
+    }
+    /// Reveal only completed stages. Legacy in-progress heists retain their original code.
+    var eventVaultDigits: [String] {
+        guard worldEvent?.name == "The Great Heist" else { return [] }
+        let code = min(9999, max(0, daily["eventVaultCode"] ?? 7294))
+        let digits = [1000, 100, 10, 1].map { String(code / $0 % 10) }
+        let missions = eventMissions
+        return digits.enumerated().map { i, digit in
+            missions.indices.contains(i) && eventProgress(i) >= missions[i].goal ? digit : "?"
+        }
     }
     func eventProgress(_ index: Int) -> Int { daily["eventProgress\(index)"] ?? 0 }
     func eventClaimed(_ index: Int) -> Bool { daily["eventClaim\(index)"] == 1 }

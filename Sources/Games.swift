@@ -2631,7 +2631,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             switch e.name {
             case "Boss Battle": return "🐉 " + L("Dragon HP") + " \(1000 - count * 250)/1000"
             case "Economic Crisis": return "📈 " + L("Recovery") + " \(count * 25)%"
-            case "The Great Heist": return "🔐 " + (0..<4).map { $0 < count ? String([7,2,9,4][$0]) : "?" }.joined(separator: " ")
+            case "The Great Heist":
+                let digits = store.eventVaultDigits.joined(separator: " ")
+                return count == 4 ? "🔓 " + digits + " · " + L("Vault unlocked!") : "🔐 " + digits
             case "Gold Rush": return "💎 \(progress)/\(total) " + L(e.unit)
             case "Blackout": return (0..<4).map { store.eventProgress($0) >= missions[$0].goal ? "💡" : "🌑" }.joined(separator: "  ") + "  \(count)/4 " + L(e.unit)
             case "Championship Day": return (0..<4).map { store.eventProgress($0) >= missions[$0].goal ? "🏅" : "○" }.joined(separator: "  ") + "  \(count)/4"
