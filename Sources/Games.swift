@@ -351,9 +351,27 @@ private final class Tile: NSView {
     var note = "" { didSet { needsDisplay = true } }
     var availability = "" { didSet { needsDisplay = true } }
     var onClick: (() -> Void)?
+    weak var keyboardLeft: Tile?, keyboardRight: Tile?, keyboardUp: Tile?, keyboardDown: Tile?
     private var pressed = false { didSet { needsDisplay = true } }
     private var hovered = false { didSet { needsDisplay = true } }
     override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func keyDown(with event: NSEvent) {
+        let target: Tile?
+        switch event.keyCode {
+        case 123: target = keyboardLeft
+        case 124: target = keyboardRight
+        case 125: target = keyboardDown
+        case 126: target = keyboardUp
+        case 36, 49, 76:
+            if !event.isARepeat { onClick?() }
+            return
+        default: super.keyDown(with: event); return
+        }
+        if let target = target { window?.makeFirstResponder(target) }
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -361,7 +379,7 @@ private final class Tile: NSView {
     }
     override func mouseEntered(with event: NSEvent) { hovered = true }
     override func mouseExited(with event: NSEvent) { hovered = false }
-    override func mouseDown(with event: NSEvent) { pressed = true }
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self); pressed = true }
     override func mouseUp(with event: NSEvent) {
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         pressed = false
@@ -375,17 +393,19 @@ private final class Tile: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 14, yRadius: 14)
         NSColor.white.withAlphaComponent(pressed ? 0.55 : 0.92).setFill(); card.fill()
-        (hovered ? NSColor(srgbRed: 0.36, green: 0.51, blue: 0.43, alpha: 0.9) : NSColor(white: 0, alpha: 0.08)).setStroke()
-        card.lineWidth = hovered ? 2 : 1; card.stroke()
-        stamp(icon, 30, in: NSRect(x: 0, y: 8, width: bounds.width, height: 40))
+        let focused = window?.firstResponder === self
+        (focused ? NSColor.controlAccentColor : hovered ? NSColor(srgbRed: 0.36, green: 0.51, blue: 0.43, alpha: 0.9) : NSColor(white: 0, alpha: 0.08)).setStroke()
+        card.lineWidth = focused || hovered ? 2 : 1; card.stroke()
+        let compact = !availability.isEmpty && bounds.height < 100
+        stamp(icon, compact ? 24 : 30, in: NSRect(x: 0, y: compact ? 3 : 8, width: bounds.width, height: compact ? 30 : 40))
         let centred = NSMutableParagraphStyle(); centred.alignment = .center; centred.lineBreakMode = .byTruncatingTail
         NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .semibold), .foregroundColor: NSColor.labelColor, .paragraphStyle: centred])
-            .draw(in: NSRect(x: 4, y: 52, width: bounds.width - 8, height: 17))
+            .draw(in: NSRect(x: 4, y: compact ? 34 : 52, width: bounds.width - 8, height: 17))
         NSAttributedString(string: note, attributes: [.font: NSFont.systemFont(ofSize: 10.5), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centred])
-            .draw(in: NSRect(x: 4, y: 70, width: bounds.width - 8, height: 15))
+            .draw(in: NSRect(x: 4, y: compact ? 51 : 70, width: bounds.width - 8, height: 15))
         if !availability.isEmpty {
             NSAttributedString(string: availability, attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .semibold), .foregroundColor: NSColor.controlAccentColor, .paragraphStyle: centred])
-                .draw(in: NSRect(x: 4, y: 86, width: bounds.width - 8, height: 15))
+                .draw(in: NSRect(x: 4, y: compact ? 67 : 86, width: bounds.width - 8, height: 15))
         }
     }
 }
@@ -1221,10 +1241,23 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         syncSections(); refresh(); focusGrid()
     }
 
+    private func wireKeyboardTiles(_ views: [Tile], columns: Int) {
+        guard columns > 0 else { return }
+        for (i, tile) in views.enumerated() {
+            tile.keyboardLeft = i % columns > 0 ? views[i - 1] : nil
+            tile.keyboardRight = i % columns < columns - 1 && i + 1 < views.count ? views[i + 1] : nil
+            tile.keyboardUp = i >= columns ? views[i - columns] : nil
+            tile.keyboardDown = i + columns < views.count ? views[i + columns] : nil
+        }
+    }
+
     private func focusGrid() {
         if tabs.selectedTabViewItem?.identifier as? String != "Snake" { pauseSnake() }
         if tabs.selectedTabViewItem?.identifier as? String != "Grab" { pauseGrab() }
         switch tabs.selectedTabViewItem?.identifier as? String {
+        case "Games": if let first = hubTiles.first { first.window?.makeFirstResponder(first) }
+        case "Mini Games": if let first = tiles.first { first.window?.makeFirstResponder(first) }
+        case "Casino": if let first = casinoTiles.first { first.window?.makeFirstResponder(first) }
         case "2048": grid.window?.makeFirstResponder(grid)
         case "Snake": snakeView.window?.makeFirstResponder(snakeView)
         case "Mine": mine.window?.makeFirstResponder(mine)
@@ -2008,6 +2041,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             tile.onClick = { [weak self] in self?.open(destination) }
             return tile
         }
+        wireKeyboardTiles(hubTiles, columns: 2)
         hubToday.textColor = .secondaryLabelColor
         let intro = text(L("Choose a game to earn virtual coins. Spend coins in Shop to unlock permanent reward multipliers. Open Events for today's campaign."), 12, wrap: 420)
         let events = ActionButton(L("Today's World Event")) { [weak self] in self?.open("Tasks") }; hubTasks = events
@@ -2162,17 +2196,18 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         tiles = Self.miniGames.map { name in
             let tile = Tile()
             tile.widthAnchor.constraint(equalToConstant: 132).isActive = true
-            tile.heightAnchor.constraint(equalToConstant: 104).isActive = true
+            tile.heightAnchor.constraint(equalToConstant: 90).isActive = true
             tile.onClick = { [weak self] in self?.open(name) }
             return tile
         }
+        wireKeyboardTiles(tiles, columns: 3)
         let help = text(L("Rewarded games cost 1 energy. Practice is free but pays no coins; fishing requires energy. 2048, Lantern Flip and Courier Trail never consume energy."), 11, wrap: 420)
         help.textColor = .secondaryLabelColor
         return page(column([text(L("Mini Games"), 20, .bold), miniGamesEnergy, help,
                             row(Array(tiles[0..<3]), gap: 10),
                             row(Array(tiles[3..<6]), gap: 10),
                             row(Array(tiles[6..<9]), gap: 10),
-                            row(Array(tiles[9...]), gap: 10)], gap: 9))
+                            row(Array(tiles[9...]), gap: 10)], gap: 7))
     }
 
     private func casinoHubPage() -> NSView {
@@ -2197,6 +2232,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             }
             return tile
         }
+        wireKeyboardTiles(casinoTiles, columns: 2)
         return page(column([text("♠  " + L("Casino"), 20, .bold),
                             row(Array(casinoTiles[0..<2]), gap: 12),
                             row(Array(casinoTiles[2..<4]), gap: 12),
@@ -2224,7 +2260,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             else if name == "2048" { tile.availability = L("No energy cost") }
             else if energy > 0 { tile.availability = L("1 energy · Rewarded") }
             else { tile.availability = L(name == "Fishing" ? "Need 1 energy" : "Practice · no coins") }
-            tile.toolTip = tile.accessibilityLabel()
+            tile.toolTip = (tile.accessibilityLabel() ?? "") + "\n" + L("Arrow keys: move · Return or Space: open")
         }
     }
 
@@ -2236,6 +2272,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             tile.icon = icons[index]
             tile.name = L(Self.casinoGames[index])
             tile.note = L(notes[index])
+            tile.toolTip = (tile.accessibilityLabel() ?? "") + "\n" + L("Arrow keys: move · Return or Space: open")
         }
     }
 

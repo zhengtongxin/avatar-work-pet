@@ -134,6 +134,7 @@ enum Lang {
         "%d/%d event types · %@ total chests": "%d/%d 种事件 · 宝箱共 %@ 个",
         "Not collected": "未收藏",
         "Badges": "徽章",
+        "Arrow keys: move · Return or Space: open": "方向键：移动 · 回车或空格：打开",
         "Event collection": "事件收藏",
         "Collected! +%@ coins": "已领取！+%@ 金币",
         "Play": "前往",

@@ -382,6 +382,19 @@ enum DesktopSmoke {
                     gameStore.energy = max(1, beforeEnergy); games.refresh()
                     precondition(children(panel).compactMap { $0.accessibilityLabel() }.contains { $0.hasPrefix(L("Fishing") + ".") && $0.contains(L("1 energy · Rewarded")) })
                     gameStore.energy = beforeEnergy; games.refresh()
+                    let mineTile = children(panel).first { $0.accessibilityLabel()?.hasPrefix(L("Mine") + ".") == true }!
+                    let fishingTile = children(panel).first { $0.accessibilityLabel()?.hasPrefix(L("Fishing") + ".") == true }!
+                    precondition(mineTile.acceptsFirstResponder && fixture.makeFirstResponder(mineTile))
+                    func key(_ code: UInt16) -> NSEvent {
+                        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: fixture.windowNumber,
+                                         context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+                    }
+                    mineTile.keyDown(with: key(124))
+                    precondition(fixture.firstResponder === fishingTile)
+                    let wallet = gameStore.coins
+                    fishingTile.keyDown(with: key(36))
+                    precondition(gameStore.tab == "Fishing" && gameStore.energy == beforeEnergy && gameStore.coins == wallet)
+                    _ = games.previewForTests(section: "Mini Games")
                 }
                 if section == "Courier Trail" {
                     let buttons = children(panel).compactMap { $0 as? NSButton }
