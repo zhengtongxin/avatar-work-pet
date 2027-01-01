@@ -972,7 +972,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var grabButton: NSButton?, grabTimer: Timer?, grabTired = false, grabPaused = false
     private let week = WeekView(), weekTotals = text("", 14, .medium), weekStreak = text("", 13), puzzleNote = text(" ", 12)
 
-    private let hat = text(" ", 30), face = NSImageView(), levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
+    private let face = NSImageView(), wardrobeStatus = text("", 11, .medium, wrap: 110)
+    private let levelLabel = text("", 16, .semibold), coinLabel = text("", 13)
     private let xpBar = ProgressBar(), petNote = text(" ", 12, wrap: 410)
     private var snackButtons: [NSButton] = [], accessoryButtons: [NSButton] = []
     private var snackDetails: [NSTextField] = []
@@ -1223,8 +1224,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func petPage() -> NSView {
         face.imageScaling = .scaleProportionallyUpOrDown
-        face.widthAnchor.constraint(equalToConstant: 78).isActive = true
-        face.heightAnchor.constraint(equalToConstant: 78).isActive = true
+        face.widthAnchor.constraint(equalToConstant: 108).isActive = true
+        face.heightAnchor.constraint(equalToConstant: 108).isActive = true
+        face.setAccessibilityElement(true)
+        wardrobeStatus.textColor = .secondaryLabelColor
         fullLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 310).isActive = true
         perkLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 310).isActive = true
         xpBar.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -1281,7 +1284,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         }
         luxury += [text(L("Weekly limited collectible"), 12, .semibold), weekly, luxuryNote,
             text(L("Collect and display luxury items in your shop. They do not increase income."), 11, wrap: 410)]
-        let profile = row([column([hat, face], gap: 0), column([levelLabel, xpBar, coinLabel, fullLabel, perkLabel], gap: 4)], gap: 20)
+        let profile = row([column([face, wardrobeStatus], gap: 2), column([levelLabel, xpBar, coinLabel, fullLabel, perkLabel], gap: 4)], gap: 20)
         let care = column([profile, text(L("SNACKS"), 11, .semibold), feedingHud] + snacks +
                            [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 8)
         let collection = column(luxury, gap: 7)
@@ -1306,13 +1309,26 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     }
 
     private func dress(_ index: Int) {
-        petNote.stringValue = store.chooseAccessory(index) ? " " : L("Not enough coins yet.")
+        let item = PetCare.accessories[index]
+        let ownedBefore = store.owned.contains(item.icon)
+        if store.chooseAccessory(index) {
+            let message = store.wearing == item.icon ? (ownedBefore ? "Now wearing %@." : "Purchased and equipped %@.") : "Removed %@."
+            petNote.stringValue = String(format: L(message), L(item.name))
+        } else {
+            petNote.stringValue = L("Not enough coins yet.")
+        }
         refreshPet()
     }
 
     private func refreshPet() {
-        hat.stringValue = store.wearing ?? " "
-        face.image = avatarImage?()
+        let avatarID = avatarName?() ?? "cat"
+        let character = Avatar(rawValue: avatarID) ?? .cat
+        let photo = avatarID == "photo" ? avatarImage?() : nil
+        face.image = character.portrait(photo: photo, accessory: store.wearing)
+        let worn = PetCare.accessories.first { $0.icon == store.wearing }
+        let outfit = worn.map { String(format: L("Wearing %@"), L($0.name)) } ?? L("No accessory equipped")
+        wardrobeStatus.stringValue = outfit + "\n" + String(format: L("%d/%d accessories"), PetCare.accessories.filter { store.owned.contains($0.icon) }.count, PetCare.accessories.count)
+        face.setAccessibilityLabel(String(format: L("Pet preview: %@"), outfit))
         let xp = store.xp, level = PetCare.level(xp: xp)
         let floor = PetCare.xp(forLevel: level), next = PetCare.xp(forLevel: level + 1)
         levelLabel.stringValue = String(format: L("Level %d"), level)
@@ -1363,7 +1379,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         weeklyButton?.isEnabled = !claimed && store.coins >= weekly.cost
         for (index, button) in accessoryButtons.enumerated() {
             let item = PetCare.accessories[index], owned = store.owned.contains(item.icon)
-            button.title = owned ? String(format: store.wearing == item.icon ? L("Take off %@") : L("Wear %@"), item.icon) : "\(item.icon) \(L(item.name)) · \(item.cost)"
+            let action = store.wearing == item.icon ? "Take off %@" : "Wear %@"
+            button.title = owned ? String(format: L(action), item.icon) : "\(item.icon) \(L(item.name)) · \(item.cost)"
+            let description = owned ? String(format: L(action), L(item.name)) : String(format: L("Buy %@ for %@ coins"), L(item.name), String(item.cost))
+            button.toolTip = description; button.setAccessibilityLabel(description)
             button.isEnabled = owned || store.coins >= item.cost
         }
     }
