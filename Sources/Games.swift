@@ -1029,7 +1029,9 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private var memoryButton: NSButton?, memoryTired = false
     private var lantern = LanternFlip.fresh { Int.random(in: 0..<$0) }
     private var lanternButtons: [NSButton] = []
-    private var lanternUndo: NSButton?, lanternRetry: NSButton?
+    private var lanternUndo: NSButton?, lanternRetry: NSButton?, lanternHint: NSButton?
+    private var lanternHintIndex: Int?
+    private let lanternProgress = text("", 11, wrap: 400)
     private let lanternStatus = text("", 13, .medium, wrap: 400)
     private var courier = CourierTrail.fresh { Int.random(in: 0..<$0) }
     private var courierButtons: [NSButton] = []
@@ -2034,6 +2036,15 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             let button = ActionButton("") { [weak self] in
                 guard let self = self else { return }
                 self.lantern.press(index)
+                self.lanternHintIndex = nil
+                if self.lantern.solved {
+                    let best = self.store.record(self.lantern.recordKey)
+                    if best == 0 || self.lantern.moves < best {
+                        self.store.setRecord(self.lantern.recordKey, self.lantern.moves)
+                    }
+                    self.onCheer?(nil)
+                    self.refreshMiniGames()
+                }
                 self.refreshLantern()
             }
             button.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -2044,20 +2055,27 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         let restart = ActionButton(L("New game")) { [weak self] in
             guard let self = self else { return }
             self.lantern = LanternFlip.fresh(self.roll)
+            self.lanternHintIndex = nil
             self.refreshLantern()
         }
         let undo = ActionButton(L("Undo")) { [weak self] in
-            self?.lantern.undo(); self?.refreshLantern()
+            self?.lantern.undo(); self?.lanternHintIndex = nil; self?.refreshLantern()
         }
         let retry = ActionButton(L("Retry puzzle")) { [weak self] in
-            self?.lantern.retry(); self?.refreshLantern()
+            self?.lantern.retry(); self?.lanternHintIndex = nil; self?.refreshLantern()
         }
-        lanternUndo = undo; lanternRetry = retry
+        let hint = ActionButton(L("Show hint")) { [weak self] in
+            guard let self = self else { return }
+            self.lanternHintIndex = self.lantern.hint
+            self.refreshLantern()
+        }
+        lanternUndo = undo; lanternRetry = retry; lanternHint = hint
+        lanternProgress.textColor = .secondaryLabelColor
         let boardRows = (0..<3).map { i in row(Array(lanternButtons[(i * 3)..<(i * 3 + 3)]), gap: 8) }
         refreshLantern()
         return page(column([text(L("Lantern Flip"), 20, .bold),
                             text(L("Turn every lantern off. Each tap also flips its neighbors above, below, left and right."), 12, wrap: 360),
-                            text(L("No coins or energy used."), 11, wrap: 360)] + boardRows + [lanternStatus, row([undo, retry, restart], gap: 8)], gap: 9))
+                            text(L("No coins or energy used."), 11, wrap: 360)] + boardRows + [lanternStatus, lanternProgress, row([undo, retry, restart, hint], gap: 8)], gap: 9))
     }
 
     private func refreshLantern() {
@@ -2065,12 +2083,20 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             let lit = lantern.lit(index)
             let state = L(lit ? "Lantern on" : "Lantern off")
             button.title = state
-            button.contentTintColor = lit ? .systemOrange : .secondaryLabelColor
+            button.contentTintColor = lanternHintIndex == index ? .systemBlue : lit ? .systemOrange : .secondaryLabelColor
             button.bezelStyle = .rounded
             button.setAccessibilityLabel(String(format: L("Row %d, column %d: %@"), index / 3 + 1, index % 3 + 1, state))
             button.isEnabled = !lantern.solved
         }
         lanternStatus.stringValue = lantern.solved ? String(format: L("All dark! Moves: %d"), lantern.moves) : String(format: L("%d of 9 lit · %d moves"), lantern.litCount, lantern.moves)
+        let best = store.record(lantern.recordKey)
+        let recordText = best == 0 ? L("No personal record yet") : String(format: L("Best %d moves"), best)
+        if let index = lanternHintIndex, !lantern.solved {
+            lanternProgress.stringValue = String(format: L("Hint: row %d, column %d"), index / 3 + 1, index % 3 + 1) + " · " + recordText
+        } else {
+            lanternProgress.stringValue = String(format: L("Minimum remaining: %d"), lantern.optimalRemainingMoves) + " · " + recordText
+        }
+        lanternHint?.isEnabled = !lantern.solved
         lanternUndo?.isEnabled = lantern.canUndo
         lanternRetry?.isEnabled = lantern.canUndo
     }
@@ -2183,6 +2209,8 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         miniGamesEnergy.stringValue = String(format: L("Available energy: %d"), energy)
         let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "🏮", "📦"]
         var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("Turn them all off"), L("Deliver every parcel")]
+        let solvedLanterns = LanternFlip.startingMasks.filter { store.record(LanternFlip.recordKey(for: $0)) > 0 }.count
+        if solvedLanterns > 0 { notes[9] = String(format: L("%d/%d puzzles solved"), solvedLanterns, LanternFlip.startingMasks.count) }
         let solvedRoutes = (0..<CourierTrail.layoutCount).filter { store.record(CourierTrail(layoutID: $0).recordKey) > 0 }.count
         if solvedRoutes > 0 { notes[10] = String(format: L("%d/%d routes solved"), solvedRoutes, CourierTrail.layoutCount) }
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]

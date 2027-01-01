@@ -25,6 +25,11 @@ enum Lang {
     }
 
     static let chinese: [String: String] = [
+        "Show hint": "查看提示",
+        "No personal record yet": "暂无个人纪录",
+        "Hint: row %d, column %d": "提示：第 %d 行，第 %d 列",
+        "Minimum remaining: %d": "最少还需 %d 步",
+        "%d/%d puzzles solved": "已解开 %d/%d 个谜题",
         "Lantern Flip": "翻灯笼",
         "Courier Trail": "快递小径",
         "Eleven quick games": "十一种小游戏",

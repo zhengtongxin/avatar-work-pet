@@ -29,6 +29,7 @@ import Foundation
     static func testLanternFlip() {
         var round = LanternFlip.fresh { _ in 0 } // scramble presses 0, 1, 2
         precondition(round.mask == 58 && round.moves == 0 && !round.solved)
+        precondition(round.optimalRemainingMoves == 3 && round.hint != nil && round.recordKey == LanternFlip.recordKey(for: 58))
         round.press(-1); round.press(9)
         precondition(round.mask == 58 && round.moves == 0)
         round.press(0)
@@ -56,7 +57,16 @@ import Foundation
                 defer { i += 1 }
                 return choices[i]
             }
-            precondition(!puzzle.solved)
+            precondition(!puzzle.solved && LanternFlip.startingMasks.contains(puzzle.mask))
+            var assisted = puzzle
+            let minimum = assisted.optimalRemainingMoves
+            precondition(minimum > 0 && minimum <= 3)
+            for remaining in (1...minimum).reversed() {
+                precondition(assisted.optimalRemainingMoves == remaining)
+                guard let hint = assisted.hint else { preconditionFailure("missing lantern hint") }
+                assisted.press(hint)
+            }
+            precondition(assisted.solved && assisted.hint == nil && assisted.moves == minimum)
             for press in presses { puzzle.press(press) }
             precondition(puzzle.solved)
         } } }

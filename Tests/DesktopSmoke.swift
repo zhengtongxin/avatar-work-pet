@@ -409,6 +409,10 @@ enum DesktopSmoke {
                     let title = target.title
                     let initial = lanterns.map { $0.title }
                     let energy = gameStore.energy, coins = gameStore.coins
+                    let hint = buttons.first { $0.title == L("Show hint") }!
+                    precondition(hint.isEnabled)
+                    hint.performClick(nil)
+                    precondition(lanterns.map { $0.title } == initial && gameStore.energy == energy && gameStore.coins == coins)
                     let undo = buttons.first { $0.title == L("Undo") }!
                     let retry = buttons.first { $0.title == L("Retry puzzle") }!
                     precondition(!undo.isEnabled && !retry.isEnabled)

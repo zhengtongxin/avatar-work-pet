@@ -5,6 +5,33 @@ struct LanternFlip {
     private(set) var mask: Int = 0
     private var startingMask = 0
     private var history: [Int] = []
+    /// Each press toggles a fixed mask. Enumerating the 512 press subsets once yields exact shortest solutions.
+    private static let solutions: [Int: Int] = {
+        let toggles = (0..<9).map { LanternFlip.toggleMask($0) }
+        var result: [Int: Int] = [:]
+        for subset in 0..<512 {
+            var affected = 0
+            for index in 0..<9 where subset & (1 << index) != 0 { affected ^= toggles[index] }
+            if let previous = result[affected], previous.nonzeroBitCount <= subset.nonzeroBitCount { continue }
+            result[affected] = subset
+        }
+        return result
+    }()
+    var optimalRemainingMoves: Int { Self.solutions[mask]?.nonzeroBitCount ?? 0 }
+    var hint: Int? {
+        guard let subset = Self.solutions[mask], subset != 0 else { return nil }
+        return (0..<9).first { subset & (1 << $0) != 0 }
+    }
+    var recordKey: String { "lantern.\(startingMask).moves" }
+    static let startingMasks: [Int] = {
+        var masks = Set<Int>()
+        for a in 0..<9 { for b in (a + 1)..<9 { for c in (b + 1)..<9 {
+            let mask = LanternFlip.toggleMask(a) ^ LanternFlip.toggleMask(b) ^ LanternFlip.toggleMask(c)
+            if mask != 0 { masks.insert(mask) }
+        } } }
+        return masks.sorted()
+    }()
+    static func recordKey(for mask: Int) -> String { "lantern.\(mask).moves" }
     var moves: Int { history.count }
     var canUndo: Bool { !history.isEmpty }
     var litCount: Int { mask.nonzeroBitCount }
