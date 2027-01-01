@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.18 (build 103)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.19 (build 104)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -85,13 +85,13 @@ The app has no Dock icon. Look for the floating pet or the **paw in the menu bar
 - The card shows your estimated earnings for today. Click the eye to hide the amount, including from screen-reader announcements. The coin button sits on a dedicated bottom row and gives the exact virtual balance and energy in your chosen language, even for very large balances.
 - Log water, walks and toilet breaks with the buttons. Each count can be undone with **−**; counts reset daily.
 - The pet can remind you to drink water or take a walk during work. Set the interval in **Water & Walk Reminders**.
-- Click **🥠 Draw today's fortune** for a daily fortune and 2 energy.
+- Click **Draw today’s event** to reveal one of ten world events. Complete the missions and claim the rewards from **Events**.
 - Right-click the pet or click the menu bar paw to change avatars, choose a language, open settings or quit.
 - The app supports English and Chinese. It follows your Mac's language until you choose one yourself.
 
 ## Play
 
-Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections are **Shop**, **Pet**, **Games**, **Events** and **Week**. Use **Go to…** in the pet or menu-bar menu to jump directly to any section, including Mini Games or Casino. The labeled Back button returns to the originating event checklist or guide entry point, or to the appropriate game category. The Pet care wardrobe shows the equipped accessory on the actual avatar silhouette or photo, an ownership count, and explicit buy/equip/remove feedback. Re-equipping an owned accessory is free.
+Click the combined **💰 coins / ⚡ energy** balance on the pet to open Play. The sections are **Shop**, **Pet**, **Games**, **Events** and **Week**. Use **Go to…** in the pet or menu-bar menu to jump directly to any section, including Mini Games or Casino. The labeled Back button returns to the originating event checklist or guide entry point, or to the appropriate game category. The Pet care wardrobe shows the equipped accessory on the actual avatar silhouette or photo, an ownership count, and explicit buy/equip/remove feedback. Re-equipping an owned accessory is free.
 
 ![Play, attached to the card](docs/play.jpg)
 
@@ -99,7 +99,7 @@ Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections
 
 - **Coins** pay for pet snacks, accessories, shop upgrades and casino bets. Earn them from games and shop income.
 - **Energy** is the play resource. The ordinary energy pool is capped at 30, with feeding overflow and saved bonus energy able to exceed it. Software updates no longer grant energy. A new day starts with 10 energy plus pet-level bonuses. It naturally restores 1 every 10 minutes up to the natural-recovery limit; a full pet restores it twice as quickly.
-- Logging water, a walk or a toilet break can earn 1 energy, with a shared 30-minute cooldown and up to 15 successful activity rewards per day. Check-in, tasks, fortunes and successful games use the 30-energy pool cap. Feeding can add bonus energy above that cap.
+- Logging water, a walk or a toilet break can earn 1 energy, with a shared 30-minute cooldown and up to 15 successful activity rewards per day. Check-in, event rewards and successful games use the 30-energy pool cap. Feeding can add bonus energy above that cap.
 - Feeding is limited to 5 times per day. Snacks can award up to 40 energy in total across those feedings. Any amount above the 30-energy pool is stored as bonus energy. A snack also adds pet XP and keeps the pet full for 6, 12 or 30 hours, depending on the snack.
 - A full pet boosts active game rewards and passive shop income, and doubles natural energy recovery. Pet levels add daily energy and improve fishing luck.
 
@@ -146,7 +146,7 @@ Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
 ### Daily goals and weekly history
 
 - **Check-in:** collect a rising daily coin reward and energy; every seventh streak day gives a larger energy reward.
-- **Tasks:** complete four rotating tasks, such as logging water, walking, feeding, fishing or playing. Claim each reward, then claim a completion bonus after all four.
+- **Events:** draw one of ten world events each day. Complete its four specific game missions, claim the individual rewards and then collect the event chest. Progress resets at local midnight; collected trophies remain.
 - **Badges:** collect achievements for milestones such as catching a whale or reaching a 2048 tile.
 - **Week:** review the last seven days of water, walk and toilet-break counts, your water streak and game records.
 

@@ -15,3 +15,9 @@ This is the player-facing improvement queue. Check main, open pull requests, mac
 | 7.0.19 | Foundation polish | Comprehensive regression across bilingual surfaces, audit remaining UI issues, document verified changes. |
 
 Protect saves and the existing 88T keep/188T reset gift choice. No new gifts, resets, caps on daily casino profit or shop till, or changes to five daily feeds and feeding overflow. Use cloud GitHub-hosted macOS CI, no physical Mac dependency. Add scoped source changes and regression tests before a PR; merge only the exact tested head and verify the release asset. Keep only one production release pending at a time. Move to the next compatible task when CI is running, but do not merge competing releases. 
+
+## Release continuation checklist
+
+When a previous session stops partway through the sprint, inspect existing version branches and open PRs before making additional commits. Staged branches may have cumulative changes and can run push CI concurrently; open/merge the next version's PR only after its predecessor is on main. Verify exact head SHA, successful macOS push and PR checks, no unrelated main changes, and the previous published release ZIP. After merge, wait for the matching main build and release verification. Never describe a staged commit as live or repeat a version gift.
+
+The final regression fixture reopens an existing high-balance save across builds 96–104, verifies no new gift or bonus energy, refunds an interrupted multi-trillion casino wager once, checks an uncapped accumulated shop till, and checks saved accessories, board, mission progress and collection. The release workflow verifies the packaged version and uploaded ZIP size. Cloud CI does not verify remote avatar artwork individually or a physical Mac launch.
