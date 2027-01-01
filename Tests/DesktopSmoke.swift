@@ -347,6 +347,16 @@ enum DesktopSmoke {
                 let fixture = NSWindow(contentRect: panel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
                 fixture.contentView = panel; fixture.orderFrontRegardless()
                 panel.layoutSubtreeIfNeeded()
+                if section == "Shop" && manage {
+                    let levels = gameStore.shopLevels, coins = gameStore.coins
+                    gameStore.shopLevels = Array(repeating: 50, count: GameStore.stations.count); games.refresh()
+                    let labels = { children(panel).compactMap { ($0 as? NSTextField)?.stringValue } }
+                    precondition(labels().contains { $0.contains(String(format: L("Shop levels %d/%d · Maxed stations %d/%d"), 300, 360, 0, 6)) && $0.contains(L("Culinary dynasty")) })
+                    gameStore.shopLevels = Array(repeating: 60, count: GameStore.stations.count); games.refresh()
+                    precondition(labels().contains { $0.contains(String(format: L("Shop levels %d/%d · Maxed stations %d/%d"), 360, 360, 6, 6)) && $0.contains(L("All six stations are fully upgraded!")) })
+                    precondition(gameStore.coins == coins)
+                    gameStore.shopLevels = levels; games.refresh()
+                }
                 if section == "Mini Games" {
                     let beforeEnergy = gameStore.energy
                     gameStore.energy = 0; games.refresh()

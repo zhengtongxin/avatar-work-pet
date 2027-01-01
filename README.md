@@ -6,11 +6,11 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.1.0 (build 105)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.2.0 (build 106)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
-Shop investment now earns its nominal cost back over 240 accrued operating hours before bonuses, with existing owned upgrades included. Every three shop levels increase active game rewards by an additional 1×, up to +100× at level 300, on top of lifetime spending milestones. Casino table earnings no longer have a daily profit cap. Feeding remains limited to five times per day, and feeding energy can exceed 30.
+Shop investment now earns its nominal cost back over 240 accrued operating hours before bonuses, with existing owned upgrades included. Every three shop levels increase active game rewards by an additional 1×, up to +120× at level 360, on top of lifetime spending milestones. Casino table earnings no longer have a daily profit cap. Feeding remains limited to five times per day, and feeding energy can exceed 30.
 
 Blackjack now applies special hands equally to the dealer and player, and neither can draw more than five cards.
 
@@ -135,7 +135,7 @@ The Casino page shows six games directly: **Blackjack**, **Texas Hold’em**, **
 Casino bets use virtual coins, not energy. You can wager any positive whole number up to your current coin balance, including amounts above 1T. Use Max bet to enter the exact available balance. Comma grouping is accepted and large integers are not rounded; invalid or unaffordable wagers leave the typed amount intact and cannot be placed. Wins return coins and losses remove the wager. If the app closes before a casino round settles, its outstanding wager is refunded once when the app next starts. Successful game rewards can increase with shop stars and pet care; some reward sources have daily limits.
 ### Shop
 
-Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
+Your pet runs a food shop with six stations, from a lemonade stand to a tea bar. Each station can now reach level 60. Existing level-50 stations retain all their progress, and the shop gains two new rank targets at 330 and 360 total levels (Culinary dynasty and Legendary restaurateur). The Upgrades page shows total progress, maxed stations, next rank and the cheapest remaining upgrade.
 
 - Stations earn passive coins while you work. Passive income and cashier sales keep accumulating until collected, even after days away. The cleaner adds two seconds of customer patience.
 - Choose a Quick (25-second, 4-order), Classic (45-second, 8-order) or Rush (60-second, 12-order) shift to prepare customer orders in sequence. Rush has longer orders and shorter patience; Classic keeps its previous rules. The parrot still adds two orders and the other staff keep their benefits. Serve quickly to build combos and earn tips. The shift costs one energy for rewards; practice remains free with no coin reward. Personal bests for orders and combos are saved separately for each challenge, including practice.

@@ -1247,9 +1247,9 @@ enum ArcadeEconomy {
     static func nextSpendingMilestone(spent: Int) -> Int? {
         spendingMilestones.first { $0 > max(0, spent) }
     }
-    /// Every three shop levels add a permanent multiplier, all the way to level 300.
+    /// Every three shop levels add a permanent multiplier, all the way to the current maximum.
     static func multiplier(stars: Int, spent: Int = 0) -> Int {
-        let shopMultiplier = 1 + max(0, min(300, stars)) / 3
+        let shopMultiplier = 1 + max(0, min(GameStore.stationMax * GameStore.stations.count, stars)) / 3
         return shopMultiplier + spendingMultiplier(spent: spent) - 1
     }
     static func reward(_ base: Int, stars: Int, spent: Int = 0) -> Int {
@@ -2057,7 +2057,7 @@ final class GameStore {
     /// Helpers, hired once each: (icon, name, what they do, price).
     static let staff = [("🐹", "Hamster cashier", "Automatically serves waiting customers into the till. Adds 2 base coins to every completed cafe order.", 400),
                         ("🦝", "Raccoon cleaner", "Adds 2 seconds of patience to each cafe customer.", 1200),
-                        ("🦜", "Parrot greeter", "Brings a passive customer every 12 instead of 20 minutes. Raises the cafe shift limit from 8 to 10 orders.", 3000)]
+                        ("🦜", "Parrot greeter", "Brings a passive customer every 12 instead of 20 minutes. Adds 2 orders to every cafe shift.", 3000)]
     /// Decorations, bought once each. Every one lifts income by 5%.
     static let decor = [("🪴", "Potted plant", 150), ("🏮", "Paper lantern", 500), ("🖼️", "Painting", 1500), ("⛲", "Fountain", 5000),
                         ("🎐", "Wind chime", 12_000), ("🎪", "Striped awning", 30_000)]
@@ -2065,8 +2065,8 @@ final class GameStore {
     static let decorRank = [0, 0, 0, 0, 2, 4]
     /// A rush triples income for 15 minutes and can be called once every 4 hours.
     static let rushSeconds = 900, rushRest = 4 * 3600
-    static let stationMax = 50
-    static let ranks = [(0, "Street stall"), (5, "Corner kiosk"), (12, "Cosy café"), (20, "Busy restaurant"), (35, "Food hall"), (50, "Food empire"), (75, "Regional chain"), (125, "National brand"), (200, "Global franchise"), (300, "World empire")]
+    static let stationMax = 60
+    static let ranks = [(0, "Street stall"), (5, "Corner kiosk"), (12, "Cosy café"), (20, "Busy restaurant"), (35, "Food hall"), (50, "Food empire"), (75, "Regional chain"), (125, "National brand"), (200, "Global franchise"), (300, "World empire"), (330, "Culinary dynasty"), (360, "Legendary restaurateur")]
 
     var shopLevels: [Int] {
         get {
@@ -2090,6 +2090,13 @@ final class GameStore {
     /// 0 for a street stall, rising with the total of all levels.
     var shopRank: Int { Self.ranks.lastIndex { $0.0 <= shopStars } ?? 0 }
     var nextRankStars: Int? { Self.ranks.indices.contains(shopRank + 1) ? Self.ranks[shopRank + 1].0 : nil }
+    var shopMaximumStars: Int { Self.stationMax * Self.stations.count }
+    var shopMaxedStations: Int { shopLevels.filter { $0 >= Self.stationMax }.count }
+    /// Cheapest remaining station purchase, regardless of affordability. Nil means fully upgraded.
+    var cheapestShopUpgrade: (index: Int, cost: Int)? {
+        Self.stations.indices.compactMap { index in stationCost(index).map { (index: index, cost: $0) } }
+            .min { $0.cost < $1.cost }
+    }
     /// Coins an hour from one station: base times level, half as much again once it knows its dish.
     func stationRate(_ index: Int) -> Int { Self.stations[index].base * shopLevels[index] * (shopDishes[index] ? 3 : 2) / 2 }
     /// Coins an hour for the whole shop, plus 5% for each rank above the first and for each decoration.

@@ -95,6 +95,37 @@ import Foundation
         precondition(defaults.dictionary(forKey: "game.updateEnergy")?["build"] as? Int == 104)
     }
 
+    static func testExpandedShop(defaultsPrefix: String) {
+        let key = defaultsPrefix + ".ExpandedShop"
+        let prefs = UserDefaults(suiteName: key)!
+        defer { prefs.removePersistentDomain(forName: key) }
+        let store = GameStore(defaults: prefs)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        store.coins = 100_000_000_000_000_000
+        store.shopLevels = Array(repeating: 50, count: GameStore.stations.count)
+        prefs.set(Int(now.timeIntervalSince1970), forKey: "game.shop.since")
+        prefs.set(Int(now.timeIntervalSince1970), forKey: "game.shop.orders")
+        precondition(store.shopStars == 300 && store.shopMaximumStars == 360 && store.shopMaxedStations == 0)
+        precondition(GameStore.ranks[store.shopRank].1 == "World empire" && store.nextRankStars == 330)
+        precondition(ArcadeEconomy.multiplier(stars: 300) == 101 && ArcadeEconomy.multiplier(stars: 360) == 121 && ArcadeEconomy.multiplier(stars: 999) == 121)
+        let firstCost = store.stationCost(0)!, initialCapital = store.shopCapital, initialBalance = store.coins
+        precondition(store.cheapestShopUpgrade?.index == 0)
+        precondition(store.buyStation(0, now: now) && store.shopLevels[0] == 51 && store.coins == initialBalance - firstCost)
+        precondition(store.shopCapital == initialCapital + firstCost)
+        for index in GameStore.stations.indices {
+            while store.stationCost(index) != nil { precondition(store.buyStation(index, now: now)) }
+        }
+        precondition(store.shopStars == 360 && store.shopMaxedStations == 6 && store.nextRankStars == nil && store.cheapestShopUpgrade == nil)
+        precondition(GameStore.ranks[store.shopRank].1 == "Legendary restaurateur")
+        precondition(store.arcadeMultiplier == ArcadeEconomy.multiplier(stars: 360, spent: store.lifetimeSpent))
+        let later = now.addingTimeInterval(100 * 24 * 3600), banked = store.shopPending(now: later)
+        precondition(banked > 1_000_000_000_000)
+        let reopened = GameStore(defaults: prefs), balance = store.coins
+        precondition(reopened.shopLevels == store.shopLevels && reopened.shopPending(now: later) == banked)
+        precondition(reopened.collectShop(now: later) == banked && reopened.coins == balance + banked && reopened.collectShop(now: later) == 0)
+        precondition(!reopened.buyStation(0, now: later))
+    }
+
     static func testExactCasinoWagers() {
         for (text, expected) in [("1", 1), (" 2,000,000,000,001 ", 2_000_000_000_001), ("9007199254740993", 9_007_199_254_740_993), (String(Int.max), Int.max)] {
             precondition(CasinoWager.parse(text) == expected)
@@ -885,6 +916,7 @@ import Foundation
             precondition(eventStore.drawWorldEvent { _ in 0 } != index && eventStore.eventCollection[event.name] == 1)
         }
         testFoundationUpgrade(defaultsPrefix: name)
+        testExpandedShop(defaultsPrefix: name)
         testChaosDay(defaultsPrefix: name)
         testGreatHeist(defaultsPrefix: name)
         // Casino rewards count only once per actual settled wager, never on repeated callbacks.
