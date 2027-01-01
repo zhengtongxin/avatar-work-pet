@@ -25,6 +25,15 @@ enum Lang {
     }
 
     static let chinese: [String: String] = [
+        "Lantern Flip": "翻灯笼",
+        "Turn every lantern off. Each tap also flips its neighbors above, below, left and right.": "熄灭所有灯笼。每次点击也会翻转它上下左右相邻的灯笼。",
+        "No coins or energy used.": "不消耗金币或体力。",
+        "Lantern on": "灯亮",
+        "Lantern off": "灯灭",
+        "Row %d, column %d: %@": "第%d行，第%d列：%@",
+        "All dark! Moves: %d": "全熄灭了！步数：%d",
+        "Lantern moves: %d": "翻灯步数：%d",
+        "Turn them all off": "熄灭所有灯笼",
         "Overview": "概览",
         "Cafe shift": "咖啡班次",
         "Upgrades": "升级",
