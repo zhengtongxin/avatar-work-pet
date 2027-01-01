@@ -2072,10 +2072,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
                 self.lantern.press(index)
                 self.lanternHintIndex = nil
                 if self.lantern.solved {
-                    let best = self.store.record(self.lantern.recordKey)
-                    if best == 0 || self.lantern.moves < best {
-                        self.store.setRecord(self.lantern.recordKey, self.lantern.moves)
-                    }
+                    self.store.recordLanternSolve(self.lantern)
                     self.onCheer?(nil)
                     self.refreshMiniGames()
                 }
@@ -2140,8 +2137,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             let button = ActionButton("") { [weak self] in
                 guard let self = self, self.courier.move(index) else { return }
                 if self.courier.solved {
-                    let best = self.store.record(self.courier.recordKey)
-                    if best == 0 || self.courier.moves < best { self.store.setRecord(self.courier.recordKey, self.courier.moves) }
+                    self.store.recordCourierSolve(self.courier)
                     self.onCheer?(nil)
                     self.refreshMiniGames()
                 }

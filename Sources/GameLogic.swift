@@ -2528,6 +2528,24 @@ final class GameStore {
     func record(_ name: String) -> Int { d.integer(forKey: "game.record.\(name)") }
     func setRecord(_ name: String, _ value: Int) { d.set(value, forKey: "game.record.\(name)") }
 
+    /// Puzzle records are saved only for completed boards. The two free games never pay coins or energy.
+    @discardableResult func recordLanternSolve(_ round: LanternFlip) -> Bool {
+        guard round.solved, round.moves > 0 else { return false }
+        return improvePuzzleRecord(round.recordKey, moves: round.moves)
+    }
+
+    @discardableResult func recordCourierSolve(_ round: CourierTrail) -> Bool {
+        guard round.solved, round.moves > 0 else { return false }
+        return improvePuzzleRecord(round.recordKey, moves: round.moves)
+    }
+
+    private func improvePuzzleRecord(_ key: String, moves: Int) -> Bool {
+        let best = record(key)
+        guard best <= 0 || moves < best else { return false }
+        setRecord(key, moves)
+        return true
+    }
+
     /// Record a completed cafe shift, including practice, without changing coins or energy.
     @discardableResult func recordCafeShift(_ shift: CafeRush) -> Bool {
         guard shift.over, shift.served > 0 else { return false }

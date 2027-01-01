@@ -26,6 +26,74 @@ import Foundation
         }
     }
 
+    /// End-to-end v8 migration: old gift, shop, care, free-puzzle records, event chest and pending wager survive every milestone.
+    static func testV8Upgrade(defaultsPrefix: String) {
+        let key = defaultsPrefix + ".V8Upgrade"
+        let prefs = UserDefaults(suiteName: key)!
+        defer { prefs.removePersistentDomain(forName: key) }
+        let old = GameStore(defaults: prefs)
+        var day = "2027-01-01"; old.today = { day }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        old.coins = 100_000_000_000_000
+        precondition(old.claimV7WelcomeGift(.keep) == 88_000_000_000_000)
+        old.recordUpdateBuild(104)
+        old.shopLevels = Array(repeating: 60, count: GameStore.stations.count)
+        prefs.set(Int(now.timeIntervalSince1970), forKey: "game.shop.since")
+        prefs.set(Int(now.timeIntervalSince1970), forKey: "game.shop.orders")
+        old.owned = ["👑"]; old.wearing = "👑"
+        old.board = Board2048.fresh { _ in 0 }
+        for next in ["2027-01-01", "2027-01-02", "2027-01-03"] {
+            day = next; precondition(old.brushPet())
+        }
+        precondition(old.careJournal.total == 3 && old.careJournal.title == "Trusted companion")
+        var cafe = CafeRush(menu: [0], mode: .quick) { _ in 0 }
+        while !cafe.over { precondition(cafe.serve(0, { _ in 0 }) > 0); cafe.step(0.2, { _ in 0 }) }
+        precondition(old.recordCafeShift(cafe) && !old.recordCafeShift(cafe))
+        var lantern = LanternFlip.fresh { _ in 0 }
+        var courier = CourierTrail(layoutID: 0)
+        let beforePuzzles = (old.coins, old.energy)
+        precondition(!old.recordLanternSolve(lantern) && !old.recordCourierSolve(courier))
+        while let hint = lantern.hint { lantern.press(hint) }
+        for cell in [1, 2, 6, 7, 11, 15] { precondition(courier.move(cell)) }
+        precondition(old.recordLanternSolve(lantern) && !old.recordLanternSolve(lantern))
+        precondition(old.recordCourierSolve(courier) && !old.recordCourierSolve(courier))
+        precondition(old.coins == beforePuzzles.0 && old.energy == beforePuzzles.1)
+        _ = old.drawWorldEvent { _ in 0 }
+        for mission in old.eventMissions { for _ in 0..<mission.goal {
+            old.recordEventGame(mission.game, score: max(1, mission.minimum))
+        } }
+        precondition(old.claimReadyEvents().count == 5 && old.claimReadyEvents().count == 0)
+        precondition(old.eventFinished && old.collectedEventTypes == 1 && old.totalEventChests == 1)
+        old.energy = 22
+        for _ in 0..<5 { precondition(old.feed(2, now: now)) }
+        precondition(old.energy == 62 && old.feedingsToday == 5 && !old.feed(2, now: now))
+        let balance = old.coins, board = old.board, xp = old.xp, net = old.casinoNetToday
+        let stake = 2_000_000_000_001, extra = 1_000_000_000_007
+        let id = old.beginCasino(bet: stake)!
+        precondition(old.raiseCasino(id: id, bet: extra))
+        let later = now.addingTimeInterval(100 * 24 * 3600), pending = old.shopPending(now: later)
+        precondition(pending > 1_000_000_000_000)
+        for build in 105...114 {
+            let opened = GameStore(defaults: prefs); opened.today = { day }
+            opened.recordUpdateBuild(build)
+            precondition(opened.v7Choice == .keep && opened.claimV7WelcomeGift(.keep) == 0)
+            precondition(opened.coins == balance - stake - extra && opened.xp == xp)
+            precondition(opened.energy == 62 && opened.feedingsToday == 5 && opened.feedingEnergyToday == 40)
+            precondition(opened.shopStars == 360 && opened.shopMaxedStations == 6 && opened.shopPending(now: later) == pending)
+            precondition(opened.careJournal.total == 3 && !opened.canBrushPet)
+            precondition(opened.record(CafeShiftMode.quick.ordersRecord) == 4 && opened.record(CafeShiftMode.quick.comboRecord) == 4)
+            precondition(opened.record(lantern.recordKey) == lantern.moves && opened.record(courier.recordKey) == courier.moves)
+            precondition(opened.eventFinished && opened.collectedEventTypes == 1 && opened.totalEventChests == 1)
+            precondition(opened.owned == ["👑"] && opened.wearing == "👑" && opened.board == board)
+        }
+        let final = GameStore(defaults: prefs); final.today = { day }
+        precondition(final.refundInterruptedCasinoWager() == stake + extra && final.refundInterruptedCasinoWager() == 0)
+        precondition(final.coins == balance && final.casinoNetToday == net)
+        precondition(final.collectShop(now: later) == pending && final.collectShop(now: later) == 0)
+        precondition(final.coins == balance + pending && final.energy == 62)
+        precondition(prefs.dictionary(forKey: "game.updateEnergy")?["build"] as? Int == 114)
+    }
+
     static func testLargeCoinCredits(defaultsPrefix: String) {
         let key = defaultsPrefix + ".LargeCoinCredits"
         let prefs = UserDefaults(suiteName: key)!
@@ -397,6 +465,7 @@ import Foundation
     static func main() {
         testLanternFlip()
         testLargeCoinCredits(defaultsPrefix: "game.tests." + UUID().uuidString)
+        testV8Upgrade(defaultsPrefix: "game.tests." + UUID().uuidString)
         testCourierTrail()
         precondition(Board2048.merge([2, 2, 4, 0]) == ([4, 4, 0, 0], 4))
         precondition(Board2048.merge([2, 2, 2, 2]) == ([4, 4, 0, 0], 8))

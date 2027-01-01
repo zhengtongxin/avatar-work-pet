@@ -41,3 +41,7 @@ Foundation v7.0.19 was released with the version-104 ZIP verified. The next phas
 | 8.0 | Integrated release | Full save-upgrade and gameplay regression, documentation, UI review and verified release artifact; no forced reset or new update gifts. |
 
 Follow the release continuation checklist above. Keep the existing one-time v7 gift choice and all player progress. No hourly automation is required; work is initiated explicitly. Avoid shipping superficial version bumps. Testing in cloud CI is not a physical-Mac test.
+
+## v8 integrated verification
+
+The v8 fixture reopens the same player save at each build from 105 through 114. It verifies the one-time gift, 360 station levels, uncapped shop revenue, daily brushing, cafe records, completed-only puzzle records, event chest, five feeding limit and overflow, accessories, 2048 board, and a high-stakes interrupted casino refund. The macOS test suite also runs each milestone’s isolated fixtures and the English/Chinese desktop captures. The production ZIP must match build 114; staged branches are not releases.
