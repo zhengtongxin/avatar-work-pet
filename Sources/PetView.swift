@@ -308,11 +308,11 @@ final class PetView: NSView {
         return NSRect(x: r.minX + 6, y: r.minY + 7, width: 20, height: 20)
     }
     private var eyeRect: NSRect { NSRect(x: artWidth - 37, y: 48, width: 21, height: 18) }
-    /// A small pill on the bottom edge of the avatar.
+    /// A dedicated bottom row keeps long balances out of the avatar and countdown.
     private var coinRect: NSRect {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
-        let width = max(38, (coinText as NSString).size(withAttributes: [.font: font]).width + 14)
-        return NSRect(x: Self.avatarBox.midX - width / 2, y: 95, width: width, height: 16)
+        let width = min(artWidth - 24, max(38, (coinText as NSString).size(withAttributes: [.font: font]).width + 14))
+        return NSRect(x: (artWidth - width) / 2, y: 186, width: width, height: 16)
     }
     /// The row between the avatar and the counters.
     private var fortuneRect: NSRect { NSRect(x: 12, y: 113, width: artWidth - 24, height: 30) }
@@ -331,7 +331,8 @@ final class PetView: NSView {
         coinButton.frame = NSRect(x: origin.x + pill.minX * scale, y: origin.y + pill.minY * scale,
                                   width: pill.width * scale, height: pill.height * scale)
         coinButton.attributedTitle = NSAttributedString(string: coinText, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold),
+            .font: Self.fittingFont(for: coinText, width: max(1, coinButton.frame.width - 10 * scale),
+                                    size: 10 * scale, minimum: 8 * scale, weight: .semibold, digits: true),
             .foregroundColor: color(0x635949), .paragraphStyle: style])
         // Interpolate as strings so trillion-scale balances stay exact (not 32-bit printf integers).
         let balanceHint = String(format: L("Exact balance: %@ coins · Energy: %@. Click to play."), String(coins), String(energy))
@@ -339,8 +340,10 @@ final class PetView: NSView {
         coinButton.setAccessibilityLabel(balanceHint)
         fortuneButton.frame = NSRect(x: origin.x + fortuneRect.minX * scale, y: origin.y + fortuneRect.minY * scale,
                                      width: fortuneRect.width * scale, height: fortuneRect.height * scale)
-        fortuneButton.attributedTitle = NSAttributedString(string: fortune ?? ("🎲 " + L("Draw today's event")), attributes: [
-            .font: NSFont.systemFont(ofSize: 12 * scale, weight: .semibold),
+        let eventTitle = fortune ?? ("🎲 " + L("Draw today's event"))
+        fortuneButton.attributedTitle = NSAttributedString(string: eventTitle, attributes: [
+            .font: Self.fittingFont(for: eventTitle, width: max(1, fortuneButton.frame.width - 16 * scale),
+                                    size: 12 * scale, minimum: 10 * scale, weight: .semibold),
             .foregroundColor: color(0x494E41), .paragraphStyle: style])
         let eventHelp = L("Draw or open today’s event and see your missions.")
         fortuneButton.toolTip = eventHelp
@@ -428,13 +431,24 @@ final class PetView: NSView {
         color(rgb).setFill(); NSBezierPath(ovalIn: NSRect(x: x, y: y, width: w, height: h)).fill()
     }
 
+    /// Keep ordinary text at its intended size; shrink long single-line labels only as needed.
+    static func fittingFont(for string: String, width: CGFloat, size: CGFloat, minimum: CGFloat,
+                            weight: NSFont.Weight, digits: Bool = false) -> NSFont {
+        var pt = size
+        func font() -> NSFont { digits ? .monospacedDigitSystemFont(ofSize: pt, weight: weight) : .systemFont(ofSize: pt, weight: weight) }
+        let floor = min(size, minimum)
+        while pt > floor && (string as NSString).size(withAttributes: [.font: font()]).width > width {
+            pt = max(floor, pt - 0.5)
+        }
+        return font()
+    }
+
     private func text(_ string: String, _ rect: NSRect, _ size: CGFloat, _ weight: NSFont.Weight,
                       _ rgb: Int, digits: Bool = false) {
         let style = NSMutableParagraphStyle(); style.lineBreakMode = .byTruncatingTail
-        var pt = size
-        func font() -> NSFont { digits ? .monospacedDigitSystemFont(ofSize: pt, weight: weight) : .systemFont(ofSize: pt, weight: weight) }
-        while digits && pt > 14 && (string as NSString).size(withAttributes: [.font: font()]).width > rect.width { pt -= 1 }
-        (string as NSString).draw(in: rect, withAttributes: [.font: font(), .foregroundColor: color(rgb), .paragraphStyle: style])
+        let font = Self.fittingFont(for: string, width: rect.width, size: size,
+                                    minimum: size >= 20 ? 14 : 9, weight: weight, digits: digits)
+        (string as NSString).draw(in: rect, withAttributes: [.font: font, .foregroundColor: color(rgb), .paragraphStyle: style])
     }
 
     /// Fade between rest and a static pose over a short, fixed time to avoid a sudden pop.
