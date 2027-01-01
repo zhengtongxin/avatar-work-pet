@@ -1696,7 +1696,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             let helper = GameStore.staff[index]
             let name = text(helper.0 + "  " + L(helper.1), 12, .medium, wrap: 240)
             name.alignment = .left
-            let summaries = ["Auto-service · +2 coins/order", "Customer patience +2 s", "Faster arrivals · 10 orders/shift"]
+            let summaries = ["Auto-service · +2 coins/order", "Customer patience +2 s", "Faster arrivals · +2 orders/shift"]
             let benefit = text(L(summaries[index]), 11, wrap: 240)
             benefit.alignment = .left; benefit.textColor = .secondaryLabelColor
             let details = column([name, benefit], gap: 2); details.alignment = .leading
@@ -1847,7 +1847,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         for (index, station) in GameStore.stations.enumerated() {
             let level = levels[index]
             stationLabels[index].stringValue = "\(station.icon) " + L(dishes[index] ? GameStore.dishes[index] : station.name)
-            stationStats[index].stringValue = level > 0 ? String(format: L("Level %d · Capital +%@/h"), level, Num.short(store.stationCapital(index) / GameStore.shopPaybackHours)) : String(format: L("Base rate %d/h"), station.base)
+            stationStats[index].stringValue = level > 0 ? String(format: L("Level %d/%d · Capital +%@/h"), level, GameStore.stationMax, Num.short(store.stationCapital(index) / GameStore.shopPaybackHours)) : String(format: L("Base rate %d/h"), station.base)
             let dish = dishButtons[index]
             // Kept in place but invisible until the station is bought, so every row lines up.
             dish.alphaValue = level == 0 ? 0 : 1
@@ -1875,11 +1875,22 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             decorButtons[index].isEnabled = !decor[index] && open && rate > 0 && store.coins >= item.2
             decorButtons[index].toolTip = String(format: L("%@: income +5%%"), L(item.1)) + (open ? "" : "  ·  " + String(format: L("needs a %@"), L(GameStore.ranks[needed].1)))
         }
-        if let goal = store.nextGoal(), rate > 0 {
-            shopGoal.stringValue = String(format: L("Next upgrade: %@ · %@ 💰 to go"), L(GameStore.stations[goal.index].name), Num.short(goal.short))
+        var goals = [String(format: L("Shop levels %d/%d · Maxed stations %d/%d"), stars, store.shopMaximumStars, store.shopMaxedStations, GameStore.stations.count)]
+        if let next = store.nextRankStars {
+            let nextRank = GameStore.ranks[store.shopRank + 1].1
+            goals.append(String(format: L("Next rank: %@ · %d levels to go"), L(nextRank), next - stars))
         } else {
-            shopGoal.stringValue = rate > 0 ? L("You can afford an upgrade right now.") : ""
+            goals.append(L("Highest shop rank achieved!"))
         }
+        if let goal = store.cheapestShopUpgrade {
+            let station = L(GameStore.stations[goal.index].name)
+            goals.append(goal.cost > store.coins
+                ? String(format: L("Next upgrade: %@ · %@ 💰 to go"), station, Num.short(goal.cost - store.coins))
+                : String(format: L("Ready to upgrade: %@ · %@ 💰"), station, Num.short(goal.cost)))
+        } else {
+            goals.append(L("All six stations are fully upgraded!"))
+        }
+        shopGoal.stringValue = goals.joined(separator: "\n")
         if let index = Self.sections.firstIndex(of: "Shop") { picker?.setLabel(L("Shop") + (waiting == 3 ? " 🎁" : ""), forSegment: index) }
         refreshCafe()
         // While Play is open the till keeps counting up.
