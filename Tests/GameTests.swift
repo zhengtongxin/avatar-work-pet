@@ -564,6 +564,26 @@ import Foundation
         precondition(helped.serve(0, roll) == 1)
         helped.step(0.4, roll)
         precondition(helped.serve(0, roll) == 2 && helped.earned == 8)
+        // All three modes have distinct time/skill targets; Classic remains unchanged.
+        precondition(CafeShiftMode.allCases == [.quick, .classic, .rush])
+        var quick = CafeRush(menu: [0], mode: .quick, roll)
+        var rushShift = CafeRush(menu: [0], mode: .rush, roll)
+        precondition(quick.left == 25 && quick.orderLimit == 4 && quick.patience == 11 && quick.order.count == 2)
+        precondition(rushShift.left == 60 && rushShift.orderLimit == 12 && rushShift.patience == 7 && rushShift.order.count == 3)
+        let cafeBalance = store.coins, cafeEnergy = store.energy
+        precondition(!store.recordCafeShift(quick))
+        while !quick.over { precondition(quick.serve(0, roll) > 0); quick.step(0.2, roll) }
+        while !rushShift.over { precondition(rushShift.serve(0, roll) > 0); rushShift.step(0.2, roll) }
+        precondition(quick.served == 4 && quick.bestCombo == 4)
+        precondition(rushShift.served == 12 && rushShift.bestCombo == 12 && rushShift.earned > perfect.earned)
+        precondition(store.recordCafeShift(quick) && store.recordCafeShift(rushShift) && !store.recordCafeShift(quick))
+        precondition(store.record(CafeShiftMode.classic.ordersRecord) == 0)
+        let reopenedCafe = GameStore(defaults: defaults)
+        precondition(reopenedCafe.record(CafeShiftMode.quick.ordersRecord) == 4 && reopenedCafe.record(CafeShiftMode.rush.comboRecord) == 12)
+        precondition(store.coins == cafeBalance && store.energy == cafeEnergy)
+        var interrupted = CafeRush(menu: [0], mode: .rush, roll)
+        interrupted.step(60, roll)
+        precondition(interrupted.over && !store.recordCafeShift(interrupted))
         precondition(ArcadeEconomy.multiplier(stars: 0) == 1 && ArcadeEconomy.multiplier(stars: 17) == 6)
         precondition(ArcadeEconomy.reward(10, stars: 17) == 60 && ArcadeEconomy.passiveRate(612, stars: 17) == 117)
         precondition(ArcadeEconomy.spendingMultiplier(spent: 999) == 1 && ArcadeEconomy.spendingMultiplier(spent: 1_000) == 2)

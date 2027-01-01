@@ -1157,32 +1157,64 @@ struct PatchPuzzle {
     }
 }
 
+/// Three skill-based cafe challenges; the classic mode retains the original rules.
+enum CafeShiftMode: String, CaseIterable {
+    case quick, classic, rush
+    var title: String {
+        switch self { case .quick: return "Quick shift"; case .classic: return "Classic shift"; case .rush: return "Rush shift" }
+    }
+    var duration: Double {
+        switch self { case .quick: return 25; case .classic: return 45; case .rush: return 60 }
+    }
+    var baseOrders: Int {
+        switch self { case .quick: return 4; case .classic: return 8; case .rush: return 12 }
+    }
+    func patience(served: Int) -> Double {
+        switch self {
+        case .quick: return max(6, 11 - Double(served) * 0.5)
+        case .classic: return max(4, 9 - Double(served) * 0.5)
+        case .rush: return max(3, 7 - Double(served) * 0.4)
+        }
+    }
+    func dishes(served: Int) -> Int {
+        switch self {
+        case .quick: return 2 + min(1, served / 2)
+        case .classic: return 2 + min(2, served / 2)
+        case .rush: return 3 + min(2, served / 3)
+        }
+    }
+    var ordersRecord: String { "cafe.\(rawValue).orders" }
+    var comboRecord: String { "cafe.\(rawValue).combo" }
+}
+
 /// A short active cafe round. Build each customer's order in sequence before patience runs out.
 struct CafeRush {
     static let duration = 45.0
     static let maxOrders = 8
     let menu: [Int]
     let cashier: Bool, cleaner: Bool, greeter: Bool
-    var orderLimit: Int { Self.maxOrders + (greeter ? 2 : 0) }
-    var patienceLimit: Double { max(4, 9 - Double(served) * 0.5) + (cleaner ? 2 : 0) }
+    let mode: CafeShiftMode
+    var orderLimit: Int { mode.baseOrders + (greeter ? 2 : 0) }
+    var patienceLimit: Double { mode.patience(served: served) + (cleaner ? 2 : 0) }
     var order: [Int] = []
     var progress = 0, served = 0, combo = 0, bestCombo = 0, earned = 0
-    var left = CafeRush.duration, patience = 0.0, readyIn = 0.0
+    var left: Double, patience = 0.0
     var over: Bool { left <= 0 || served >= orderLimit || menu.isEmpty }
-    init(menu: [Int], cashier: Bool = false, cleaner: Bool = false, greeter: Bool = false, _ roll: (Int) -> Int) {
+    init(menu: [Int], cashier: Bool = false, cleaner: Bool = false, greeter: Bool = false, mode: CafeShiftMode = .classic, _ roll: (Int) -> Int) {
         self.menu = menu; self.cashier = cashier; self.cleaner = cleaner; self.greeter = greeter
+        self.mode = mode; self.left = mode.duration
         next(roll)
     }
     private mutating func next(_ roll: (Int) -> Int) {
         guard !over else { order = []; return }
-        let count = 2 + min(2, served / 2)
+        let count = mode.dishes(served: served)
         order = (0..<count).map { _ in menu[roll(menu.count)] }
         progress = 0; patience = patienceLimit
     }
     mutating func step(_ dt: Double, _ roll: (Int) -> Int) {
         guard !over else { return }
         let elapsed = max(0, dt)
-        left = max(0, left - elapsed); patience -= elapsed; readyIn = max(0, readyIn - elapsed)
+        left = max(0, left - elapsed); patience -= elapsed
         if !over && patience <= 0 { combo = 0; next(roll) }
     }
     /// 0 ignored, -1 incorrect dish, 1 correct step, 2 completed order.
@@ -2346,6 +2378,16 @@ final class GameStore {
     /// Personal records, such as the longest snake.
     func record(_ name: String) -> Int { d.integer(forKey: "game.record.\(name)") }
     func setRecord(_ name: String, _ value: Int) { d.set(value, forKey: "game.record.\(name)") }
+
+    /// Record a completed cafe shift, including practice, without changing coins or energy.
+    @discardableResult func recordCafeShift(_ shift: CafeRush) -> Bool {
+        guard shift.over, shift.served > 0 else { return false }
+        let orders = record(shift.mode.ordersRecord), combo = record(shift.mode.comboRecord)
+        let improved = shift.served > orders || shift.bestCombo > combo
+        if shift.served > orders { setRecord(shift.mode.ordersRecord, shift.served) }
+        if shift.bestCombo > combo { setRecord(shift.mode.comboRecord, shift.bestCombo) }
+        return improved
+    }
     /// The next 2048 tile that pays in this game, and what it pays before any bonus.
     func nextTilePay(top: Int) -> (tile: Int, coins: Int)? {
         Self.tilePay.first { $0.0 > max(top, boardPaid) }.map { (tile: $0.0, coins: $0.1) }

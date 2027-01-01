@@ -1037,6 +1037,9 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private weak var shopModePicker: NSSegmentedControl?
     private let cafeHud = text("", 13, .semibold, wrap: 420), cafeOrder = text("", 24, .semibold, wrap: 420)
     private let cafeNote = text("", 12, wrap: 420), cafeProgress = ProgressBar()
+    private let cafeStats = text("", 12, .medium, wrap: 420)
+    private weak var cafeModePicker: NSSegmentedControl?
+    private var cafeMode: CafeShiftMode = .classic
     private var cafeButtons: [NSButton] = [], cafeStart: NSButton?
     private var cafeRound: CafeRush?, cafeTimer: Timer?, cafeClock = 0.0, cafeTired = false
     private var dishButtons: [NSButton] = [], staffButtons: [NSButton] = [], decorButtons: [NSButton] = []
@@ -1652,7 +1655,13 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         let service = column([shopScene, shopRate, row([tillLabel, collect], gap: 10),
                               row([orderLabel, serve], gap: 10), rush], gap: 10)
         orderLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 250).isActive = true
-        let cafe = column([cafeHud, cafeProgress, cafeOrder, row(cafeButtons, gap: 6), cafeNote, start], gap: 14)
+        let challenges = NSSegmentedControl(labels: CafeShiftMode.allCases.map { L($0.title) }, trackingMode: .selectOne, target: self, action: #selector(pickCafeMode(_:)))
+        challenges.selectedSegment = CafeShiftMode.allCases.firstIndex(of: cafeMode) ?? 1
+        challenges.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        challenges.setAccessibilityLabel(L("Cafe challenge"))
+        cafeModePicker = challenges
+        cafeStats.textColor = .secondaryLabelColor
+        let cafe = column([challenges, cafeHud, cafeStats, cafeProgress, cafeOrder, row(cafeButtons, gap: 6), cafeNote, start], gap: 10)
         shopServicePane = service; shopCafePane = cafe; cafe.isHidden = true
 
         stationLabels = []; stationStats = []; stationButtons = []; dishButtons = []
@@ -1722,13 +1731,24 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         return page(column([service, cafe, management, staffing, shopNote], gap: 8), header: mode)
     }
 
+    @objc private func pickCafeMode(_ sender: NSSegmentedControl) {
+        guard cafeTimer == nil, CafeShiftMode.allCases.indices.contains(sender.selectedSegment) else {
+            sender.selectedSegment = CafeShiftMode.allCases.firstIndex(of: cafeMode) ?? 1
+            return
+        }
+        cafeMode = CafeShiftMode.allCases[sender.selectedSegment]
+        cafeRound = nil
+        cafeNote.stringValue = L("Tap the dishes in order. Serve quickly for tips!")
+        refreshCafe()
+    }
+
     private func startCafe() {
         guard cafeTimer == nil else { return }
         let menu = store.shopLevels.indices.filter { store.shopLevels[$0] > 0 }
         guard !menu.isEmpty else { return }
         cafeTired = startTired()
         let staff = store.shopStaff
-        cafeRound = CafeRush(menu: menu, cashier: staff[0], cleaner: staff[1], greeter: staff[2], roll)
+        cafeRound = CafeRush(menu: menu, cashier: staff[0], cleaner: staff[1], greeter: staff[2], mode: cafeMode, roll)
         cafeClock = ProcessInfo.processInfo.systemUptime
         cafeNote.stringValue = cafeTired ? L("No energy: practice only, no coins.") : L("Tap the dishes in order. Serve quickly for tips!")
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.tickCafe() }
@@ -1756,7 +1776,9 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         guard cafeTimer != nil else { return }
         cafeTimer?.invalidate(); cafeTimer = nil
         let paid = pay(game.earned, tired: cafeTired)
-        cafeNote.stringValue = String(format: L("Shift complete: %d orders · +%d 💰"), game.served, paid)
+        let improved = store.recordCafeShift(game)
+        cafeNote.stringValue = String(format: L("Shift complete: %d orders · +%@ 💰"), game.served, Num.short(paid))
+        if improved { cafeNote.stringValue += "  ·  " + L("New personal best!") }
         if game.served > 0 { onCheer?(nil) }
         refresh()
     }
@@ -1764,8 +1786,13 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private func refreshCafe() {
         let active = cafeTimer != nil
         let game = cafeRound
-        cafeHud.stringValue = active ? String(format: L("%d s · Orders %d/%d · Combo ×%d"), Int((game?.left ?? 0).rounded(.up)), game?.served ?? 0, game?.orderLimit ?? 8, game?.combo ?? 0)
-            : String(format: L("45-second cafe shift · Rewards ×%d"), store.arcadeMultiplier)
+        let target = cafeMode.baseOrders + (store.shopStaff[2] ? 2 : 0)
+        cafeModePicker?.isEnabled = !active
+        cafeHud.stringValue = active ? String(format: L("%d s · Orders %d/%d · Combo ×%d"), Int((game?.left ?? 0).rounded(.up)), game?.served ?? 0, game?.orderLimit ?? target, game?.combo ?? 0)
+            : String(format: L("%d s · %d orders · Rewards ×%d"), Int(cafeMode.duration), target, store.arcadeMultiplier)
+        cafeStats.stringValue = active
+            ? String(format: L("Base tips %d · Best combo ×%d"), game?.earned ?? 0, game?.bestCombo ?? 0)
+            : String(format: L("Personal best: %d orders · Combo ×%d"), store.record(cafeMode.ordersRecord), store.record(cafeMode.comboRecord))
         cafeProgress.value = active ? min(1, max(0, (game?.patience ?? 0) / (game?.patienceLimit ?? 9))) : 0
         if let game = game, active {
             cafeOrder.stringValue = game.order.enumerated().map { i, station in i < game.progress ? "✓" : GameStore.stations[station].icon }.joined(separator: "   ")
