@@ -141,7 +141,7 @@ final class PetView: NSView {
     /// True when a glass backdrop sits behind the card, so the card itself is drawn see-through.
     var glass = false { didSet { needsDisplay = true } }
     var cardRadius: CGFloat { min(23 * scale, 30) }
-    var earningsHidden = false { didSet { if earningsHidden != oldValue { updateEye() } } }
+    var earningsHidden = false { didSet { if earningsHidden != oldValue { updateEye(); refresh() } } }
     var onUndo: ((Int) -> Void)?
     var onToggle: (() -> Void)?
     /// When true, the sprite stands directly on the desktop without a card.
@@ -155,6 +155,7 @@ final class PetView: NSView {
     /// Emoji worn on the head, bought in the Play window.
     var accessory: String? { didSet { if accessory != oldValue { needsDisplay = true } } }
     var earnings = "$0.00" { didSet { if earnings != oldValue { refresh() } } }
+    private var displayedEarnings: String { earningsHidden ? "••••••" : earnings }
     var countdown = "Work ends in --:--:--" { didSet { if countdown != oldValue { refresh() } } }
     /// Share of today's work completed, shown under earnings on the expanded card.
     var progress = 0.0 { didSet { if abs(progress - oldValue) > 0.0005 { needsDisplay = true } } }
@@ -240,12 +241,17 @@ final class PetView: NSView {
         for chip in chips { chip.isHidden = collapsed }
         for (row, button) in minus.enumerated() { button.isHidden = collapsed || count(row) == 0 }
         eye.isHidden = collapsed; coinButton.isHidden = collapsed; fortuneButton.isHidden = collapsed
-        setAccessibilityChildren(collapsed ? [] : chips + minus + [eye, coinButton, fortuneButton])
+        updateAccessibleChildren()
         setAccessibilityRole(collapsed ? .button : .group)
         toolTip = collapsed ? L("Click to expand. Drag to move. Right-click for options.")
             : L("Click the avatar to minimize. Drag to move. Right-click for more.")
         needsLayout = true
         needsDisplay = true
+    }
+
+    private func updateAccessibleChildren() {
+        let controls = chips + minus + [eye, coinButton, fortuneButton]
+        setAccessibilityChildren(collapsed ? [] : controls.filter { !$0.isHidden })
     }
 
     private func updateChips() {
@@ -258,6 +264,7 @@ final class PetView: NSView {
             chip.setAccessibilityLabel(String(format: L("%@, %d today"), labels[row], n))
             chip.setAccessibilityHelp(L("Record one more for today."))
         }
+        updateAccessibleChildren()
         needsLayout = true
         needsDisplay = true
     }
@@ -326,14 +333,19 @@ final class PetView: NSView {
         coinButton.attributedTitle = NSAttributedString(string: coinText, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold),
             .foregroundColor: color(0x635949), .paragraphStyle: style])
-        coinButton.toolTip = "Exact balance: \(coins) coins · Energy: \(energy). Click to play."
-        coinButton.setAccessibilityLabel("Exact balance: \(coins) coins, \(energy) energy. Click to play.")
+        // Interpolate as strings so trillion-scale balances stay exact (not 32-bit printf integers).
+        let balanceHint = String(format: L("Exact balance: %@ coins · Energy: %@. Click to play."), String(coins), String(energy))
+        coinButton.toolTip = balanceHint
+        coinButton.setAccessibilityLabel(balanceHint)
         fortuneButton.frame = NSRect(x: origin.x + fortuneRect.minX * scale, y: origin.y + fortuneRect.minY * scale,
                                      width: fortuneRect.width * scale, height: fortuneRect.height * scale)
         fortuneButton.attributedTitle = NSAttributedString(string: fortune ?? ("🎲 " + L("Draw today's event")), attributes: [
             .font: NSFont.systemFont(ofSize: 12 * scale, weight: .semibold),
             .foregroundColor: color(0x494E41), .paragraphStyle: style])
-        fortuneButton.toolTip = L("Draw or open today’s event and see your missions.")
+        let eventHelp = L("Draw or open today’s event and see your missions.")
+        fortuneButton.toolTip = eventHelp
+        fortuneButton.setAccessibilityLabel(fortune ?? L("Draw today's event"))
+        fortuneButton.setAccessibilityHelp(eventHelp)
         for (i, chip) in chips.enumerated() {
             let r = chipRect(i), m = minusRect(i)
             // The number moves right to make room once there is something to take off.
@@ -352,7 +364,10 @@ final class PetView: NSView {
     }
 
     private func refresh() {
-        setAccessibilityLabel("\(status). Earned today: \(earnings). \(countdown)")
+        let label = earningsHidden
+            ? String(format: L("%@. Earnings hidden. %@"), L(status), L(countdown))
+            : String(format: L("%@. Earned today: %@. %@"), L(status), displayedEarnings, L(countdown))
+        setAccessibilityLabel(label)
         needsDisplay = true
     }
 
@@ -550,7 +565,7 @@ final class PetView: NSView {
         let tag = NSBezierPath(roundedRect: NSRect(x: badgeX, y: 18, width: badgeWidth, height: 19), xRadius: 9.5, yRadius: 9.5)
         color(palette.tag).withAlphaComponent(glass ? 0.8 : 1).setFill(); tag.fill(); oval(badgeX + 8, 25.5, 4, 4, palette.accent)
         text(status, NSRect(x: badgeX+16, y: 20.5, width: badgeWidth-20, height: 15), 10, .medium, palette.deep)
-        text(earnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
+        text(displayedEarnings, NSRect(x: 108, y: 39, width: artWidth-150, height: 37), 27, .semibold, 0x343E35, digits: true)
         let track = NSRect(x: 109, y: 79, width: artWidth-126, height: 2)
         color(0xE6DECF).setFill(); NSBezierPath(rect: track).fill()
         color(palette.accent).setFill(); NSBezierPath(rect: NSRect(x: track.minX, y: track.minY, width: track.width * CGFloat(min(1, max(0, progress))), height: track.height)).fill()
