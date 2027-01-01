@@ -964,7 +964,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private var hubTasks: NSButton?, hintButton: NSButton?
     private let hubToday = text("", 12, wrap: 400), checkLabel = text("", 13)
     private var checkButton: NSButton?, badgeViews: [BadgeView] = []
-    private var eventMissionsPane: NSView?, eventCollectionPane: NSView?
+    private var eventMissionsPane: NSView?, eventCollectionPane: NSView?, eventBadgesPane: NSView?
     private var guideEntries: [(String, String)] = []
     private let guideHeading = text("", 18, .bold, wrap: 410), guideBody = text("", 13, wrap: 410)
     private var taskLabels: [NSTextField] = [], taskButtons: [NSButton] = [], eventPlayButtons: [NSButton] = []
@@ -974,7 +974,8 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private let eventStatus = text("", 14, .semibold, wrap: 410)
     private let eventClaimStatus = text("", 12, .medium, wrap: 410)
     private var claimReadyButton: NSButton?
-    private let eventCollectionLabel = text("", 12, wrap: 410)
+    private let eventCollectionLabel = text("", 13, .semibold, wrap: 410)
+    private var eventCollectionRows: [NSTextField] = []
     private let eventProgressBar = NSProgressIndicator()
     private var drawEventButton: NSButton?
     private let taskNote = text(" ", 12, wrap: 410)
@@ -2824,7 +2825,8 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     @objc private func pickEventMode(_ sender: NSSegmentedControl) {
         eventMissionsPane?.isHidden = sender.selectedSegment != 0
         eventCollectionPane?.isHidden = sender.selectedSegment != 1
-        let pane = sender.selectedSegment == 0 ? eventMissionsPane : eventCollectionPane
+        eventBadgesPane?.isHidden = sender.selectedSegment != 2
+        let pane = sender.selectedSegment == 0 ? eventMissionsPane : sender.selectedSegment == 1 ? eventCollectionPane : eventBadgesPane
         if let scroll = pane?.enclosingScrollView {
             scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
         }
@@ -2895,12 +2897,23 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         }
         let half = badgeViews.count / 2
         let missions = column(rows, gap: 8)
-        let collection = column([eventCollectionLabel, text(L("BADGES"), 12, .semibold),
-                                 row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4)], gap: 12)
-        eventMissionsPane = missions; eventCollectionPane = collection; collection.isHidden = true
-        let mode = NSSegmentedControl(labels: [L("Missions"), L("Collection & badges")], trackingMode: .selectOne, target: self, action: #selector(pickEventMode(_:)))
+        eventCollectionRows = WorldEvent.all.map { _ in
+            let label = text("", 12, .medium, wrap: 192)
+            label.widthAnchor.constraint(equalToConstant: 192).isActive = true
+            label.alignment = .left
+            return label
+        }
+        let collectionRows = stride(from: 0, to: eventCollectionRows.count, by: 2).map { index in
+            row(Array(eventCollectionRows[index..<min(index + 2, eventCollectionRows.count)]), gap: 10)
+        }
+        let collection = column([eventCollectionLabel] + collectionRows, gap: 12)
+        let badges = column([text(L("BADGES"), 16, .semibold),
+                             row(Array(badgeViews[0..<half]), gap: 4), row(Array(badgeViews[half...]), gap: 4)], gap: 12)
+        eventMissionsPane = missions; eventCollectionPane = collection; eventBadgesPane = badges
+        collection.isHidden = true; badges.isHidden = true
+        let mode = NSSegmentedControl(labels: [L("Missions"), L("Event collection"), L("Badges")], trackingMode: .selectOne, target: self, action: #selector(pickEventMode(_:)))
         mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
-        return page(column([missions, collection, taskNote], gap: 8), header: mode)
+        return page(column([missions, collection, badges, taskNote], gap: 8), header: mode)
     }
 
     private func openEventMission(_ index: Int) {
@@ -2979,9 +2992,15 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         claimReadyButton?.isHidden = event == nil
         claimReadyButton?.isEnabled = ready > 0
         claimReadyButton?.title = String(format: L("Claim ready rewards (%d)"), ready)
-        let collection = store.eventCollection
-        eventCollectionLabel.stringValue = L("Event collection") + " · \(collection.count)/10\n" + WorldEvent.all.map { collection[$0.name, default: 0] > 0 ? $0.icon + "✓" : $0.icon + "○" }.joined(separator: "  ")
-        eventCollectionLabel.toolTip = WorldEvent.all.map { L($0.name) + ": \(collection[$0.name, default: 0])" }.joined(separator: "\n")
+        eventCollectionLabel.stringValue = String(format: L("%d/%d event types · %@ total chests"), store.collectedEventTypes, WorldEvent.all.count, Num.short(store.totalEventChests))
+        eventCollectionLabel.toolTip = String(store.totalEventChests)
+        for (label, event) in zip(eventCollectionRows, WorldEvent.all) {
+            let count = store.eventCollectionCount(event)
+            label.stringValue = event.icon + " " + L(event.name) + "\n" + L(event.chest) + " · " +
+                (count > 0 ? "✓ " + Num.short(count) : L("Not collected"))
+            label.textColor = count > 0 ? .labelColor : .secondaryLabelColor
+            label.toolTip = L(event.name) + "\n" + L(event.chest) + ": " + String(count)
+        }
         if let index = Self.sections.firstIndex(of: "Tasks") { picker?.setLabel(L("Events") + (store.giftWaiting(logs: logs) ? " 🎁" : ""), forSegment: index) }
         checkLabel.stringValue = "📅  " + (store.checkInReady ? String(format: L("Daily check-in  ·  day %d"), store.nextStreak) : String(format: L("Checked in  ·  day %d of your streak"), store.streak))
         checkButton?.title = store.checkInReady ? String(format: L("%d 💰 + %d ⚡"), GameStore.checkInCoins(day: store.nextStreak), GameStore.checkInEnergy(day: store.nextStreak)) : L("✓ Collected")

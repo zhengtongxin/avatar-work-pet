@@ -478,6 +478,23 @@ enum DesktopSmoke {
             claimAll.performClick(nil)
             precondition(bulk.eventFinished && bulk.eventClaimedCount == 4 && !claimAll.isEnabled)
             precondition(claimAll.title == String(format: L("Claim ready rewards (%d)"), 0))
+            let eventPicker = children(bulkPanel).compactMap { $0 as? NSSegmentedControl }.first {
+                $0.segmentCount == 3 && $0.label(forSegment: 1) == L("Event collection")
+            }!
+            eventPicker.selectedSegment = 1
+            NSApp.sendAction(eventPicker.action!, to: eventPicker.target, from: eventPicker)
+            bulkPanel.layoutSubtreeIfNeeded()
+            let collectionLabels = children(bulkPanel).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }
+            precondition(collectionLabels.contains { $0.stringValue == String(format: L("%d/%d event types · %@ total chests"), 1, 10, "1") })
+            for event in WorldEvent.all {
+                precondition(collectionLabels.contains { $0.stringValue.contains(L(event.name)) && $0.stringValue.contains(L(event.chest)) })
+            }
+            let collectionImage = bulkPanel.bitmapImageRepForCachingDisplay(in: bulkPanel.bounds)!
+            bulkPanel.cacheDisplay(in: bulkPanel.bounds, to: collectionImage)
+            try! collectionImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("event-collection-\(language).png"))
+            eventPicker.selectedSegment = 2
+            NSApp.sendAction(eventPicker.action!, to: eventPicker.target, from: eventPicker)
+            precondition(eventPicker.selectedSegment == 2)
             bulkWindow.contentView = nil; bulkWindow.orderOut(nil)
             // Rotated Chaos Day must show stage numbers in order in both languages.
             let chaosKey = name + ".Chaos." + language

@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.7.0 (build 111)**. Coin credits, casino payouts and interrupted refunds preserve nonnegative balances and deposit only the representable amount at the signed 64-bit limit (9,223,372,036,854,775,807 coins). Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.8.0 (build 112)**. Coin credits, casino payouts and interrupted refunds preserve nonnegative balances and deposit only the representable amount at the signed 64-bit limit (9,223,372,036,854,775,807 coins). Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -177,3 +177,7 @@ Automatic updates are on by default. The app checks for a new version and instal
 Salary, activity counts, pet progress, coins and game state are stored on your Mac. The app connects to GitHub to check for releases, download updates and load the optional avatar collection.
 
 Mac only. There is no Windows version.
+
+### Event collection
+
+Open Events → Event collection to view every event and its named chest, collection count and total progress. The separate Badges tab keeps achievements visible without crowding the event list.

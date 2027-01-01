@@ -2089,6 +2089,11 @@ final class GameStore {
     var eventFinished: Bool { daily["eventFinished"] == 1 }
     var eventChestReady: Bool { worldEvent != nil && !eventFinished && eventCompleteCount == eventMissions.count && eventMissions.indices.allSatisfy { eventClaimed($0) } }
     var eventCollection: [String: Int] { d.dictionary(forKey: "game.eventCollection") as? [String: Int] ?? [:] }
+    func eventCollectionCount(_ event: WorldEvent) -> Int { max(0, eventCollection[event.name] ?? 0) }
+    var collectedEventTypes: Int { WorldEvent.all.filter { eventCollectionCount($0) > 0 }.count }
+    var totalEventChests: Int {
+        WorldEvent.all.reduce(0) { total, event in total + min(eventCollectionCount(event), Int.max - total) }
+    }
     func eventLocked(_ index: Int) -> Bool {
         let missions = eventMissions
         guard missions.indices.contains(index) else { return true }
@@ -2122,7 +2127,7 @@ final class GameStore {
         daily = values
         if chest {
             var collection = eventCollection
-            collection[event.name, default: 0] += 1
+            collection[event.name] = min(Int.max - 1, max(0, collection[event.name] ?? 0)) + 1
             d.set(collection, forKey: "game.eventCollection")
         }
         if paid > 0 { coins += paid } else { onChange?() }

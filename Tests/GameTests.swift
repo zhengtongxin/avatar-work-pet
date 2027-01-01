@@ -49,6 +49,10 @@ import Foundation
         precondition(store.creditCoins(150) == 150)
         precondition(store.refundInterruptedCasinoWager() == 50 && store.coins == Int.max)
         precondition(store.refundInterruptedCasinoWager() == 0)
+        prefs.set(["Golden Day": 3, "Blackout": 1, "Mystery Day": -1, "Unknown legacy event": 10], forKey: "game.eventCollection")
+        precondition(store.collectedEventTypes == 2 && store.totalEventChests == 4)
+        prefs.set(["Golden Day": Int.max, "Blackout": 1], forKey: "game.eventCollection")
+        precondition(store.collectedEventTypes == 2 && store.totalEventChests == Int.max)
         prefs.set(-1, forKey: "game.coins")
         precondition(store.coins == 0 && store.creditCoins(Int.max) == Int.max)
     }
