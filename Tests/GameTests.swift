@@ -37,6 +37,64 @@ import Foundation
         } } }
     }
 
+    /// Combined returning-player fixture: update across all foundation builds with an interrupted high-stakes hand.
+    static func testFoundationUpgrade(defaultsPrefix: String) {
+        let key = defaultsPrefix + ".FoundationUpgrade"
+        let defaults = UserDefaults(suiteName: key)!
+        defer { defaults.removePersistentDomain(forName: key) }
+        let day = "2027-01-01", now = Date(timeIntervalSince1970: 1_800_000_000)
+        let old = GameStore(defaults: defaults)
+        old.today = { day }
+        old.coins = 100_000_000_000_000
+        precondition(old.claimV7WelcomeGift(.keep) == 88_000_000_000_000)
+        old.recordUpdateBuild(95)
+        old.shopLevels = [40, 41, 42, 43, 44, 45]
+        defaults.set([true, true, false, false, true, false], forKey: "game.shop.dishes")
+        defaults.set([true, true, true], forKey: "game.shop.staff")
+        defaults.set(Int(now.timeIntervalSince1970), forKey: "game.shop.since")
+        defaults.set(Int(now.timeIntervalSince1970), forKey: "game.shop.orders")
+        old.owned = ["👑", "🎀"]; old.wearing = "👑"
+        old.fish = ["🐟": 12]; old.basket = ["🐟": 3]
+        old.setRecord("snake", 24)
+        old.board = Board2048.fresh { _ in 0 }
+        _ = old.drawWorldEvent { _ in 0 }
+        old.recordEventGame(.mine, score: 1)
+        precondition(old.claimEvent(0) > 0)
+        defaults.set(["Golden Day": 2], forKey: "game.eventCollection")
+        old.energy = 22
+        for _ in 0..<5 { precondition(old.feed(2, now: now)) }
+        precondition(old.energy == 62 && old.feedingsToday == 5 && old.feedingEnergyToday == 40)
+        let balance = old.coins, xp = old.xp, board = old.board, net = old.casinoNetToday
+        let levels = old.shopLevels, dishes = old.shopDishes, staff = old.shopStaff
+        let fish = old.fish, basket = old.basket, owned = old.owned, event = old.eventIndex
+        let later = now.addingTimeInterval(100 * 24 * 3600)
+        let pending = old.shopPending(now: later)
+        precondition(pending > 1_000_000_000_000)
+        let stake = 2_000_000_000_001, raise = 1_000_000_000_007
+        let id = old.beginCasino(bet: stake)!
+        precondition(old.raiseCasino(id: id, bet: raise))
+        let reopened = GameStore(defaults: defaults)
+        reopened.today = { day }
+        for build in 96...104 {
+            reopened.recordUpdateBuild(build)
+            precondition(reopened.claimV7WelcomeGift(.keep) == 0)
+            precondition(reopened.coins == balance - stake - raise && reopened.energy == 62)
+        }
+        precondition(reopened.refundInterruptedCasinoWager() == stake + raise)
+        precondition(reopened.refundInterruptedCasinoWager() == 0 && reopened.coins == balance && reopened.casinoNetToday == net)
+        precondition(reopened.v7Choice == .keep && reopened.xp == xp && reopened.feedingsToday == 5 && reopened.feedingEnergyToday == 40)
+        precondition(reopened.shopLevels == levels && reopened.shopDishes == dishes && reopened.shopStaff == staff)
+        precondition(reopened.owned == owned && reopened.wearing == "👑" && reopened.fish == fish && reopened.basket == basket)
+        precondition(reopened.board == board && reopened.record("snake") == 24)
+        precondition(reopened.eventIndex == event && reopened.eventClaimed(0) && reopened.eventCollection["Golden Day"] == 2)
+        precondition(reopened.shopPending(now: later) == pending)
+        precondition(reopened.collectShop(now: later) == pending && reopened.coins == balance + pending)
+        precondition(reopened.collectShop(now: later) == 0)
+        let final = GameStore(defaults: defaults); final.today = { day }
+        precondition(final.coins == balance + pending && final.energy == 62 && final.eventClaimed(0) && final.v7Choice == .keep)
+        precondition(defaults.dictionary(forKey: "game.updateEnergy")?["build"] as? Int == 104)
+    }
+
     static func testExactCasinoWagers() {
         for (text, expected) in [("1", 1), (" 2,000,000,000,001 ", 2_000_000_000_001), ("9007199254740993", 9_007_199_254_740_993), (String(Int.max), Int.max)] {
             precondition(CasinoWager.parse(text) == expected)
@@ -806,6 +864,7 @@ import Foundation
             precondition(eventStore.eventIndex == nil && !eventStore.eventFinished)
             precondition(eventStore.drawWorldEvent { _ in 0 } != index && eventStore.eventCollection[event.name] == 1)
         }
+        testFoundationUpgrade(defaultsPrefix: name)
         testChaosDay(defaultsPrefix: name)
         testGreatHeist(defaultsPrefix: name)
         // Casino rewards count only once per actual settled wager, never on repeated callbacks.

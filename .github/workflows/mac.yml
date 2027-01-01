@@ -34,8 +34,18 @@ jobs:
         run: xcrun lipo 'build/Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet' -verify_arch arm64 x86_64
       - name: Verify application signature
         run: codesign --verify --strict --verbose=2 'build/Avatar Work Pet.app'
-      - name: Verify archive integrity
-        run: python3 -c 'import zipfile; assert zipfile.ZipFile("build/Avatar-Work-Pet.zip").testzip() is None'
+      - name: Verify archive integrity and version
+        run: |
+          python3 - <<'PY'
+          import plistlib, zipfile
+          with open("Info.plist", "rb") as f:
+              source = plistlib.load(f)
+          with zipfile.ZipFile("build/Avatar-Work-Pet.zip") as z:
+              assert z.testzip() is None
+              packaged = plistlib.loads(z.read("Avatar Work Pet.app/Contents/Info.plist"))
+              for key in ("CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion"):
+                  assert source[key] == packaged[key], (key, source[key], packaged[key])
+          PY
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
@@ -65,7 +75,21 @@ jobs:
       - name: Publish new version
         run: |
           version=$(python3 -c 'import plistlib; print(plistlib.load(open("Info.plist", "rb"))["CFBundleShortVersionString"])')
+          asset_size() {
+            gh release view "v$version" --json assets --jq '.assets[] | select(.name == "Avatar-Work-Pet.zip") | .size'
+          }
           if gh release view "v$version" >/dev/null 2>&1; then
-            echo "v$version is already published"; exit 0
+            size=$(asset_size)
+            [[ "$size" =~ ^[1-9][0-9]*$ ]] || { echo "Existing release has no valid ZIP asset"; exit 1; }
+            echo "v$version is already published with a ZIP asset ($size bytes)"; exit 0
           fi
           gh release create "v$version" build/Avatar-Work-Pet.zip --target "$GITHUB_SHA" --title "Avatar Work Pet $version" --generate-notes
+          expected=$(stat -c%s build/Avatar-Work-Pet.zip)
+          for attempt in 1 2 3 4 5; do
+            size=$(asset_size || true)
+            if [[ "$size" == "$expected" ]]; then
+              echo "Verified v$version release ZIP ($size bytes)"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Published release ZIP size mismatch or missing asset"; exit 1
