@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.13 (build 98)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.14 (build 99)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -44,7 +44,7 @@ The app has no Dock icon. Look for the floating pet or the **paw in the menu bar
 
 ## Play
 
-Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections are **Shop**, **Pet**, **Games**, **Tasks** and **Week**.
+Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections are **Shop**, **Pet**, **Games**, **Events** and **Week**. Use **Go to…** in the pet or menu-bar menu to jump directly to any section, including Mini Games or Casino. The labeled Back button returns to the originating event checklist or guide entry point, or to the appropriate game category.
 
 ![Play, attached to the card](docs/play.jpg)
 
