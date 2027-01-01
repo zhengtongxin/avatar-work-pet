@@ -95,6 +95,35 @@ import Foundation
         precondition(defaults.dictionary(forKey: "game.updateEnergy")?["build"] as? Int == 104)
     }
 
+    static func testBulkEventClaims(defaultsPrefix: String) {
+        for (index, event) in WorldEvent.all.enumerated() {
+            let key = defaultsPrefix + ".BulkEvent.\(index)"
+            let prefs = UserDefaults(suiteName: key)!
+            defer { prefs.removePersistentDomain(forName: key) }
+            let store = GameStore(defaults: prefs); store.today = { "2027-01-01" }
+            let ticket = WorldEvent.all.prefix(index).reduce(0) { $0 + $1.weight }
+            _ = store.drawWorldEvent { n in min(ticket, n - 1) }
+            precondition(store.eventClaimableCount == 0 && store.claimReadyEvents().count == 0)
+            let missions = store.eventMissions
+            precondition(store.eventLocked(-1) && store.eventLocked(missions.count))
+            let first = missions[0]
+            for _ in 0..<first.goal { store.recordEventGame(first.game, score: max(1, first.minimum)) }
+            precondition(store.eventClaimableCount == 1)
+            let firstReward = store.eventReward(0)
+            let partial = store.claimReadyEvents()
+            precondition(partial.count == 1 && partial.coins == firstReward && !partial.chest && store.eventClaimedCount == 1)
+            for mission in missions.dropFirst() {
+                for _ in 0..<mission.goal { store.recordEventGame(mission.game, score: max(1, mission.minimum)) }
+            }
+            store.coins = Int.max // zero payout must still mark completed rewards and chest as claimed.
+            precondition(store.eventClaimableCount == 4)
+            let done = store.claimReadyEvents()
+            precondition(done.count == 4 && done.coins == 0 && done.chest && store.eventFinished && store.eventClaimedCount == 4)
+            precondition(store.eventCollection[event.name] == 1 && store.eventClaimableCount == 0 && store.claimReadyEvents().count == 0)
+            precondition(store.coins == Int.max)
+        }
+    }
+
     static func testCareJournal(defaultsPrefix: String) {
         let key = defaultsPrefix + ".CareJournal"
         let prefs = UserDefaults(suiteName: key)!
@@ -940,6 +969,7 @@ import Foundation
         testFoundationUpgrade(defaultsPrefix: name)
         testExpandedShop(defaultsPrefix: name)
         testCareJournal(defaultsPrefix: name)
+        testBulkEventClaims(defaultsPrefix: name)
         testChaosDay(defaultsPrefix: name)
         testGreatHeist(defaultsPrefix: name)
         // Casino rewards count only once per actual settled wager, never on repeated callbacks.

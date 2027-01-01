@@ -436,6 +436,28 @@ enum DesktopSmoke {
             cafePanel.cacheDisplay(in: cafePanel.bounds, to: cafeImage)
             try! cafeImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("cafe-challenges-\(language).png"))
             cafeWindow.contentView = nil; cafeWindow.orderOut(nil)
+            // Collect all ready event rewards using the real button in both languages.
+            let bulkKey = name + ".Bulk." + language
+            let bulkPrefs = UserDefaults(suiteName: bulkKey)!
+            defer { bulkPrefs.removePersistentDomain(forName: bulkKey) }
+            let bulk = GameStore(defaults: bulkPrefs)
+            _ = bulk.drawWorldEvent { _ in 0 }
+            for mission in bulk.eventMissions {
+                for _ in 0..<mission.goal { bulk.recordEventGame(mission.game, score: max(1, mission.minimum)) }
+            }
+            let bulkGames = GameWindow(store: bulk)
+            let bulkPanel = bulkGames.previewForTests(section: "Tasks")
+            let bulkWindow = NSWindow(contentRect: bulkPanel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            bulkWindow.contentView = bulkPanel; bulkWindow.orderFrontRegardless()
+            bulkPanel.layoutSubtreeIfNeeded()
+            let claimAll = children(bulkPanel).compactMap { $0 as? NSButton }.first {
+                $0.title == String(format: L("Claim ready rewards (%d)"), 5)
+            }!
+            precondition(claimAll.isEnabled)
+            claimAll.performClick(nil)
+            precondition(bulk.eventFinished && bulk.eventClaimedCount == 4 && !claimAll.isEnabled)
+            precondition(claimAll.title == String(format: L("Claim ready rewards (%d)"), 0))
+            bulkWindow.contentView = nil; bulkWindow.orderOut(nil)
             // Rotated Chaos Day must show stage numbers in order in both languages.
             let chaosKey = name + ".Chaos." + language
             let chaosPrefs = UserDefaults(suiteName: chaosKey)!

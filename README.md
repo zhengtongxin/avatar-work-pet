@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.3.0 (build 107)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.4.0 (build 108)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -147,7 +147,7 @@ Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
 ### Daily goals and weekly history
 
 - **Check-in:** collect a rising daily coin reward and energy; every seventh streak day gives a larger energy reward.
-- **Events:** draw one of ten world events each day. Complete its four specific game missions, claim the individual rewards and then collect the event chest. Progress resets at local midnight; collected trophies remain.
+- **Events:** draw one of ten world events each day. Complete its four specific game missions, claim the individual rewards and then collect the event chest. The Events page shows claimed/ready counts and a one-click **Claim ready rewards** action, which also collects the chest when unlocked. The usual individual claims still work. Locked missions and insufficient energy have explanatory tooltips. Progress resets at local midnight; collected trophies remain.
 - **Badges:** collect achievements for milestones such as catching a whale or reaching a 2048 tile.
 - **Week:** review the last seven days of water, walk and toilet-break counts, your water streak and game records.
 

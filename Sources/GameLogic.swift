@@ -1992,11 +1992,20 @@ final class GameStore {
         eventMissions.indices.contains(index) && eventProgress(index) >= eventMissions[index].goal && !eventClaimed(index)
     }
     var eventCompleteCount: Int { eventMissions.indices.filter { eventProgress($0) >= eventMissions[$0].goal }.count }
+    var eventClaimedCount: Int { eventMissions.indices.filter { eventClaimed($0) }.count }
+    /// Includes the final chest when taking all currently ready missions would unlock it.
+    var eventClaimableCount: Int {
+        guard worldEvent != nil else { return 0 }
+        let ready = eventMissions.indices.filter { eventReady($0) }.count
+        return ready + (!eventFinished && eventCompleteCount == eventMissions.count ? 1 : 0)
+    }
     var eventFinished: Bool { daily["eventFinished"] == 1 }
     var eventChestReady: Bool { worldEvent != nil && !eventFinished && eventCompleteCount == eventMissions.count && eventMissions.indices.allSatisfy { eventClaimed($0) } }
     var eventCollection: [String: Int] { d.dictionary(forKey: "game.eventCollection") as? [String: Int] ?? [:] }
     func eventLocked(_ index: Int) -> Bool {
-        worldEvent?.ordered == true && (0..<index).contains { eventProgress($0) < eventMissions[$0].goal }
+        let missions = eventMissions
+        guard missions.indices.contains(index) else { return true }
+        return worldEvent?.ordered == true && (0..<index).contains { eventProgress($0) < missions[$0].goal }
     }
     /// Call only from completed gameplay paths; practice and interrupted rounds never count.
     func recordEventGame(_ game: EventGame, score: Int = 0) {
@@ -2031,6 +2040,24 @@ final class GameStore {
         }
         if paid > 0 { coins += paid } else { onChange?() }
         return paid
+    }
+
+    /// Collect only completed, unclaimed missions, then the chest if it is unlocked.
+    /// The existing individual claim path preserves all caps, collection and duplicate protections.
+    @discardableResult func claimReadyEvents() -> (count: Int, coins: Int, chest: Bool) {
+        var count = 0, paid = 0
+        for index in eventMissions.indices where eventReady(index) {
+            let reward = claimEvent(index)
+            paid += min(reward, Int.max - paid)
+            count += 1
+        }
+        let chest = eventChestReady
+        if chest {
+            let reward = claimEvent(eventMissions.count)
+            paid += min(reward, Int.max - paid)
+            count += 1
+        }
+        return (count, paid, chest)
     }
 
     // MARK: Daily tasks

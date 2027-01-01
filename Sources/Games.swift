@@ -972,6 +972,8 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private let eventDescription = text("", 12, wrap: 410)
     private let eventInstructions = text("", 11, wrap: 410)
     private let eventStatus = text("", 14, .semibold, wrap: 410)
+    private let eventClaimStatus = text("", 12, .medium, wrap: 410)
+    private var claimReadyButton: NSButton?
     private let eventCollectionLabel = text("", 12, wrap: 410)
     private let eventProgressBar = NSProgressIndicator()
     private var drawEventButton: NSButton?
@@ -2773,8 +2775,20 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
                 rows.append(row([label, play, button], gap: 6))
             } else { rows.append(row([label, button], gap: 10)) }
         }
+        let claimReady = ActionButton("") { [weak self] in
+            guard let self = self else { return }
+            let result = self.store.claimReadyEvents()
+            guard result.count > 0 else { return }
+            self.taskNote.stringValue = String(format: L("Collected %d event rewards · +%@ coins"), result.count, Num.short(result.coins))
+            if result.chest { self.onCheer?(nil) }
+            self.refresh()
+        }
+        claimReady.widthAnchor.constraint(equalToConstant: 172).isActive = true
+        eventClaimStatus.widthAnchor.constraint(equalToConstant: 214).isActive = true
+        eventClaimStatus.alignment = .left
+        claimReadyButton = claimReady
         let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide", returningTo: "Tasks") }
-        rows += [row([checkLabel, check], gap: 10), guide, taskReset]
+        rows += [row([eventClaimStatus, claimReady], gap: 6), row([checkLabel, check], gap: 10), guide, taskReset]
         badgeViews = GameStore.badges.map { badge in
             let view = BadgeView()
             view.widthAnchor.constraint(equalToConstant: 66).isActive = true
@@ -2860,6 +2874,8 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             taskLabels[i].stringValue = (store.eventClaimed(i) ? "✓ " : "") + L(mission.title) + "\n" + L(mission.game.rawValue) + " · \(done)/\(mission.goal) · ⚡\(cost)" + score
             eventPlayButtons[i].isEnabled = !store.eventLocked(i) && done < mission.goal
             eventPlayButtons[i].title = store.eventLocked(i) ? L("Locked") : L("Play")
+            eventPlayButtons[i].toolTip = store.eventLocked(i) ? L("Finish the preceding mission first.") :
+                cost > store.energy ? L("Not enough energy for a rewarded round. Practice does not advance this mission.") : nil
             taskButtons[i].title = store.eventClaimed(i) ? L("✓ Collected") : event?.name == "Mystery Day" ? L("Reveal") : "+" + Num.short(store.eventReward(i)) + " 💰"
             taskButtons[i].isEnabled = store.eventReady(i)
         }
@@ -2867,6 +2883,12 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         taskLabels[4].stringValue = "🎁 " + (event.map { L($0.chest) } ?? "") + "\n" + L("Claim all four missions first")
         taskButtons[4].title = store.eventFinished ? L("✓ Collected") : "+" + Num.short(store.eventReward(4)) + " 💰"
         taskButtons[4].isEnabled = store.eventChestReady
+        let ready = store.eventClaimableCount
+        eventClaimStatus.isHidden = event == nil
+        eventClaimStatus.stringValue = String(format: L("%d/4 missions claimed · %d rewards ready"), store.eventClaimedCount, ready)
+        claimReadyButton?.isHidden = event == nil
+        claimReadyButton?.isEnabled = ready > 0
+        claimReadyButton?.title = String(format: L("Claim ready rewards (%d)"), ready)
         let collection = store.eventCollection
         eventCollectionLabel.stringValue = L("Event collection") + " · \(collection.count)/10\n" + WorldEvent.all.map { collection[$0.name, default: 0] > 0 ? $0.icon + "✓" : $0.icon + "○" }.joined(separator: "  ")
         eventCollectionLabel.toolTip = WorldEvent.all.map { L($0.name) + ": \(collection[$0.name, default: 0])" }.joined(separator: "\n")
