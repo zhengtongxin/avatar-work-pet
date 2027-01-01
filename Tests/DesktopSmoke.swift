@@ -34,11 +34,12 @@ enum DesktopSmoke {
         let petControls = pet.subviews.compactMap { $0 as? NSButton }
         let buttons = petControls.filter { $0.tag < 3 }, minus = petControls.filter { (10...12).contains($0.tag) }
         let eye = petControls.first { $0.tag == 20 }!, coin = petControls.first { $0.tag == 30 }!
+        let eventButton = petControls.first { $0.tag == 40 }!
         precondition(minus.count == 3 && minus.allSatisfy { $0.isHidden })
         precondition(buttons.count == 3)
         for size in [PetView.minimumSize, PetView.preferredSize, NSSize(width: 620, height: 390)] {
             pet.setFrameSize(size); pet.layoutSubtreeIfNeeded()
-            precondition((buttons + [eye, coin]).allSatisfy { !$0.frame.isEmpty && pet.bounds.contains($0.frame) })
+            precondition((buttons + [eye, coin, eventButton]).allSatisfy { !$0.frame.isEmpty && pet.bounds.contains($0.frame) })
         }
         let petWindow = NSWindow(contentRect: pet.bounds, styleMask: .borderless, backing: .buffered, defer: false)
         petWindow.contentView = pet; petWindow.orderFrontRegardless()
@@ -156,6 +157,23 @@ enum DesktopSmoke {
         prefs.set(50_000, forKey: "game.coins")
         for language in ["en", "zh"] {
             Lang.choice = language
+            // Exact balances and event controls remain understandable, and hiding salary also hides it from accessibility.
+            pet.coins = 188_000_000_000_000; pet.energy = 42
+            pet.earnings = "S$123.45"; pet.status = "At work"
+            pet.fortune = nil; pet.earningsHidden = false
+            pet.reloadText(); pet.layoutSubtreeIfNeeded()
+            let balanceLabel = coin.accessibilityLabel() ?? ""
+            precondition(balanceLabel.contains("188000000000000") && balanceLabel.contains("42"))
+            precondition(balanceLabel == coin.toolTip)
+            precondition(balanceLabel.contains(language == "zh" ? "准确余额" : "Exact balance"))
+            precondition(eventButton.accessibilityLabel() == (language == "zh" ? "抽取今日事件" : "Draw today's event"))
+            pet.fortune = "🌟 " + L("Chaos Day"); pet.layoutSubtreeIfNeeded()
+            precondition(eventButton.accessibilityLabel() == pet.fortune)
+            precondition((pet.accessibilityLabel() ?? "").contains("S$123.45"))
+            pet.earningsHidden = true
+            let hiddenLabel = pet.accessibilityLabel() ?? ""
+            precondition(!hiddenLabel.contains("123.45") && hiddenLabel.contains(language == "zh" ? "金额已隐藏" : "Earnings hidden"))
+            pet.earningsHidden = false
             let welcome = WelcomeGuide.makeAlert()
             let expectedButtons = language == "zh" ? ["开始游戏", "设置工资…", "以后再说"] : ["Play now", "Set Salary…", "Later"]
             precondition(welcome.buttons.map { $0.title } == expectedButtons)
