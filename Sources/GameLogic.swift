@@ -47,6 +47,20 @@ struct LanternFlip {
     }
 }
 
+/// Exact positive integer wager parsing without floating-point or an arbitrary 1T ceiling.
+enum CasinoWager {
+    static func parse(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let groups = trimmed.split(separator: ",", omittingEmptySubsequences: false)
+        guard !groups.isEmpty, groups.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+        if groups.count > 1 {
+            guard (1...3).contains(groups[0].count), groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+        }
+        guard let value = Int(groups.joined()), value > 0 else { return nil }
+        return value
+    }
+}
+
 /// Original, local virtual-coin casino. A fresh shuffled deck is used for each round.
 struct CasinoCard: Equatable {
     let rank: Int

@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.16 (build 101)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.17 (build 102)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -85,7 +85,7 @@ The Casino page shows six games directly: **Blackjack**, **Texas Hold’em**, **
 - **Deal or No Deal:** choose a case, then open the others. The prize board crosses out amounts as they are revealed. The expert makes offers; accept one or continue. At the end, keep your case or swap it, then see the amount inside. One round is free each day; every additional round costs 10 energy.
 - **Higher or Lower:** guess whether the next card is higher or lower. The screen shows your current card, correct guesses and energy; the round result shows your coin reward.
 - **Lucky Dice:** spend 1 energy to roll. The screen shows the possible payout before you play and the result after the roll.
-Casino bets use virtual coins, not energy. You can wager up to your current coin balance; wins return coins and losses remove the wager. If the app closes before a casino round settles, its outstanding wager is refunded once when the app next starts. Successful game rewards can increase with shop stars and pet care; some reward sources have daily limits.
+Casino bets use virtual coins, not energy. You can wager any positive whole number up to your current coin balance, including amounts above 1T. Use Max bet to enter the exact available balance. Comma grouping is accepted and large integers are not rounded; invalid or unaffordable wagers leave the typed amount intact and cannot be placed. Wins return coins and losses remove the wager. If the app closes before a casino round settles, its outstanding wager is refunded once when the app next starts. Successful game rewards can increase with shop stars and pet care; some reward sources have daily limits.
 ### Shop
 
 Your pet runs a food shop with six stations, from a lemonade stand to a tea bar.
