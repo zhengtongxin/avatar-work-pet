@@ -22,6 +22,15 @@ enum DesktopSmoke {
                 precondition(PetView.Playback(cycle: cycle, activityTap: false).phase(at: cycle) == 1)
             }
         }
+        // Long text fits without changing ordinary-size labels or shrinking below the readable floor.
+        let shortFont = PetView.fittingFont(for: "Play", width: 200, size: 12, minimum: 9, weight: .medium)
+        precondition(shortFont.pointSize == 12)
+        let longText = "Work starts in 12:34:56"
+        let fitted = PetView.fittingFont(for: longText, width: 122, size: 12, minimum: 9, weight: .medium)
+        precondition((9...12).contains(fitted.pointSize))
+        precondition((longText as NSString).size(withAttributes: [.font: fitted]).width <= 122 || fitted.pointSize == 9)
+        let forcedFloor = PetView.fittingFont(for: longText, width: 1, size: 12, minimum: 9, weight: .medium)
+        precondition(forcedFloor.pointSize == 9)
         // Pose transitions reach the complete image and return smoothly to rest.
         for duration in [CGFloat(0.6), 1.2, 4.0] {
             precondition(PetView.poseOpacity(phase: 0, duration: duration) == 0)
@@ -174,6 +183,18 @@ enum DesktopSmoke {
             let hiddenLabel = pet.accessibilityLabel() ?? ""
             precondition(!hiddenLabel.contains("123.45") && hiddenLabel.contains(language == "zh" ? "金额已隐藏" : "Earnings hidden"))
             pet.earningsHidden = false
+            pet.coins = Int.max; pet.energy = Int.max; pet.gift = true
+            for (size, label) in [(PetView.minimumSize, "compact"), (PetView.preferredSize, "standard"), (NSSize(width: 620, height: 390), "wide")] {
+                pet.setFrameSize(size); pet.layoutSubtreeIfNeeded()
+                precondition(pet.bounds.contains(coin.frame) && pet.bounds.contains(eventButton.frame))
+                precondition(!coin.frame.intersects(eventButton.frame))
+                precondition((buttons + minus + [eye]).allSatisfy { !coin.frame.intersects($0.frame) })
+                precondition(coin.frame.minY > eventButton.frame.maxY)
+                let image = pet.bitmapImageRepForCachingDisplay(in: pet.bounds)!
+                pet.cacheDisplay(in: pet.bounds, to: image)
+                try! image.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("pet-card-\(label)-\(language).png"))
+            }
+            pet.setFrameSize(PetView.preferredSize); pet.gift = false
             let welcome = WelcomeGuide.makeAlert()
             let expectedButtons = language == "zh" ? ["开始游戏", "设置工资…", "以后再说"] : ["Play now", "Set Salary…", "Later"]
             precondition(welcome.buttons.map { $0.title } == expectedButtons)

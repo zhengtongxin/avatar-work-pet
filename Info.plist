@@ -6,8 +6,8 @@
 <key>CFBundleExecutable</key><string>AvatarWorkPet</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>7.0.12</string>
-<key>CFBundleVersion</key><string>97</string>
+<key>CFBundleShortVersionString</key><string>7.0.13</string>
+<key>CFBundleVersion</key><string>98</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
