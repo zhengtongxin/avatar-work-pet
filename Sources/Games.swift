@@ -349,6 +349,7 @@ private final class Tile: NSView {
     var icon = "" { didSet { needsDisplay = true } }
     var name = "" { didSet { needsDisplay = true } }
     var note = "" { didSet { needsDisplay = true } }
+    var availability = "" { didSet { needsDisplay = true } }
     var onClick: (() -> Void)?
     private var pressed = false { didSet { needsDisplay = true } }
     private var hovered = false { didSet { needsDisplay = true } }
@@ -367,7 +368,7 @@ private final class Tile: NSView {
         if inside { onClick?() }
     }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { name + ". " + note }
+    override func accessibilityLabel() -> String? { [name, note, availability].filter { !$0.isEmpty }.joined(separator: ". ") }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityPerformPress() -> Bool { onClick?(); return true }
 
@@ -382,6 +383,10 @@ private final class Tile: NSView {
             .draw(in: NSRect(x: 4, y: 52, width: bounds.width - 8, height: 17))
         NSAttributedString(string: note, attributes: [.font: NSFont.systemFont(ofSize: 10.5), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centred])
             .draw(in: NSRect(x: 4, y: 70, width: bounds.width - 8, height: 15))
+        if !availability.isEmpty {
+            NSAttributedString(string: availability, attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .semibold), .foregroundColor: NSColor.controlAccentColor, .paragraphStyle: centred])
+                .draw(in: NSRect(x: 4, y: 86, width: bounds.width - 8, height: 15))
+        }
     }
 }
 
@@ -1015,10 +1020,12 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var memoryButton: NSButton?, memoryTired = false
     private var lantern = LanternFlip.fresh { Int.random(in: 0..<$0) }
     private var lanternButtons: [NSButton] = []
+    private var lanternUndo: NSButton?, lanternRetry: NSButton?
     private let lanternStatus = text("", 13, .medium, wrap: 400)
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
     private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
     private let hubEnergy = text("", 12, wrap: 400), taskReset = text("", 11, wrap: 400)
+    private let miniGamesEnergy = text("", 12, .semibold, wrap: 420)
     private let shopTitle = text("", 15, .semibold), shopRate = text("", 12, wrap: 420), tillLabel = text("", 13, .medium)
     private let orderLabel = text("", 12, wrap: 420), shopNote = text(" ", 12, wrap: 420)
     private var collectButton: NSButton?, serveButton: NSButton?, stationLabels: [NSTextField] = [], stationButtons: [NSButton] = [], shopTimer: Timer?
@@ -1954,34 +1961,46 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             self.lantern = LanternFlip.fresh(self.roll)
             self.refreshLantern()
         }
+        let undo = ActionButton(L("Undo")) { [weak self] in
+            self?.lantern.undo(); self?.refreshLantern()
+        }
+        let retry = ActionButton(L("Retry puzzle")) { [weak self] in
+            self?.lantern.retry(); self?.refreshLantern()
+        }
+        lanternUndo = undo; lanternRetry = retry
         let boardRows = (0..<3).map { i in row(Array(lanternButtons[(i * 3)..<(i * 3 + 3)]), gap: 8) }
         refreshLantern()
         return page(column([text(L("Lantern Flip"), 20, .bold),
                             text(L("Turn every lantern off. Each tap also flips its neighbors above, below, left and right."), 12, wrap: 360),
-                            text(L("No coins or energy used."), 11, wrap: 360)] + boardRows + [lanternStatus, restart], gap: 9))
+                            text(L("No coins or energy used."), 11, wrap: 360)] + boardRows + [lanternStatus, row([undo, retry, restart], gap: 8)], gap: 9))
     }
 
     private func refreshLantern() {
         for (index, button) in lanternButtons.enumerated() {
-            let state = L(lantern.lit(index) ? "Lantern on" : "Lantern off")
+            let lit = lantern.lit(index)
+            let state = L(lit ? "Lantern on" : "Lantern off")
             button.title = state
+            button.contentTintColor = lit ? .systemOrange : .secondaryLabelColor
+            button.bezelStyle = .rounded
             button.setAccessibilityLabel(String(format: L("Row %d, column %d: %@"), index / 3 + 1, index % 3 + 1, state))
             button.isEnabled = !lantern.solved
         }
-        lanternStatus.stringValue = String(format: L(lantern.solved ? "All dark! Moves: %d" : "Lantern moves: %d"), lantern.moves)
+        lanternStatus.stringValue = lantern.solved ? String(format: L("All dark! Moves: %d"), lantern.moves) : String(format: L("%d of 9 lit · %d moves"), lantern.litCount, lantern.moves)
+        lanternUndo?.isEnabled = lantern.canUndo
+        lanternRetry?.isEnabled = lantern.canUndo
     }
 
     private func miniGamesPage() -> NSView {
         tiles = Self.miniGames.map { name in
             let tile = Tile()
             tile.widthAnchor.constraint(equalToConstant: 132).isActive = true
-            tile.heightAnchor.constraint(equalToConstant: 88).isActive = true
+            tile.heightAnchor.constraint(equalToConstant: 104).isActive = true
             tile.onClick = { [weak self] in self?.open(name) }
             return tile
         }
-        let help = text(L("Most mini games use 1 energy. With no energy, play practice rounds without coin rewards."), 11, wrap: 420)
+        let help = text(L("Rewarded games cost 1 energy. Practice is free but pays no coins; fishing requires energy. 2048 and Lantern Flip never consume energy."), 11, wrap: 420)
         help.textColor = .secondaryLabelColor
-        return page(column([text(L("Mini Games"), 20, .bold), help,
+        return page(column([text(L("Mini Games"), 20, .bold), miniGamesEnergy, help,
                             row(Array(tiles[0..<3]), gap: 10),
                             row(Array(tiles[3..<6]), gap: 10),
                             row(Array(tiles[6..<9]), gap: 10),
@@ -2018,6 +2037,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func refreshMiniGames() {
         guard tiles.count == Self.miniGames.count else { return }
+        let energy = store.energy
+        miniGamesEnergy.stringValue = String(format: L("Available energy: %d"), energy)
         let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "🏮"]
         var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("Turn them all off")]
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
@@ -2027,6 +2048,11 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             let name = Self.miniGames[index]
             tile.icon = icons[index]; tile.note = notes[index]
             tile.name = L(name == "Sudoku" ? PetTheme.sudoku(avatarName?() ?? "") : name == "Grab" ? "Snack Grab" : name == "Moles" ? "Sleepy Moles" : name)
+            if name == "Lantern Flip" { tile.availability = L("Free · no coins") }
+            else if name == "2048" { tile.availability = L("No energy cost") }
+            else if energy > 0 { tile.availability = L("1 energy · Rewarded") }
+            else { tile.availability = L(name == "Fishing" ? "Need 1 energy" : "Practice · no coins") }
+            tile.toolTip = tile.accessibilityLabel()
         }
     }
 
@@ -2579,7 +2605,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             ("Texas Hold’em", "Heads-up Hold’em with equal opening antes and an alternating button. The button acts first pre-flop and last on later streets. Best five of seven cards wins. Bet 1×–3× the opening wager; raise 1×–3× the last full raise, plus any call due. All-in uses the remaining allowed chips; unmatched chips are excluded. Showdown is automatic. Five opponent styles; round limit 10× opening wager, 5% commission on winnings."),
             ("Player / Banker", "Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager."),
             ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
-            ("Mini-games", "Mine: finish a digging session. Fishing: click when a fish bites and sell catches in the basket. Snake: move to collect food. Match: reveal matching pairs. Sudoku: fill the territory puzzle. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles."),
+            ("Mini-games", "Mine: finish a digging session. Fishing: requires energy; reel when a fish bites and sell catches. Snake: collect food. Match: reveal matching pairs. Sudoku: one pet per row, column and region; pets cannot touch. Gomoku: make five in a row. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles. Lantern Flip: turn all nine lights off by flipping a lantern and its neighbors; undo or retry for free."),
             ("Shop & pet", "Collect the till, upgrade stations and serve customers for coins. Shop capital adds passive income; the till has no time limit. Buy food to restore energy and fill your pet. The Pet page shows XP, level, food and owned accessories."),
             ("Event rewards", "Finish the exact game and target shown; you can claim once per mission and once per chest. Event coins use your game multiplier, not wager amounts. Collect all ten event trophy types over time. Existing balances are never removed by events.")
         ]

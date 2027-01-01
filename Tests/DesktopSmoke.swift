@@ -321,6 +321,18 @@ enum DesktopSmoke {
                 let fixture = NSWindow(contentRect: panel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
                 fixture.contentView = panel; fixture.orderFrontRegardless()
                 panel.layoutSubtreeIfNeeded()
+                if section == "Mini Games" {
+                    let beforeEnergy = gameStore.energy
+                    gameStore.energy = 0; games.refresh()
+                    let labels = children(panel).compactMap { $0.accessibilityLabel() }
+                    precondition(labels.contains { $0.hasPrefix(L("Fishing") + ".") && $0.contains(L("Need 1 energy")) })
+                    precondition(labels.contains { $0.hasPrefix(L("Mine") + ".") && $0.contains(L("Practice · no coins")) })
+                    precondition(labels.contains { $0.hasPrefix("2048.") && $0.contains(L("No energy cost")) })
+                    precondition(labels.contains { $0.hasPrefix(L("Lantern Flip") + ".") && $0.contains(L("Free · no coins")) })
+                    gameStore.energy = max(1, beforeEnergy); games.refresh()
+                    precondition(children(panel).compactMap { $0.accessibilityLabel() }.contains { $0.hasPrefix(L("Fishing") + ".") && $0.contains(L("1 energy · Rewarded")) })
+                    gameStore.energy = beforeEnergy; games.refresh()
+                }
                 if section == "Lantern Flip" {
                     let buttons = children(panel).compactMap { $0 as? NSButton }
                     let on = language == "zh" ? "灯亮" : "Lantern on"
@@ -329,9 +341,18 @@ enum DesktopSmoke {
                     precondition(lanterns.count == 9 && lanterns.allSatisfy { $0.isEnabled })
                     let target = lanterns[0]
                     let title = target.title
+                    let initial = lanterns.map { $0.title }
                     let energy = gameStore.energy, coins = gameStore.coins
+                    let undo = buttons.first { $0.title == L("Undo") }!
+                    let retry = buttons.first { $0.title == L("Retry puzzle") }!
+                    precondition(!undo.isEnabled && !retry.isEnabled)
                     target.performClick(nil)
                     precondition(target.title != title && gameStore.energy == energy && gameStore.coins == coins)
+                    precondition(undo.isEnabled && retry.isEnabled)
+                    undo.performClick(nil)
+                    precondition(lanterns.map { $0.title } == initial && !undo.isEnabled)
+                    target.performClick(nil); retry.performClick(nil)
+                    precondition(lanterns.map { $0.title } == initial && !retry.isEnabled && gameStore.energy == energy && gameStore.coins == coins)
                     let restart = buttons.first { $0.title == L("New game") }!
                     restart.performClick(nil)
                     precondition(lanterns.allSatisfy { $0.isEnabled } && gameStore.energy == energy && gameStore.coins == coins)

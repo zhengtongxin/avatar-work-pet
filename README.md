@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.15 (build 100)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.16 (build 101)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -58,7 +58,7 @@ Click the **💰 coins** or **⚡ energy** on the pet to open Play. The sections
 
 ### Games
 
-The Games page has exactly two destinations: **Casino** and **Mini Games**. Most mini games use 1 energy. When energy is empty, games that allow practice do not pay coins. Lucky Dice uses 1 energy for every roll.
+The Games page has exactly two destinations: **Casino** and **Mini Games**. The mini-game tiles show whether play requires energy, is practice-only, or is free. Fishing requires 1 energy before casting. 2048 and Lantern Flip do not consume energy. Lucky Dice uses 1 energy for every roll.
 
 #### Mini Games
 
@@ -73,6 +73,7 @@ The Games page has exactly two destinations: **Casino** and **Mini Games**. Most
 | **Snack Grab** | Tap the treats that appear and avoid bombs. A streak of five treats earns a bonus; a miss or bomb breaks the streak. |
 | **Sleepy Moles** | Reveal the field without waking the ten hidden moles. Each number tells you how many moles are in neighbouring squares. |
 | **2048** | Slide matching tiles together. Rewards are paid at the 512, 1024 and 2048 milestones, subject to the daily reward limit. |
+| **Lantern Flip** | Turn all nine lanterns off. Each click flips that lantern and its orthogonal neighbors. Undo a move or retry the same puzzle at no cost; no energy or coins are used or awarded. |
 
 #### Casino
 

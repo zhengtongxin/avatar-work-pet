@@ -3,7 +3,11 @@ import Foundation
 /// A small, independent puzzle. A press flips its own lantern and orthogonal neighbors.
 struct LanternFlip {
     private(set) var mask: Int = 0
-    private(set) var moves = 0
+    private var startingMask = 0
+    private var history: [Int] = []
+    var moves: Int { history.count }
+    var canUndo: Bool { !history.isEmpty }
+    var litCount: Int { mask.nonzeroBitCount }
     var solved: Bool { mask == 0 }
     func lit(_ index: Int) -> Bool { (0..<9).contains(index) && mask & (1 << index) != 0 }
 
@@ -15,13 +19,24 @@ struct LanternFlip {
             round.mask ^= toggleMask(index)
         }
         if round.solved { round.mask = toggleMask(4) }
+        round.startingMask = round.mask
         return round
     }
 
     mutating func press(_ index: Int) {
         guard !solved, (0..<9).contains(index) else { return }
         mask ^= Self.toggleMask(index)
-        moves += 1
+        history.append(index)
+    }
+
+    mutating func undo() {
+        guard let index = history.popLast() else { return }
+        mask ^= Self.toggleMask(index)
+    }
+
+    mutating func retry() {
+        mask = startingMask
+        history.removeAll()
     }
 
     private static func toggleMask(_ index: Int) -> Int {
