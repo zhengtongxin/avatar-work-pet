@@ -503,6 +503,8 @@ enum Lang {
         "Nine quick games": "九种小游戏",
         "Ten quick games": "十种小游戏",
         "Go to…": "前往…",
+        " Update ready": " 更新已就绪",
+        "You have %@. Update Now downloads and verifies the replacement, then waits until Play is closed and any casino hand is finished. Your progress, salary, counts and avatar are kept.": "当前版本为 %@。立即更新会先下载并验证新版本，等待关闭游戏窗口且赌场牌局结束后再安装。游戏进度、工资、计数和头像将保留。",
         "Enter a wager": "输入下注金额",
         "Virtual coin wager": "虚拟金币下注金额",
         "Max bet": "最大下注",

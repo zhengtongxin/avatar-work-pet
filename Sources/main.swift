@@ -477,7 +477,7 @@ final class App: NSObject, NSApplicationDelegate {
     func offerUpdate(_ new: String) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert(); a.messageText = String(format: L("Version %@ is ready"), new)
-        a.informativeText = String(format: L("You have %@. Update Now downloads it, replaces this app and opens it again. Your salary, counts and avatar are kept."), Updates.current)
+        a.informativeText = String(format: L("You have %@. Update Now downloads and verifies the replacement, then waits until Play is closed and any casino hand is finished. Your progress, salary, counts and avatar are kept."), Updates.current)
         // No Return shortcut: this can appear while someone is typing.
         a.addButton(withTitle: L("Update Now")).keyEquivalent = ""
         a.addButton(withTitle: L("Later"))
@@ -521,8 +521,10 @@ final class App: NSObject, NSApplicationDelegate {
                 guard let self = self else { try? files.removeItem(at: work); return }
                 guard ready else { try? files.removeItem(at: work); self.updateFailed(automatic: automatic); return }
                 self.stagedUpdate = (work, automatic)
-                if !automatic || (self.autoUpdates && self.canRestartForUpdate) {
+                if (!automatic || self.autoUpdates) && self.canRestartForUpdate {
                     self.applyStagedUpdate(work, automatic: automatic)
+                } else {
+                    self.statusItem.button?.title = L(" Update ready")
                 }
             }
         }.resume()
@@ -536,24 +538,10 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     private func applyStagedUpdate(_ work: URL, automatic: Bool) {
+        guard canRestartForUpdate else { return }
         let app = Bundle.main.bundleURL
         let swap = Process(); swap.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        // Retain the old app until the new one has been moved in and opened successfully.
-        let script = """
-        sleep 2
-        backup="$2.backup-$$"
-        if mv "$2" "$backup"; then
-            if mv "$1/Avatar Work Pet.app" "$2"; then
-                if open -g "$2"; then rm -rf "$backup"; else rm -rf "$2"; mv "$backup" "$2"; open -g "$2"; fi
-            else
-                rm -rf "$2"; mv "$backup" "$2"; open -g "$2"
-            fi
-        else
-            open -g "$2"
-        fi
-        rm -rf "$1"
-        """
-        swap.arguments = ["-c", script, "zsh", work.path, app.path]
+        swap.arguments = ["-c", Updates.swapScript, "zsh", work.path, app.path, "/usr/bin/open", "2"]
         guard (try? swap.run()) != nil else {
             try? FileManager.default.removeItem(at: work); updateFailed(automatic: automatic); return
         }
