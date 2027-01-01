@@ -911,7 +911,7 @@ private final class GridView: NSView {
 }
 
 /// Play, shown in a popover attached to the pet: raise the pet, go fishing, draw a daily fortune, play 2048.
-final class GameWindow: NSObject, NSTabViewDelegate {
+final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private let store: GameStore
     /// Supplies the avatar currently shown on the card.
     var avatarImage: (() -> NSImage?)?
@@ -943,6 +943,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let casinoTitle = text("", 20, .bold, wrap: 420)
     private var casinoPageBuilt = false
     private let casinoStakeField = NSTextField(string: "100")
+    private var casinoWagerWasEdited = false
+    private var casinoMaxButton: NSButton?
+    private let casinoWagerHint = text("", 11, wrap: 420)
     private var casinoStart: NSButton?, casinoAction1: NSButton?, casinoAction2: NSButton?, casinoAction3: NSButton?, casinoAction4: NSButton?
     private var pokerBetButtons: [NSButton] = []
     private var pokerBetRow: NSView?
@@ -2332,14 +2335,14 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func casinoPage() -> NSView {
         casinoPageBuilt = true
         casinoTitle.stringValue = "♠  " + L("Blackjack")
-        casinoStakeField.placeholderString = L("Bet any amount")
+        casinoStakeField.placeholderString = L("Enter a wager")
         casinoStakeField.alignment = .center
-        casinoStakeField.widthAnchor.constraint(equalToConstant: 140).isActive = true
-        let wagerFormatter = NumberFormatter()
-        wagerFormatter.numberStyle = .decimal
-        wagerFormatter.minimum = 1
-        wagerFormatter.maximum = NSNumber(value: Int.max)
-        casinoStakeField.formatter = wagerFormatter
+        casinoStakeField.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        casinoStakeField.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        casinoStakeField.formatter = nil
+        casinoStakeField.delegate = self
+        casinoStakeField.setAccessibilityLabel(L("Virtual coin wager"))
+        casinoWagerHint.textColor = .systemRed
         for strip in [casinoRivalCards, casinoPlayerCards] {
             strip.widthAnchor.constraint(equalToConstant: 204).isActive = true
             strip.heightAnchor.constraint(equalToConstant: 58).isActive = true
@@ -2374,7 +2377,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         pokerBetRow = betRow
         three.isHidden = true; four.isHidden = true
         betRow.isHidden = true
-        start.widthAnchor.constraint(equalToConstant: 168).isActive = true
+        start.widthAnchor.constraint(equalToConstant: 148).isActive = true
         start.controlSize = .large
         let boardArea = column([casinoBoardLabel, casinoBoardCards], gap: 3)
         casinoBoardPane = boardArea; boardArea.isHidden = true
@@ -2391,14 +2394,33 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             alert.addButton(withTitle: L("OK")); alert.runModal()
         }
         rules.widthAnchor.constraint(equalToConstant: 84).isActive = true
-        let dealRow = row([casinoStakeField, start], gap: 8)
+        let maximum = ActionButton(L("Max bet")) { [weak self] in
+            guard let self = self, self.casinoRound?.finished != false, self.store.coins > 0 else { return }
+            self.casinoStakeField.window?.makeFirstResponder(nil)
+            self.casinoWagerWasEdited = true
+            self.casinoStakeField.stringValue = String(self.store.coins)
+            self.refreshCasino()
+        }
+        maximum.widthAnchor.constraint(equalToConstant: 78).isActive = true
+        maximum.controlSize = .large
+        maximum.toolTip = L("Use your entire available virtual coin balance")
+        casinoMaxButton = maximum
+        let dealRow = row([casinoStakeField, maximum, start], gap: 8)
         casinoDealRow = dealRow
         return page(column([casinoMoney, hands, casinoStatus, casinoPayout,
-                    dealRow, row([one, two, three, four], gap: 6),
+                    dealRow, casinoWagerHint, row([one, two, three, four], gap: 6),
                     betRow], gap: 7), header: row([casinoTitle, rules], gap: 12))
     }
 
-    private var casinoSelectedBet: Int { max(0, casinoStakeField.integerValue) }
+    private var casinoSelectedBet: Int {
+        CasinoWager.parse(casinoStakeField.currentEditor()?.string ?? casinoStakeField.stringValue) ?? 0
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField, field === casinoStakeField else { return }
+        casinoWagerWasEdited = true
+        refreshCasino()
+    }
 
     private func settleCasinoRound(_ round: CasinoRound) {
         var settled = round
@@ -2462,14 +2484,20 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let round = casinoRound
         let active = round?.finished == false
         let finished = round?.finished == true
-        if !active && store.coins > 0 && (casinoStakeField.integerValue <= 0 || casinoStakeField.integerValue > store.coins) {
-            casinoStakeField.integerValue = min(100, store.coins)
+        if !active && !casinoWagerWasEdited && store.coins > 0 && (casinoSelectedBet <= 0 || casinoSelectedBet > store.coins) {
+            casinoStakeField.stringValue = String(min(100, store.coins))
         }
         let bet = casinoSelectedBet
         let available = bet > 0 && store.coins >= bet
         casinoMoney.stringValue = String(format: L("💰 %@ coins · %d rounds played · Net %@"), Num.short(store.coins), store.casinoRoundsToday, Num.short(store.casinoNetToday))
-        casinoMoney.toolTip = "Exact balance: \(store.coins) coins · Exact casino net: \(store.casinoNetToday)"
+        let exactBalance = String(format: L("Exact balance: %@ coins · Exact casino net: %@"), String(store.coins), String(store.casinoNetToday))
+        casinoMoney.toolTip = exactBalance
+        casinoMoney.setAccessibilityLabel(exactBalance)
         casinoStakeField.isEnabled = !active
+        casinoStakeField.toolTip = bet > 0 ? String(format: L("Exact wager: %@ coins"), String(bet)) : L("Enter a positive whole number of coins")
+        casinoMaxButton?.isEnabled = !active && store.coins > 0
+        casinoWagerHint.stringValue = bet <= 0 ? L("Enter a positive whole number of coins") : L("Not enough coins for that wager.")
+        casinoWagerHint.isHidden = active || available
         let pokerLayout = casinoMode == .poker
         if !pokerLayout { casinoBoardPane?.isHidden = true }
         if let hands = casinoHands, hands.orientation != (pokerLayout ? .vertical : .horizontal) {
@@ -2553,18 +2581,21 @@ final class GameWindow: NSObject, NSTabViewDelegate {
             casinoRulesDetail = L("Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager.")
         }
         casinoPayout.stringValue = ""
+        casinoPayout.toolTip = nil; casinoPayout.setAccessibilityLabel(nil)
         if let round = round {
             if round.finished {
                 casinoStatus.stringValue = L(round.result)
                 let net = round.returned - round.stake
                 casinoPayout.stringValue = String(format: L("Wager %@ · Return %@ · Net %@ coins"), Num.short(round.stake), Num.short(round.returned), Num.short(net))
-                casinoPayout.toolTip = "Exact wager: \(round.stake) · Exact return: \(round.returned) · Exact net: \(net) coins"
+                let exact = String(format: L("Exact wager: %@ · Exact return: %@ · Exact net: %@ coins"), String(round.stake), String(round.returned), String(net))
+                casinoPayout.toolTip = exact; casinoPayout.setAccessibilityLabel(exact)
                 casinoPayout.textColor = net > 0 ? .systemGreen : net < 0 ? .systemRed : .secondaryLabelColor
             } else {
                 if round.mode == .poker {
                     casinoStatus.stringValue = L("Your move")
                     casinoPayout.stringValue = String(format: L("You %@ · Opponent %@ · To call %@"), Num.short(round.stake), Num.short(round.rivalStake), Num.short(round.pokerCallAmount))
-                    casinoPayout.toolTip = "Exact pot: \(round.pokerPot) · Your wager: \(round.stake) · To call: \(round.pokerCallAmount)"
+                    let exact = String(format: L("Exact pot: %@ · Your wager: %@ · To call: %@"), String(round.pokerPot), String(round.stake), String(round.pokerCallAmount))
+                    casinoPayout.toolTip = exact; casinoPayout.setAccessibilityLabel(exact)
                 } else {
                     casinoStatus.stringValue = String(format: L("Wager %@ coins"), Num.short(round.stake))
                     casinoPayout.stringValue = L("Your move")
@@ -2572,7 +2603,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 casinoPayout.textColor = .labelColor
             }
         } else {
-            casinoStatus.stringValue = !available ? L("Not enough coins for that wager.") : (casinoMode == .baccarat ? L("Choose Player or Banker to place your wager.") : L("Ready to deal"))
+            casinoStatus.stringValue = bet <= 0 ? L("Enter a wager") : !available ? L("Not enough coins for that wager.") : (casinoMode == .baccarat ? L("Choose Player or Banker to place your wager.") : L("Ready to deal"))
             if casinoMode == .blackjack {
                 casinoAction1?.title = L("Hit"); casinoAction2?.title = L("Stand")
             } else if casinoMode == .poker {

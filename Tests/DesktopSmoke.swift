@@ -311,6 +311,32 @@ enum DesktopSmoke {
             wardrobePanel.cacheDisplay(in: wardrobePanel.bounds, to: wardrobeImage)
             try! wardrobeImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("wardrobe-\(language).png"))
             wardrobeWindow.contentView = nil; wardrobeWindow.orderOut(nil)
+            // Exercise exact typed wagers and Max in an isolated high-balance wallet without placing a bet.
+            let wagerKey = name + ".Wager." + language
+            let wagerPrefs = UserDefaults(suiteName: wagerKey)!
+            defer { wagerPrefs.removePersistentDomain(forName: wagerKey) }
+            let wagerStore = GameStore(defaults: wagerPrefs)
+            wagerStore.coins = 9_007_199_254_740_993
+            let wagerGames = GameWindow(store: wagerStore)
+            let wagerPanel = wagerGames.previewForTests(section: "Casino Table")
+            let wagerWindow = NSWindow(contentRect: wagerPanel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            wagerWindow.contentView = wagerPanel; wagerWindow.orderFrontRegardless(); wagerPanel.layoutSubtreeIfNeeded()
+            let wager = children(wagerPanel).compactMap { $0 as? NSTextField }.first { $0.accessibilityLabel() == L("Virtual coin wager") }!
+            let maxBet = children(wagerPanel).compactMap { $0 as? NSButton }.first { $0.title == L("Max bet") }!
+            let deal = children(wagerPanel).compactMap { $0 as? NSButton }.first { $0.title == String(format: L("Deal · %@ coins"), Num.short(100)) }!
+            func enterWager(_ amount: String) {
+                wager.stringValue = amount
+                wagerGames.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: wager))
+            }
+            enterWager("2,000,000,000,001")
+            precondition(deal.isEnabled && wager.toolTip == String(format: L("Exact wager: %@ coins"), "2000000000001"))
+            enterWager("9007199254740994")
+            precondition(!deal.isEnabled && wager.stringValue == "9007199254740994")
+            enterWager("0.5"); precondition(!deal.isEnabled && wager.stringValue == "0.5")
+            maxBet.performClick(nil)
+            precondition(wager.stringValue == "9007199254740993" && deal.isEnabled)
+            precondition(wagerStore.coins == 9_007_199_254_740_993 && wagerStore.casinoRoundsToday == 0)
+            wagerWindow.contentView = nil; wagerWindow.orderOut(nil)
             for (section, manage, filename) in [
                 ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
                 ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),

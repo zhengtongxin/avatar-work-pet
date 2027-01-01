@@ -37,6 +37,20 @@ import Foundation
         } } }
     }
 
+    static func testExactCasinoWagers() {
+        for (text, expected) in [("1", 1), (" 2,000,000,000,001 ", 2_000_000_000_001), ("9007199254740993", 9_007_199_254_740_993), (String(Int.max), Int.max)] {
+            precondition(CasinoWager.parse(text) == expected)
+        }
+        for invalid in ["", "0", "-1", "+1", "1.5", "1e12", "1T", "1,00", "1,,000", "9,223,372,036,854,775,808", String(Int.max) + "0"] {
+            precondition(CasinoWager.parse(invalid) == nil)
+        }
+        let deck = [CasinoCard(rank: 14, suit: 0), CasinoCard(rank: 13, suit: 1), CasinoCard(rank: 10, suit: 2), CasinoCard(rank: 7, suit: 3)]
+        let large = CasinoRound(id: "large", mode: .blackjack, bet: 2_000_000_000_001, deck: Array(deck.reversed()))
+        precondition(large.finished && large.returned == 5_000_000_000_002)
+        let maximum = CasinoRound(id: "max", mode: .blackjack, bet: Int.max, deck: Array(deck.reversed()))
+        precondition(maximum.finished && maximum.returned == Int.max)
+    }
+
     static func testBlackjackHouseRules() {
         func deal(_ player: [Int], _ dealer: [Int], _ draws: [Int] = []) -> CasinoRound {
             var suits: [Int: Int] = [:]
@@ -686,6 +700,7 @@ import Foundation
         precondition(casino.settleCasino(id: bigBet, returned: 4 * trillion) == 4 * trillion)
         precondition(casino.settleCasino(id: bigBet, returned: 4 * trillion) == 0)
         testBlackjackHouseRules()
+        testExactCasinoWagers()
 
         // Hold'em rank order, kickers, river closure and an exact-balance all-in call.
         func card(_ rank: Int, _ suit: Int) -> CasinoCard { CasinoCard(rank: rank, suit: suit) }
