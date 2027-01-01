@@ -95,6 +95,28 @@ import Foundation
         precondition(defaults.dictionary(forKey: "game.updateEnergy")?["build"] as? Int == 104)
     }
 
+    static func testCareJournal(defaultsPrefix: String) {
+        let key = defaultsPrefix + ".CareJournal"
+        let prefs = UserDefaults(suiteName: key)!
+        defer { prefs.removePersistentDomain(forName: key) }
+        let store = GameStore(defaults: prefs)
+        var day = "2027-01-01"; store.today = { day }
+        store.coins = 123_456; store.energy = 18; store.xp = 100
+        precondition(store.canBrushPet && store.careJournal.title == "New friend" && store.careStreak == 0)
+        precondition(store.brushPet() && !store.brushPet() && store.careJournal.total == 1 && store.careStreak == 1)
+        day = "2027-01-02"; precondition(store.brushPet() && store.careStreak == 2)
+        day = "2027-01-03"; precondition(store.brushPet() && store.careJournal.title == "Trusted companion")
+        day = "2027-01-05"; precondition(store.careStreak == 0 && store.brushPet() && store.careStreak == 1)
+        day = "2027-01-04"; precondition(!store.canBrushPet && !store.brushPet()) // a clock rollback cannot double-count.
+        day = "2027-01-05"
+        let reopened = GameStore(defaults: prefs); reopened.today = { day }
+        precondition(reopened.careJournal.total == 4 && reopened.careJournal.best == 3 && reopened.careStreak == 1 && !reopened.canBrushPet)
+        precondition(reopened.coins == 123_456 && reopened.xp == 100)
+        // A date change may reset the ordinary daily pool; brushing itself never grants or spends energy.
+        let energy = reopened.energy
+        precondition(!reopened.brushPet() && reopened.energy == energy)
+    }
+
     static func testExpandedShop(defaultsPrefix: String) {
         let key = defaultsPrefix + ".ExpandedShop"
         let prefs = UserDefaults(suiteName: key)!
@@ -917,6 +939,7 @@ import Foundation
         }
         testFoundationUpgrade(defaultsPrefix: name)
         testExpandedShop(defaultsPrefix: name)
+        testCareJournal(defaultsPrefix: name)
         testChaosDay(defaultsPrefix: name)
         testGreatHeist(defaultsPrefix: name)
         // Casino rewards count only once per actual settled wager, never on repeated callbacks.

@@ -310,6 +310,19 @@ enum DesktopSmoke {
             let wardrobeImage = wardrobePanel.bitmapImageRepForCachingDisplay(in: wardrobePanel.bounds)!
             wardrobePanel.cacheDisplay(in: wardrobePanel.bounds, to: wardrobeImage)
             try! wardrobeImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("wardrobe-\(language).png"))
+            let petModes = children(wardrobePanel).compactMap { $0 as? NSSegmentedControl }.first { $0.segmentCount == 3 && $0.label(forSegment: 2) == L("Care journal") }!
+            petModes.selectedSegment = 2
+            NSApp.sendAction(petModes.action!, to: petModes.target, from: petModes)
+            wardrobePanel.layoutSubtreeIfNeeded()
+            let brush = children(wardrobePanel).compactMap { $0 as? NSButton }.first { $0.title == L("Brush your pet") }!
+            let careCoins = wardrobeStore.coins, careEnergy = wardrobeStore.energy, careXP = wardrobeStore.xp
+            precondition(brush.isEnabled && !brush.isHiddenOrHasHiddenAncestor)
+            brush.performClick(nil)
+            precondition(!brush.isEnabled && brush.title == L("Brushed today") && wardrobeStore.careJournal.total == 1)
+            precondition(wardrobeStore.coins == careCoins && wardrobeStore.energy == careEnergy && wardrobeStore.xp == careXP)
+            let journalImage = wardrobePanel.bitmapImageRepForCachingDisplay(in: wardrobePanel.bounds)!
+            wardrobePanel.cacheDisplay(in: wardrobePanel.bounds, to: journalImage)
+            try! journalImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("care-journal-\(language).png"))
             wardrobeWindow.contentView = nil; wardrobeWindow.orderOut(nil)
             // Exercise exact typed wagers and Max in an isolated high-balance wallet without placing a bet.
             let wagerKey = name + ".Wager." + language

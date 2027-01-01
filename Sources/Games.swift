@@ -993,7 +993,11 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private let luxuryNote = text("", 11, wrap: 410)
     private var luxuryButtons: [NSButton] = []
     private var weeklyButton: NSButton?
-    private var petCarePane: NSView?, petCollectionPane: NSView?
+    private var petCarePane: NSView?, petCollectionPane: NSView?, petJournalPane: NSView?
+    private let careTitle = text("", 20, .semibold, wrap: 410), careStats = text("", 13, .medium, wrap: 410)
+    private let careProgress = ProgressBar(), careTarget = text("", 12, wrap: 410), careNote = text("", 12, wrap: 410)
+    private let careMilestones = text("", 13, .medium, wrap: 410)
+    private var brushButton: NSButton?
 
     private enum Cast { case idle, waiting, bite }
     private var cast = Cast.idle
@@ -1229,7 +1233,9 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     @objc private func pickPetMode(_ sender: NSSegmentedControl) {
         petCarePane?.isHidden = sender.selectedSegment != 0
         petCollectionPane?.isHidden = sender.selectedSegment != 1
-        let pane = sender.selectedSegment == 0 ? petCarePane : petCollectionPane
+        petJournalPane?.isHidden = sender.selectedSegment != 2
+        let panes = [petCarePane, petCollectionPane, petJournalPane]
+        let pane = panes.indices.contains(sender.selectedSegment) ? panes[sender.selectedSegment] : nil
         if let scroll = pane?.enclosingScrollView {
             scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView)
         }
@@ -1301,10 +1307,25 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         let care = column([profile, text(L("SNACKS"), 11, .semibold), feedingHud] + snacks +
                            [text(L("ACCESSORIES"), 11, .semibold), row(Array(accessoryButtons[0..<3])), row(Array(accessoryButtons[3...])), petNote, help], gap: 8)
         let collection = column(luxury, gap: 7)
-        petCarePane = care; petCollectionPane = collection; collection.isHidden = true
-        let mode = NSSegmentedControl(labels: [L("Pet care"), L("Luxury collection")], trackingMode: .selectOne, target: self, action: #selector(pickPetMode(_:)))
+        careProgress.widthAnchor.constraint(equalToConstant: 410).isActive = true
+        careProgress.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        careTarget.textColor = .secondaryLabelColor
+        let brush = ActionButton("") { [weak self] in
+            guard let self = self, self.store.brushPet() else { return }
+            self.careNote.stringValue = L("Your pet looks refreshed!")
+            self.onCheer?(nil)
+            self.refreshPet()
+        }
+        brush.controlSize = .large; brush.widthAnchor.constraint(equalToConstant: 410).isActive = true
+        brushButton = brush
+        let journal = column([careTitle, careStats, careProgress, careTarget, brush, careNote,
+                              text(L("Companionship milestones"), 13, .semibold), careMilestones,
+                              text(L("Brush once a day to build your care journal. This is cosmetic: no coins, energy or XP are awarded."), 11, wrap: 410)], gap: 12)
+        petCarePane = care; petCollectionPane = collection; petJournalPane = journal
+        collection.isHidden = true; journal.isHidden = true
+        let mode = NSSegmentedControl(labels: [L("Pet care"), L("Luxury collection"), L("Care journal")], trackingMode: .selectOne, target: self, action: #selector(pickPetMode(_:)))
         mode.selectedSegment = 0; mode.widthAnchor.constraint(equalToConstant: 420).isActive = true
-        return page(column([care, collection], gap: 12), header: mode)
+        return page(column([care, collection, journal], gap: 12), header: mode)
     }
 
     private func feed(_ index: Int) {
@@ -1365,6 +1386,23 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             if snackDetails.indices.contains(index) { snackDetails[index].stringValue = details }
             button.isEnabled = !feedingLimitReached && store.coins >= snack.cost
         }
+        let journal = store.careJournal
+        careTitle.stringValue = "🐾 " + L(journal.title)
+        careStats.stringValue = String(format: L("%d care days · %d day streak · Best %d"), journal.total, store.careStreak, journal.best)
+        if let next = journal.next {
+            let previous = CareJournal.milestones.last(where: { $0.days <= journal.total })?.days ?? 0
+            careProgress.value = Double(journal.total - previous) / Double(max(1, next.days - previous))
+            careTarget.stringValue = String(format: L("Next: %@ · %d care days to go"), L(next.title), next.days - journal.total)
+        } else {
+            careProgress.value = 1
+            careTarget.stringValue = L("All companionship milestones unlocked!")
+        }
+        careMilestones.stringValue = CareJournal.milestones.dropFirst().map { goal in
+            (journal.total >= goal.days ? "✓ " : "🔒 ") + L(goal.title) + "  ·  " + String(format: L("%d care days"), goal.days)
+        }.joined(separator: "\n")
+        brushButton?.title = store.canBrushPet ? L("Brush your pet") : L("Brushed today")
+        brushButton?.isEnabled = store.canBrushPet
+        if store.canBrushPet { careNote.stringValue = "" }
         let selections = store.luxurySelected
         let selected = GameStore.luxuryItems.filter { selections.values.contains($0.id) }
         let collected = GameStore.luxuryItems.filter { store.luxuryOwned.contains($0.id) }.count

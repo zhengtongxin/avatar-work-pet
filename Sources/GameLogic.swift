@@ -541,6 +541,33 @@ enum PetCare {
     static func xp(forLevel level: Int) -> Int { 25 * (level - 1) * (level - 1) }
 }
 
+/// A cosmetic care journal. One brushing per local calendar day, with no monetary or energy payout.
+struct CareJournal {
+    var lastDay: String? = nil
+    var total = 0, streak = 0, best = 0
+    static let milestones: [(days: Int, title: String)] = [
+        (0, "New friend"), (3, "Trusted companion"), (7, "Close companion"),
+        (30, "Lifelong companion"), (100, "Legendary companion")
+    ]
+    var title: String { Self.milestones.last(where: { $0.days <= total })?.title ?? "New friend" }
+    var next: (days: Int, title: String)? { Self.milestones.first { $0.days > total } }
+    func canBrush(day: String) -> Bool {
+        guard GameStore.dayBefore(day) != nil else { return false }
+        return lastDay.map { $0 < day } ?? true
+    }
+    func currentStreak(day: String) -> Int {
+        guard let last = lastDay, last == day || last == GameStore.dayBefore(day) else { return 0 }
+        return streak
+    }
+    @discardableResult mutating func brush(day: String) -> Bool {
+        guard canBrush(day: day) else { return false }
+        streak = lastDay != nil && lastDay == GameStore.dayBefore(day) ? min(Int.max - 1, streak) + 1 : 1
+        total = min(Int.max - 1, total) + 1
+        best = max(best, streak); lastDay = day
+        return true
+    }
+}
+
 struct Fish { let icon: String; let name: String; let weight: Int; let coins: Int }
 
 enum Fishing {
@@ -2454,6 +2481,20 @@ final class GameStore {
         set { d.set(today(), forKey: "game.day"); d.set(newValue, forKey: "game.daily") }
     }
     var level: Int { PetCare.level(xp: xp) }
+    var careJournal: CareJournal {
+        let saved = d.dictionary(forKey: "game.careJournal") ?? [:]
+        return CareJournal(lastDay: saved["lastDay"] as? String, total: max(0, saved["total"] as? Int ?? 0),
+                           streak: max(0, saved["streak"] as? Int ?? 0), best: max(0, saved["best"] as? Int ?? 0))
+    }
+    var canBrushPet: Bool { careJournal.canBrush(day: today()) }
+    @discardableResult func brushPet() -> Bool {
+        var journal = careJournal
+        guard journal.brush(day: today()), let last = journal.lastDay else { return false }
+        d.set(["lastDay": last, "total": journal.total, "streak": journal.streak, "best": journal.best] as [String: Any], forKey: "game.careJournal")
+        onChange?()
+        return true
+    }
+    var careStreak: Int { careJournal.currentStreak(day: today()) }
     /// A larger daily pool, plus permanent pet-level bonuses.
     var startEnergy: Int { 10 + PetCare.perk(level: level) }
     var energyRegenLimit: Int { 12 + PetCare.perk(level: level) }
