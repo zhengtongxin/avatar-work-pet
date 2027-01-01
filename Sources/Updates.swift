@@ -4,7 +4,65 @@ import Foundation
 enum Updates {
     static let download = URL(string: "https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip")!
     /// Installs or updates from Terminal. The README shows the same line; UpdateTests keeps them identical.
-    static let command = "curl -fL \(download.absoluteString) -o /tmp/pet.zip && { pkill -x AvatarWorkPet; sleep 1; rm -rf '/Applications/Avatar Work Pet.app'; ditto -x -k /tmp/pet.zip /Applications && open '/Applications/Avatar Work Pet.app'; }"
+    /// The same isolated, rollback-capable shell helper is used by automatic and Terminal installs.
+    /// Arguments: staging directory, destination app, open executable, wait seconds.
+    static let swapScript = #"""
+    work="$1"
+    app="$2"
+    opener="$3"
+    sleep "${4:-2}"
+    candidate="$work/Avatar Work Pet.app"
+    if [ ! -d "$candidate" ]; then
+        [ ! -d "$app" ] || "$opener" -g "$app"
+        rm -rf "$work"
+        exit 1
+    fi
+    backup="$(mktemp -d "${app%/*}/.AvatarWorkPet-backup.XXXXXX")" || {
+        [ ! -d "$app" ] || "$opener" -g "$app"
+        rm -rf "$work"
+        exit 1
+    }
+    old="$backup/Avatar Work Pet.app"
+    if [ -e "$app" ] && ! mv "$app" "$old"; then
+        rmdir "$backup"
+        "$opener" -g "$app"
+        rm -rf "$work"
+        exit 1
+    fi
+    if mv "$candidate" "$app" && "$opener" -g "$app"; then
+        rm -rf "$backup" "$work"
+        exit 0
+    fi
+    rm -rf "$app"
+    if [ -e "$old" ]; then
+        if ! mv "$old" "$app"; then
+            printf "Could not restore the old app. Backup retained at %s\n" "$old" >&2
+            exit 1
+        fi
+        "$opener" -g "$app" || :
+    fi
+    rmdir "$backup"
+    rm -rf "$work"
+    exit 1
+    """#
+
+    static let command: String = {
+        let shellScript = swapScript.replacingOccurrences(of: "'", with: "'\\''")
+        return #"""
+        work="$(mktemp -d "${TMPDIR:-/tmp}/AvatarWorkPetUpdate.XXXXXX")"
+        if [ -n "$work" ] && curl -fL https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip -o "$work/pet.zip" &&
+           ditto -x -k "$work/pet.zip" "$work" &&
+           test -x "$work/Avatar Work Pet.app/Contents/MacOS/AvatarWorkPet" &&
+           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$work/Avatar Work Pet.app/Contents/Info.plist")" = "com.zhengtongxin.avatar-work-pet" &&
+           codesign --verify --strict "$work/Avatar Work Pet.app"; then
+            pkill -x AvatarWorkPet || :
+            /bin/zsh -c '\#(shellScript)' zsh "$work" '/Applications/Avatar Work Pet.app' /usr/bin/open 2
+        else
+            [ -z "$work" ] || rm -rf "$work"
+            echo "Download or verification failed; the existing app has not been changed." >&2
+        fi
+        """#
+    }()
     private static let latest = URL(string: "https://api.github.com/repos/zhengtongxin/avatar-work-pet/releases/latest")!
 
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
