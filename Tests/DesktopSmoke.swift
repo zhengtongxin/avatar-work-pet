@@ -206,6 +206,59 @@ enum DesktopSmoke {
             let games = GameWindow(store: gameStore)
             games.avatarImage = { Avatar.cat.thumbnail }
             games.avatarName = { Avatar.cat.rawValue }
+            // Exercise real navigation controls, not just direct screenshot page selection.
+            let navigation = games.previewForTests(section: "Tasks")
+            let navWindow = NSWindow(contentRect: navigation.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            navWindow.contentView = navigation; navWindow.orderFrontRegardless()
+            navigation.layoutSubtreeIfNeeded()
+            func visibleButton(_ title: String) -> NSButton {
+                children(navigation).compactMap { $0 as? NSButton }.first {
+                    $0.title == title && !$0.isHiddenOrHasHiddenAncestor && $0.isEnabled
+                }!
+            }
+            let sectionPicker = children(navigation).compactMap { $0 as? NSSegmentedControl }.first {
+                $0.segmentCount == 5 && $0.label(forSegment: 0) == L("Shop")
+            }!
+            func selectSection(_ index: Int) {
+                sectionPicker.selectedSegment = index
+                NSApp.sendAction(sectionPicker.action!, to: sectionPicker.target, from: sectionPicker)
+            }
+            func backTo(_ label: String, page: String, selected: Int) {
+                let back = visibleButton("‹ " + L(label))
+                precondition(back.accessibilityLabel() == String(format: L("Back to %@"), L(label)))
+                precondition(back.toolTip == back.accessibilityLabel())
+                precondition(navigation.bounds.contains(back.convert(back.bounds, to: navigation)))
+                back.performClick(nil)
+                precondition(gameStore.tab == page && sectionPicker.selectedSegment == selected)
+            }
+            let coinsBeforeNavigation = gameStore.coins
+            let missionsBeforeNavigation = gameStore.eventMissions.indices.map { gameStore.eventProgress($0) }
+            visibleButton(L("How to play")).performClick(nil)
+            precondition(gameStore.tab == "Guide" && sectionPicker.selectedSegment == 3)
+            backTo("Events", page: "Tasks", selected: 3)
+            // Economic Crisis begins with Mine. The mission shortcut must return to Events.
+            precondition(gameStore.eventMissions.first?.game == .mine)
+            visibleButton(L("Play")).performClick(nil)
+            precondition(gameStore.tab == "Mine" && sectionPicker.selectedSegment == 3)
+            backTo("Events", page: "Tasks", selected: 3)
+            selectSection(2)
+            precondition(gameStore.tab == "Games")
+            visibleButton(L("How to play")).performClick(nil)
+            backTo("Games", page: "Games", selected: 2)
+            _ = games.previewForTests(section: "Lantern Flip")
+            backTo("Mini Games", page: "Mini Games", selected: 2)
+            backTo("Games", page: "Games", selected: 2)
+            _ = games.previewForTests(section: "Casino Table")
+            backTo("Casino", page: "Casino", selected: 2)
+            backTo("Games", page: "Games", selected: 2)
+            for (index, page) in [(0, "Shop"), (1, "Pet"), (3, "Tasks"), (4, "Week")] {
+                selectSection(index)
+                precondition(gameStore.tab == page)
+            }
+            precondition(GameWindow.quickDestinations.map { $0.page } == ["Games", "Mini Games", "Casino", "Shop", "Pet", "Tasks", "Week"])
+            precondition(gameStore.coins == coinsBeforeNavigation)
+            precondition(gameStore.eventMissions.indices.map { gameStore.eventProgress($0) } == missionsBeforeNavigation)
+            navWindow.contentView = nil; navWindow.orderOut(nil)
             for (section, manage, filename) in [
                 ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
                 ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),

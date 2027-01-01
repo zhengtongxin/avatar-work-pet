@@ -920,6 +920,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var picker: NSSegmentedControl?
     /// Games opens two categories; each category has its own compact landing page.
     private static let sections = ["Shop", "Pet", "Games", "Tasks", "Week"]
+    /// Stable page identifiers shared with the menu-bar and right-click shortcuts.
+    static let quickDestinations: [(label: String, page: String)] = [("Games", "Games"), ("Mini Games", "Mini Games"), ("Casino", "Casino"), ("Shop", "Shop"), ("Pet", "Pet"), ("Events", "Tasks"), ("Week", "Week")]
+    /// Contextual return path (e.g. a game launched from an event mission). It is UI-only.
+    private var returnRoute: (page: String, parent: String)?
     private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048", "Lantern Flip"]
     private static let casinoGames = ["Blackjack", "Texas Hold’em", "Player / Banker", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let casinoPages = ["Casino Table", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
@@ -1119,10 +1123,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let start = Self.names.firstIndex(of: store.tab ?? "") ?? 0
         tabs.selectTabViewItem(at: start)
         picker = control; tabs.delegate = self
-        control.widthAnchor.constraint(equalToConstant: 400).isActive = true
+        control.widthAnchor.constraint(equalToConstant: 360).isActive = true
         let leave = ActionButton("‹") { [weak self] in self?.backToParent() }
-        leave.controlSize = .regular; leave.font = .systemFont(ofSize: 18, weight: .medium); back = leave
-        leave.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        leave.controlSize = .regular; leave.font = .systemFont(ofSize: 12, weight: .medium); back = leave
+        leave.widthAnchor.constraint(equalToConstant: 105).isActive = true
         backRow = leave
         let header = row([leave, control], gap: 8)
         header.detachesHiddenViews = true
@@ -1138,35 +1142,50 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         content = root
     }
 
-    @objc private func pick(_ sender: NSSegmentedControl) { open(Self.sections[sender.selectedSegment]) }
-    private func open(_ name: String) { tabs.selectTabViewItem(withIdentifier: name) }
+    @objc private func pick(_ sender: NSSegmentedControl) {
+        guard Self.sections.indices.contains(sender.selectedSegment) else { syncSections(); return }
+        open(Self.sections[sender.selectedSegment])
+    }
+    private func open(_ name: String, returningTo parent: String? = nil) {
+        guard Self.names.contains(name) else { return }
+        returnRoute = parent.map { (page: name, parent: $0) }
+        tabs.selectTabViewItem(withIdentifier: name)
+        // Selection may be unchanged when switching the entry path to the same page.
+        syncSections()
+    }
+
+    private func parentPage(of current: String) -> String {
+        if let route = returnRoute, route.page == current { return route.parent }
+        if Self.miniGames.contains(current) { return "Mini Games" }
+        if Self.casinoPages.contains(current) { return "Casino" }
+        return "Games"
+    }
 
     private func backToParent() {
         let current = tabs.selectedTabViewItem?.identifier as? String ?? "Games"
-        if current == "Mini Games" || current == "Casino" { open("Games") }
-        else if Self.miniGames.contains(current) { open("Mini Games") }
-        else if Self.casinoPages.contains(current) { open("Casino") }
-        else { open("Games") }
+        open(parentPage(of: current))
     }
 
-    private func openCasinoMode(_ mode: CasinoRound.Mode) {
+    private func openCasinoMode(_ mode: CasinoRound.Mode, returningTo parent: String? = nil) {
         if let activeRound = casinoRound, !activeRound.finished {
             casinoMode = activeRound.mode
         } else {
             casinoMode = mode
             casinoRound = nil
         }
-        open("Casino Table")
+        open("Casino Table", returningTo: parent)
         refreshCasino()
     }
 
     /// Keeps the return button tied to the parent game category.
     private func syncSections() {
         let current = tabs.selectedTabViewItem?.identifier as? String ?? "Pet"
-        picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? 2
+        let parent = parentPage(of: current)
+        picker?.selectedSegment = Self.sections.firstIndex(of: current) ?? Self.sections.firstIndex(of: parent) ?? 2
         backRow?.isHidden = Self.sections.contains(current)
-        let parent = Self.miniGames.contains(current) ? "Mini Games" : Self.casinoPages.contains(current) ? "Casino" : "Games"
-        let destination = String(format: L("Back to %@"), L(parent))
+        let parentLabel = L(parent == "Tasks" ? "Events" : parent)
+        let destination = String(format: L("Back to %@"), parentLabel)
+        back?.title = "‹ " + parentLabel
         back?.toolTip = destination; back?.setAccessibilityLabel(destination)
     }
 
@@ -1865,7 +1884,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private func hubPage() -> NSView {
         let categories = [
             ("♠", "Casino", "Six games", "Casino"),
-            ("🎮", "Mini Games", "Nine quick games", "Mini Games")
+            ("🎮", "Mini Games", "Ten quick games", "Mini Games")
         ]
         hubTiles = categories.map { category in
             let (icon, name, note, destination) = category
@@ -1879,7 +1898,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         hubToday.textColor = .secondaryLabelColor
         let intro = text(L("Choose a game to earn virtual coins. Spend coins in Shop to unlock permanent reward multipliers. Open Events for today's campaign."), 12, wrap: 420)
         let events = ActionButton(L("Today's World Event")) { [weak self] in self?.open("Tasks") }; hubTasks = events
-        let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide") }
+        let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide", returningTo: "Games") }
         return page(column([intro, hubHud, row(hubTiles, gap: 12), events, guide, hubToday, hubEnergy], gap: 10))
     }
 
@@ -2602,7 +2621,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
                 rows.append(row([label, play, button], gap: 6))
             } else { rows.append(row([label, button], gap: 10)) }
         }
-        let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide") }
+        let guide = ActionButton(L("How to play")) { [weak self] in self?.open("Guide", returningTo: "Tasks") }
         rows += [row([checkLabel, check], gap: 10), guide, taskReset]
         badgeViews = GameStore.badges.map { badge in
             let view = BadgeView()
@@ -2632,10 +2651,10 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         let missions = store.eventMissions
         guard missions.indices.contains(index), !store.eventLocked(index) else { return }
         switch missions[index].game {
-        case .blackjack: openCasinoMode(.blackjack)
-        case .poker: openCasinoMode(.poker)
-        case .banker: openCasinoMode(.baccarat)
-        default: open(missions[index].game.rawValue)
+        case .blackjack: openCasinoMode(.blackjack, returningTo: "Tasks")
+        case .poker: openCasinoMode(.poker, returningTo: "Tasks")
+        case .banker: openCasinoMode(.baccarat, returningTo: "Tasks")
+        default: open(missions[index].game.rawValue, returningTo: "Tasks")
         }
     }
 

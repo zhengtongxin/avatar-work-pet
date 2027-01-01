@@ -501,6 +501,8 @@ enum Lang {
         "Mini Games": "小游戏",
         "Six games": "六种游戏",
         "Nine quick games": "九种小游戏",
+        "Ten quick games": "十种小游戏",
+        "Go to…": "前往…",
         "Beat the expert offer": "赢过专家报价",
         "Guess the next card": "猜下一张牌",
         "1 energy per roll": "每次掷骰消耗 1 点能量",

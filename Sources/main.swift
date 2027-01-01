@@ -157,6 +157,12 @@ final class App: NSObject, NSApplicationDelegate {
     func makeMenu() -> NSMenu {
         let menu = NSMenu(); menu.delegate = self
         menu.addItem(withTitle: L("Play…"), action: #selector(openPlay), keyEquivalent: "").target = self
+        let destinations = NSMenu()
+        for destination in GameWindow.quickDestinations {
+            let item = destinations.addItem(withTitle: L(destination.label), action: #selector(openPlayDestination(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = destination.page
+        }
+        menu.addItem(withTitle: L("Go to…"), action: nil, keyEquivalent: "").submenu = destinations
         menu.addItem(withTitle: L("Salary Dashboard…"), action: #selector(openMoyu), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("My Reminders…"), action: #selector(openReminders), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -222,6 +228,10 @@ final class App: NSObject, NSApplicationDelegate {
         } catch { alert(error.localizedDescription) }
     }
     @objc func openPlay() { openPlaySection(nil) }
+    @objc func openPlayDestination(_ sender: NSMenuItem) {
+        guard let page = sender.representedObject as? String, GameWindow.quickDestinations.contains(where: { $0.page == page }) else { return }
+        openPlaySection(page)
+    }
     private func openPlaySection(_ section: String?) {
         playWindow.avatarImage = { [weak self] in self?.pet.avatar ?? self?.pet.character.thumbnail }
         playWindow.avatarName = { [weak self] in self?.avatarChoice ?? "" }
