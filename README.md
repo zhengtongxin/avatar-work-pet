@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.0.8 (build 93)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.0.11 (build 96)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -22,7 +22,7 @@ Play screens now prioritize one-screen gameplay. Blackjack, Texas Hold’em and 
 
 ## Install
 
-[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/tag/v7.0.8).
+[Download the latest release](https://github.com/zhengtongxin/avatar-work-pet/releases/latest).
 
 Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return:
 
@@ -30,7 +30,7 @@ Requires macOS 12 or later. Open **Terminal**, paste this line, and press Return
 curl -fL https://github.com/zhengtongxin/avatar-work-pet/releases/latest/download/Avatar-Work-Pet.zip -o /tmp/pet.zip && { pkill -x AvatarWorkPet; sleep 1; rm -rf '/Applications/Avatar Work Pet.app'; ditto -x -k /tmp/pet.zip /Applications && open '/Applications/Avatar Work Pet.app'; }
 ```
 
-The app has no Dock icon. Look for the floating pet or the **paw in the menu bar**.
+The app has no Dock icon. Look for the floating pet or the **paw in the menu bar**. On first launch, choose **Play now** to open Mini Games (including the free Lantern Flip puzzle), **Set Salary…** for optional work tracking, or **Later**. Returning players do not see the welcome screen again.
 
 ## The desktop pet
 

@@ -43,6 +43,8 @@ final class App: NSObject, NSApplicationDelegate {
             for other in NSRunningApplication.runningApplications(withBundleIdentifier: id) where other != .current { other.terminate() }
         }
         let updateBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+        // Check before creating the pet window: AppKit can save its frame during setup.
+        let firstLaunch = WelcomeGuide.shouldShow(defaults: prefs)
         let existingInstall = prefs.bool(forKey: "welcomed")
         let updateCoinGifts = chooseV7WelcomeGift(existingInstall: existingInstall)
         gameStore.recordUpdateBuild(updateBuild)
@@ -106,7 +108,6 @@ final class App: NSObject, NSApplicationDelegate {
         statusItem.menu = makeMenu()
         showAvatar()
         refresh()
-        let firstLaunch = !prefs.bool(forKey: "welcomed") && prefs.object(forKey: "NSWindow Frame WorkPetPositionV3") == nil
         if firstLaunch, let area = NSScreen.main?.visibleFrame {
             window.setFrameOrigin(NSPoint(x: area.maxX - window.frame.width - 24, y: area.maxY - window.frame.height - 24))
         }
@@ -404,11 +405,13 @@ final class App: NSObject, NSApplicationDelegate {
 
     func welcome() {
         NSApp.activate(ignoringOtherApps: true)
-        let a = NSAlert(); a.messageText = L("Meet your work pet")
-        a.informativeText = L("Enter your monthly salary in Singapore dollars and the pet shows what you have earned today. It stays on this Mac.\n\nClick the avatar to minimize it. Right-click it, or click the paw in the menu bar, for everything else.\n\nLog water and walks to get energy, then click the coins to dig for gold and raise your pet.")
-        a.addButton(withTitle: L("Set Salary…")); a.addButton(withTitle: L("Later"))
-        a.window.level = .modalPanel
-        if a.runModal() == .alertFirstButtonReturn { moyu.show() }
+        let alert = WelcomeGuide.makeAlert()
+        alert.window.level = .modalPanel
+        switch WelcomeGuide.destination(for: alert.runModal()) {
+        case .games: openPlaySection("Mini Games")
+        case .salary: moyu.show()
+        case .later: break
+        }
     }
 
     /// Check every 30 minutes, retry network failures after 10 minutes.
