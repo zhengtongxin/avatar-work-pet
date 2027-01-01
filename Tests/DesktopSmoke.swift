@@ -147,6 +147,26 @@ enum DesktopSmoke {
         // Verify every cat action frame and use the real bundled artwork in the screenshots.
         Avatar.frameDirectoryForTests = URL(fileURLWithPath: "Resources/Frames", isDirectory: true)
         defer { Avatar.frameDirectoryForTests = nil }
+        // Cover the bundled sprite, built-in fallback art, custom photos and every accessory.
+        let fallbackAvatars: [Avatar] = [.cat, .shiba, .panda, .rabbit, .bear, .frog, .penguin, .capybara]
+        for character in fallbackAvatars {
+            precondition(Avatar.frameRect.contains(character.headwearRect))
+            let plain = character.portrait()
+            precondition(plain.size == NSSize(width: 108, height: 108) && plain.tiffRepresentation != nil)
+            for accessory in PetCare.accessories {
+                let dressed = character.portrait(accessory: accessory.icon)
+                precondition(dressed.tiffRepresentation != nil && dressed.tiffRepresentation != plain.tiffRepresentation)
+            }
+        }
+        for visible in [NSRect(x: 35, y: 4, width: 12, height: 90), NSRect(x: -18, y: 2, width: 160, height: 100), NSRect(x: 80, y: 92, width: 20, height: 20)] {
+            precondition(Avatar.frameRect.contains(Avatar.headwearRect(for: visible)))
+        }
+        let photoFixture = NSImage(size: NSSize(width: 180, height: 90), flipped: true) { rect in
+            NSColor.systemBlue.setFill(); NSBezierPath(rect: rect).fill(); return true
+        }
+        let plainPhoto = Avatar.cat.portrait(photo: photoFixture)
+        let dressedPhoto = Avatar.cat.portrait(photo: photoFixture, accessory: "👑")
+        precondition(plainPhoto.tiffRepresentation != nil && dressedPhoto.tiffRepresentation != plainPhoto.tiffRepresentation)
         for (action, milliseconds) in Avatar.timing {
             for index in milliseconds.indices {
                 guard let image = Avatar.cat.frame(action, index), let bitmap = image.representations.first as? NSBitmapImageRep else {
@@ -259,6 +279,38 @@ enum DesktopSmoke {
             precondition(gameStore.coins == coinsBeforeNavigation)
             precondition(gameStore.eventMissions.indices.map { gameStore.eventProgress($0) } == missionsBeforeNavigation)
             navWindow.contentView = nil; navWindow.orderOut(nil)
+            // Isolated wardrobe fixture: purchasing once, taking off and re-wearing must not change prices.
+            let wardrobeKey = name + ".Wardrobe." + language
+            let wardrobePrefs = UserDefaults(suiteName: wardrobeKey)!
+            defer { wardrobePrefs.removePersistentDomain(forName: wardrobeKey) }
+            let wardrobeStore = GameStore(defaults: wardrobePrefs)
+            wardrobeStore.coins = 1000
+            let wardrobe = GameWindow(store: wardrobeStore)
+            wardrobe.avatarName = { "cat" }
+            let wardrobePanel = wardrobe.previewForTests(section: "Pet")
+            let wardrobeWindow = NSWindow(contentRect: wardrobePanel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            wardrobeWindow.contentView = wardrobePanel; wardrobeWindow.orderFrontRegardless()
+            wardrobePanel.layoutSubtreeIfNeeded()
+            let flower = PetCare.accessories[0]
+            let buyLabel = String(format: L("Buy %@ for %@ coins"), L(flower.name), String(flower.cost))
+            let buy = children(wardrobePanel).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == buyLabel }!
+            let portrait = children(wardrobePanel).compactMap { $0 as? NSImageView }.first {
+                ($0.accessibilityLabel() ?? "").hasPrefix(String(format: L("Pet preview: %@"), ""))
+            }!
+            let before = portrait.image?.tiffRepresentation
+            buy.performClick(nil)
+            precondition(wardrobeStore.coins == 1000 - flower.cost && wardrobeStore.owned == [flower.icon] && wardrobeStore.wearing == flower.icon)
+            precondition(portrait.image?.tiffRepresentation != before)
+            precondition(buy.accessibilityLabel() == String(format: L("Take off %@"), L(flower.name)))
+            buy.performClick(nil)
+            precondition(wardrobeStore.coins == 1000 - flower.cost && wardrobeStore.owned == [flower.icon] && wardrobeStore.wearing == nil)
+            precondition(portrait.image?.tiffRepresentation == before)
+            buy.performClick(nil)
+            precondition(wardrobeStore.coins == 1000 - flower.cost && wardrobeStore.wearing == flower.icon)
+            let wardrobeImage = wardrobePanel.bitmapImageRepForCachingDisplay(in: wardrobePanel.bounds)!
+            wardrobePanel.cacheDisplay(in: wardrobePanel.bounds, to: wardrobeImage)
+            try! wardrobeImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("wardrobe-\(language).png"))
+            wardrobeWindow.contentView = nil; wardrobeWindow.orderOut(nil)
             for (section, manage, filename) in [
                 ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
                 ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),

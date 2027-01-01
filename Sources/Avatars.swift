@@ -120,18 +120,70 @@ struct Avatar: Equatable {
         return rect
     }
 
-    /// Draw owned headwear just above the visible head; never over the face.
-    var headwearRect: NSRect {
-        guard let b = idleBounds else {
-            return NSRect(x: Self.box.midX - 10, y: Self.box.minY - 7, width: 20, height: 22)
-        }
+    /// Visible resting artwork after the shared baseline adjustment.
+    var visibleRestingBounds: NSRect {
+        guard let b = idleBounds else { return Self.box }
         let r = restingFrameRect, unit = r.width / 256
-        // Frame bounds are normalized to the shared resting baseline; align the accessory to that head center.
-        let centerX = r.minX + b.midX * unit
-        let headTop = r.minY + b.minY * unit
-        let size = min(30, max(20, b.width * unit * 0.42))
-        return NSRect(x: centerX - size / 2, y: max(Self.frameRect.minY, headTop - size * 0.42),
-                      width: size, height: size)
+        return NSRect(x: r.minX + b.minX * unit, y: r.minY + b.minY * unit,
+                      width: b.width * unit, height: b.height * unit)
+    }
+
+    /// Place headwear using the actual resting silhouette, with more of the glyph above the head.
+    /// The rectangle stays within the mini pet's transparent frame, even for tall or narrow artwork.
+    static func headwearRect(for visible: NSRect) -> NSRect {
+        let size = min(30, max(20, visible.width * 0.42))
+        let frame = frameRect.insetBy(dx: 1, dy: 1)
+        let x = min(frame.maxX - size, max(frame.minX, visible.midX - size / 2))
+        let y = min(frame.maxY - size, max(frame.minY, visible.minY - size * 0.64))
+        return NSRect(x: x, y: y, width: size, height: size)
+    }
+
+    var headwearRect: NSRect { Self.headwearRect(for: visibleRestingBounds) }
+
+    /// Custom photos keep their circular crop; the same crop is used on the desktop and wardrobe.
+    static func drawPhoto(_ image: NSImage) {
+        let side = min(image.size.width, image.size.height)
+        guard side > 0 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        let clip = NSBezierPath(ovalIn: box)
+        clip.addClip()
+        NSColor(srgbRed: 244.0 / 255, green: 229.0 / 255, blue: 204.0 / 255, alpha: 1).setFill()
+        clip.fill()
+        let crop = NSRect(x: (image.size.width - side) / 2, y: (image.size.height - side) / 2, width: side, height: side)
+        image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// Desktop and wardrobe share the exact accessory geometry and emoji sizing.
+    func drawHeadwear(_ icon: String, photo: Bool = false) {
+        let head = photo ? Self.headwearRect(for: Self.box) : headwearRect
+        var pointSize = head.width * 0.82
+        var glyph = NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: pointSize)])
+        while (glyph.size().width > head.width || glyph.size().height > head.height) && pointSize > 10 {
+            pointSize -= 1
+            glyph = NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: pointSize)])
+        }
+        let size = glyph.size()
+        glyph.draw(at: NSPoint(x: head.midX - size.width / 2, y: head.midY - size.height / 2))
+    }
+
+    /// A real-size wardrobe preview, not an enlarged 28-point menu thumbnail.
+    func portrait(photo: NSImage? = nil, accessory: String? = nil) -> NSImage {
+        NSImage(size: NSSize(width: 108, height: 108), flipped: true) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let source = Self.frameRect.union(photo == nil ? self.visibleRestingBounds : Self.box)
+            let inset = rect.insetBy(dx: 2, dy: 2)
+            let scale = min(inset.width / source.width, inset.height / source.height)
+            ctx.saveGState()
+            ctx.translateBy(x: inset.midX, y: inset.midY)
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.translateBy(x: -source.midX, y: -source.midY)
+            if let image = photo, image.size.width > 0, image.size.height > 0 { Self.drawPhoto(image) }
+            else { self.draw() }
+            if let accessory = accessory { self.drawHeadwear(accessory, photo: photo != nil) }
+            ctx.restoreGState()
+            return true
+        }
     }
 
     /// These avatars have separately illustrated poses; the view animates each pose continuously.
@@ -170,10 +222,7 @@ struct Avatar: Equatable {
     var thumbnail: NSImage {
         NSImage(size: NSSize(width: 28, height: 28), flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let canvas = self.restingFrameRect
-            let unit = canvas.width / 256
-            let bounds = self.idleBounds.map { NSRect(x: canvas.minX + $0.minX * unit, y: canvas.minY + $0.minY * unit,
-                                                      width: $0.width * unit, height: $0.height * unit) } ?? Self.box
+            let bounds = self.visibleRestingBounds
             let inset = rect.insetBy(dx: 2, dy: 2)
             let factor = min(inset.width / max(1, bounds.width), inset.height / max(1, bounds.height))
             ctx.translateBy(x: inset.midX, y: inset.midY)

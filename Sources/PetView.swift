@@ -485,13 +485,7 @@ final class PetView: NSView {
             (move as NSAffineTransform).concat()
         }
         if let image = avatar, image.size.width > 0, image.size.height > 0 {
-            NSGraphicsContext.saveGraphicsState()
-            let box = Self.avatarBox
-            let clip = NSBezierPath(ovalIn: box); clip.addClip(); color(0xF4E5CC).setFill(); clip.fill()
-            let side = min(image.size.width, image.size.height)
-            let crop = NSRect(x: (image.size.width-side)/2, y: (image.size.height-side)/2, width: side, height: side)
-            image.draw(in: box, from: crop, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            NSGraphicsContext.restoreGraphicsState()
+            Avatar.drawPhoto(image)
         } else if let playing = playing {
             // Single-pose actions should enter and leave from the resting frame.
             let opacity = character.usesPoseAnimation
@@ -524,11 +518,7 @@ final class PetView: NSView {
         } else { character.draw() }
         // The hat comes off while the pet is moving about.
         if let worn = accessory, playing == nil {
-            let centred = NSMutableParagraphStyle(); centred.alignment = .center
-            // Keep hats and bows seated on the standardized head position instead of floating above the avatar.
-            let head = avatar == nil ? character.headwearRect : NSRect(x: Self.avatarBox.midX - 13, y: Self.avatarBox.minY - 3, width: 26, height: 25)
-            NSAttributedString(string: worn, attributes: [.font: NSFont.systemFont(ofSize: 17), .paragraphStyle: centred])
-                .draw(in: head)
+            character.drawHeadwear(worn, photo: avatar != nil)
         }
         NSGraphicsContext.restoreGraphicsState()
         // A photo gets a small picture for each move; a well-fed pet jumps with a heart.
