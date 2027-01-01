@@ -1,5 +1,37 @@
 import Foundation
 
+/// A small, independent puzzle. A press flips its own lantern and orthogonal neighbors.
+struct LanternFlip {
+    private(set) var mask: Int = 0
+    private(set) var moves = 0
+    var solved: Bool { mask == 0 }
+    func lit(_ index: Int) -> Bool { (0..<9).contains(index) && mask & (1 << index) != 0 }
+
+    static func fresh(_ roll: (Int) -> Int) -> LanternFlip {
+        var round = LanternFlip()
+        var candidates = Array(0..<9)
+        for _ in 0..<3 {
+            let index = candidates.remove(at: roll(candidates.count))
+            round.mask ^= toggleMask(index)
+        }
+        if round.solved { round.mask = toggleMask(4) }
+        return round
+    }
+
+    mutating func press(_ index: Int) {
+        guard !solved, (0..<9).contains(index) else { return }
+        mask ^= Self.toggleMask(index)
+        moves += 1
+    }
+
+    private static func toggleMask(_ index: Int) -> Int {
+        (0..<9).reduce(0) { mask, other in
+            let distance = abs(index / 3 - other / 3) + abs(index % 3 - other % 3)
+            return distance <= 1 ? mask | (1 << other) : mask
+        }
+    }
+}
+
 /// Original, local virtual-coin casino. A fresh shuffled deck is used for each round.
 struct CasinoCard: Equatable {
     let rank: Int

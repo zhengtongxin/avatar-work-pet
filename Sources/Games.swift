@@ -920,7 +920,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private var picker: NSSegmentedControl?
     /// Games opens two categories; each category has its own compact landing page.
     private static let sections = ["Shop", "Pet", "Games", "Tasks", "Week"]
-    private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048"]
+    private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048", "Lantern Flip"]
     private static let casinoGames = ["Blackjack", "Texas Hold’em", "Player / Banker", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let casinoPages = ["Casino Table", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let names = sections + ["Mini Games", "Casino"] + miniGames + casinoPages + ["Guide"]
@@ -1008,6 +1008,9 @@ final class GameWindow: NSObject, NSTabViewDelegate {
     private let sudokuHud = text("", 12, .medium), puzzleNext = text("", 12)
     private let memoryView = MemoryView(), memoryHud = text("", 13, .medium), memoryNote = text("", 13)
     private var memoryButton: NSButton?, memoryTired = false
+    private var lantern = LanternFlip.fresh { Int.random(in: 0..<$0) }
+    private var lanternButtons: [NSButton] = []
+    private let lanternStatus = text("", 13, .medium, wrap: 400)
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
     private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
     private let hubEnergy = text("", 12, wrap: 400), taskReset = text("", 11, wrap: 400)
@@ -1105,7 +1108,7 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         tabs = NSTabView()
         let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(),
                      miniGamesPage(), casinoHubPage(),
-                     minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(),
+                     minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(), lanternPage(),
                      casinoPage(), dealPage(), higherPage(), dicePage(), guidePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
@@ -1896,6 +1899,40 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         refreshEnergyClock()
     }
 
+    private func lanternPage() -> NSView {
+        lanternButtons = (0..<9).map { index in
+            let button = ActionButton("") { [weak self] in
+                guard let self = self else { return }
+                self.lantern.press(index)
+                self.refreshLantern()
+            }
+            button.font = .systemFont(ofSize: 15, weight: .semibold)
+            button.widthAnchor.constraint(equalToConstant: 100).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 38).isActive = true
+            return button
+        }
+        let restart = ActionButton(L("New game")) { [weak self] in
+            guard let self = self else { return }
+            self.lantern = LanternFlip.fresh(self.roll)
+            self.refreshLantern()
+        }
+        let boardRows = (0..<3).map { i in row(Array(lanternButtons[(i * 3)..<(i * 3 + 3)]), gap: 8) }
+        refreshLantern()
+        return page(column([text(L("Lantern Flip"), 20, .bold),
+                            text(L("Turn every lantern off. Each tap also flips its neighbors above, below, left and right."), 12, wrap: 360),
+                            text(L("No coins or energy used."), 11, wrap: 360)] + boardRows + [lanternStatus, restart], gap: 9))
+    }
+
+    private func refreshLantern() {
+        for (index, button) in lanternButtons.enumerated() {
+            let state = L(lantern.lit(index) ? "Lantern on" : "Lantern off")
+            button.title = state
+            button.setAccessibilityLabel(String(format: L("Row %d, column %d: %@"), index / 3 + 1, index % 3 + 1, state))
+            button.isEnabled = !lantern.solved
+        }
+        lanternStatus.stringValue = String(format: L(lantern.solved ? "All dark! Moves: %d" : "Lantern moves: %d"), lantern.moves)
+    }
+
     private func miniGamesPage() -> NSView {
         tiles = Self.miniGames.map { name in
             let tile = Tile()
@@ -1909,7 +1946,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
         return page(column([text(L("Mini Games"), 20, .bold), help,
                             row(Array(tiles[0..<3]), gap: 10),
                             row(Array(tiles[3..<6]), gap: 10),
-                            row(Array(tiles[6..<9]), gap: 10)], gap: 9))
+                            row(Array(tiles[6..<9]), gap: 10),
+                            row(Array(tiles[9...]), gap: 10)], gap: 9))
     }
 
     private func casinoHubPage() -> NSView {
@@ -1942,8 +1980,8 @@ final class GameWindow: NSObject, NSTabViewDelegate {
 
     private func refreshMiniGames() {
         guard tiles.count == Self.miniGames.count else { return }
-        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢"]
-        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play")]
+        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "🏮"]
+        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("Turn them all off")]
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
         if store.bestTile >= 128 { notes[8] = String(format: L("best tile %d"), store.bestTile) }

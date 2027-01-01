@@ -148,13 +148,28 @@ enum DesktopSmoke {
             for (section, manage, filename) in [
                 ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
                 ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),
-                ("Casino", false, "casino"), ("Casino Table", false, "casino-blackjack"),
+                ("Lantern Flip", false, "lantern-flip"), ("Casino", false, "casino"), ("Casino Table", false, "casino-blackjack"),
                 ("Casino Table", true, "casino-texas"), ("Tasks", false, "tasks"), ("Guide", false, "guide")
             ] {
                 let panel = games.previewForTests(section: section, management: manage)
                 let fixture = NSWindow(contentRect: panel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
                 fixture.contentView = panel; fixture.orderFrontRegardless()
                 panel.layoutSubtreeIfNeeded()
+                if section == "Lantern Flip" {
+                    let buttons = children(panel).compactMap { $0 as? NSButton }
+                    let on = language == "zh" ? "灯亮" : "Lantern on"
+                    let off = language == "zh" ? "灯灭" : "Lantern off"
+                    let lanterns = buttons.filter { $0.title == on || $0.title == off }
+                    precondition(lanterns.count == 9 && lanterns.allSatisfy { $0.isEnabled })
+                    let target = lanterns[0]
+                    let title = target.title
+                    let energy = gameStore.energy, coins = gameStore.coins
+                    target.performClick(nil)
+                    precondition(target.title != title && gameStore.energy == energy && gameStore.coins == coins)
+                    let restart = buttons.first { $0.title == L("New game") }!
+                    restart.performClick(nil)
+                    precondition(lanterns.allSatisfy { $0.isEnabled } && gameStore.energy == energy && gameStore.coins == coins)
+                }
                 let image = panel.bitmapImageRepForCachingDisplay(in: panel.bounds)!
                 panel.cacheDisplay(in: panel.bounds, to: image)
                 try! image.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("\(filename)-\(language).png"))

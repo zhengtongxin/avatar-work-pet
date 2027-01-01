@@ -1,6 +1,32 @@
 import Foundation
 
 @main enum GameTests {
+    static func testLanternFlip() {
+        var round = LanternFlip.fresh { _ in 0 } // scramble presses 0, 1, 2
+        precondition(round.mask == 58 && round.moves == 0 && !round.solved)
+        round.press(-1); round.press(9)
+        precondition(round.mask == 58 && round.moves == 0)
+        round.press(0)
+        precondition(round.mask == 49 && round.moves == 1)
+        round.press(1); round.press(2)
+        precondition(round.solved && round.moves == 3)
+        round.press(4)
+        precondition(round.solved && round.moves == 3)
+        for a in 0..<9 { for b in 0..<8 { for c in 0..<7 {
+            let choices = [a, b, c]
+            var available = Array(0..<9)
+            let presses = choices.map { available.remove(at: $0) }
+            var i = 0
+            var puzzle = LanternFlip.fresh { _ in
+                defer { i += 1 }
+                return choices[i]
+            }
+            precondition(!puzzle.solved)
+            for press in presses { puzzle.press(press) }
+            precondition(puzzle.solved)
+        } } }
+    }
+
     static func testBlackjackHouseRules() {
         func deal(_ player: [Int], _ dealer: [Int], _ draws: [Int] = []) -> CasinoRound {
             var suits: [Int: Int] = [:]
@@ -139,6 +165,7 @@ import Foundation
     }
 
     static func main() {
+        testLanternFlip()
         precondition(Board2048.merge([2, 2, 4, 0]) == ([4, 4, 0, 0], 4))
         precondition(Board2048.merge([2, 2, 2, 2]) == ([4, 4, 0, 0], 8))
         precondition(Board2048.merge([4, 0, 4, 8]) == ([8, 8, 0, 0], 8))
