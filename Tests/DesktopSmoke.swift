@@ -388,6 +388,31 @@ enum DesktopSmoke {
                 try! image.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("\(filename)-\(language).png"))
                 fixture.contentView = nil; fixture.orderOut(nil)
             }
+            // The player can choose cafe challenges in both languages without spending anything.
+            let cafePanel = games.previewForTests(section: "Shop")
+            let cafeWindow = NSWindow(contentRect: cafePanel.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            cafeWindow.contentView = cafePanel; cafeWindow.orderFrontRegardless()
+            let cafeSelectors = children(cafePanel).compactMap { $0 as? NSSegmentedControl }
+            let shopPicker = cafeSelectors.first { $0.segmentCount == 4 && $0.label(forSegment: 1) == L("Cafe shift") }!
+            shopPicker.selectedSegment = 1
+            NSApp.sendAction(shopPicker.action!, to: shopPicker.target, from: shopPicker)
+            cafePanel.layoutSubtreeIfNeeded()
+            let challenges = children(cafePanel).compactMap { $0 as? NSSegmentedControl }.first { $0.segmentCount == 3 && $0.label(forSegment: 0) == L("Quick shift") }!
+            precondition(challenges.selectedSegment == 1 && challenges.isEnabled && !challenges.isHiddenOrHasHiddenAncestor)
+            let beforeCafeCoins = gameStore.coins, beforeCafeEnergy = gameStore.energy
+            for (index, mode) in CafeShiftMode.allCases.enumerated() {
+                challenges.selectedSegment = index
+                NSApp.sendAction(challenges.action!, to: challenges.target, from: challenges)
+                cafePanel.layoutSubtreeIfNeeded()
+                let visibleLabels = children(cafePanel).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }.map { $0.stringValue }
+                let expected = String(format: L("%d s · %d orders · Rewards ×%d"), Int(mode.duration), mode.baseOrders + (gameStore.shopStaff[2] ? 2 : 0), gameStore.arcadeMultiplier)
+                precondition(visibleLabels.contains(expected))
+                precondition(gameStore.coins == beforeCafeCoins && gameStore.energy == beforeCafeEnergy)
+            }
+            let cafeImage = cafePanel.bitmapImageRepForCachingDisplay(in: cafePanel.bounds)!
+            cafePanel.cacheDisplay(in: cafePanel.bounds, to: cafeImage)
+            try! cafeImage.representation(using: .png, properties: [:])!.write(to: captureDir.appendingPathComponent("cafe-challenges-\(language).png"))
+            cafeWindow.contentView = nil; cafeWindow.orderOut(nil)
             // Rotated Chaos Day must show stage numbers in order in both languages.
             let chaosKey = name + ".Chaos." + language
             let chaosPrefs = UserDefaults(suiteName: chaosKey)!

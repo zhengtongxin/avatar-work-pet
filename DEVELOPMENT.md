@@ -21,3 +21,23 @@ Protect saves and the existing 88T keep/188T reset gift choice. No new gifts, re
 When a previous session stops partway through the sprint, inspect existing version branches and open PRs before making additional commits. Staged branches may have cumulative changes and can run push CI concurrently; open/merge the next version's PR only after its predecessor is on main. Verify exact head SHA, successful macOS push and PR checks, no unrelated main changes, and the previous published release ZIP. After merge, wait for the matching main build and release verification. Never describe a staged commit as live or repeat a version gift.
 
 The final regression fixture reopens an existing high-balance save across builds 96–104, verifies no new gift or bonus energy, refunds an interrupted multi-trillion casino wager once, checks an uncapped accumulated shop till, and checks saved accessories, board, mission progress and collection. The release workflow verifies the packaged version and uploaded ZIP size. Cloud CI does not verify remote avatar artwork individually or a physical Mac launch.
+
+
+# Growth roadmap: v7.1–v8.0
+
+Foundation v7.0.19 was released with the version-104 ZIP verified. The next phase prioritizes real player-visible gameplay, not version bumps. Each milestone is an independent acceptance gate; scope can be adjusted after player feedback.
+
+| Version | Player-facing milestone | Acceptance |
+| --- | --- | --- |
+| 7.1 | Active cafe challenges | Quick, Classic and Rush modes with distinct order targets and saved personal records. Classic payout, energy and staff benefits remain compatible. |
+| 7.2 | Shop progression | Show meaningful next objectives and purchase benefits for established shops; preserve uncapped till and all purchases. |
+| 7.3 | Pet care & wardrobe | Clear pet growth and grooming goals, owned items, and previews; keep five feeds and overflow energy. |
+| 7.4 | Daily events | Clearer mission eligibility, progress, claim feedback and event variety; no duplicate rewards. |
+| 7.5 | Mini-games | Add an original skill-based game and verify rules, controls and progression. |
+| 7.6 | Existing mini-game polish | Improve play feedback and persistent bests; no arbitrary energy changes. |
+| 7.7 | Casino reliability | Audit legal actions, AI fairness, exact wagers, special hands and interrupted-round refunds; no daily casino cap. |
+| 7.8 | Collections & records | Make earned trophies, records and unlocked content easier to browse. |
+| 7.9 | Desktop usability | Improve compact bilingual layouts and useful navigation; verify screenshot fixtures. |
+| 8.0 | Integrated release | Full save-upgrade and gameplay regression, documentation, UI review and verified release artifact; no forced reset or new update gifts. |
+
+Follow the release continuation checklist above. Keep the existing one-time v7 gift choice and all player progress. No hourly automation is required; work is initiated explicitly. Avoid shipping superficial version bumps. Testing in cloud CI is not a physical-Mac test.
