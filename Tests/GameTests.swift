@@ -26,6 +26,33 @@ import Foundation
         }
     }
 
+    static func testLargeCoinCredits(defaultsPrefix: String) {
+        let key = defaultsPrefix + ".LargeCoinCredits"
+        let prefs = UserDefaults(suiteName: key)!
+        defer { prefs.removePersistentDomain(forName: key) }
+        let store = GameStore(defaults: prefs); store.today = { "2027-06-01" }
+        precondition(PetCare.boost(11) == 13 && PetCare.boost(Int.max) == Int.max)
+        precondition(PetCare.gameBoost(Int.max / 2) == Int.max / 2 + Int.max / 10)
+        store.coins = Int.max - 2
+        precondition(store.creditCoins(Int.max) == 2 && store.coins == Int.max)
+        precondition(store.creditCoins(1) == 0 && store.creditCoins(-1) == 0)
+        store.setRecord("snake", 15)
+        precondition(store.badgeReady("snake") && store.claimBadge("snake") == 0 && store.badgeClaimed("snake"))
+        precondition(store.claimCheckIn() == 0 && !store.checkInReady)
+        store.catchFish(Fishing.all[1])
+        precondition(store.sellFish() == 0 && store.basket.isEmpty)
+        let id = store.beginCasino(bet: 100)!
+        precondition(store.coins == Int.max - 100 && store.settleCasino(id: id, returned: 500) == 100)
+        precondition(store.coins == Int.max && store.settleCasino(id: id, returned: 500) == 0)
+        let interrupted = store.beginCasino(bet: 100)!
+        precondition(store.raiseCasino(id: interrupted, bet: 100))
+        precondition(store.creditCoins(150) == 150)
+        precondition(store.refundInterruptedCasinoWager() == 50 && store.coins == Int.max)
+        precondition(store.refundInterruptedCasinoWager() == 0)
+        prefs.set(-1, forKey: "game.coins")
+        precondition(store.coins == 0 && store.creditCoins(Int.max) == Int.max)
+    }
+
     static func testLanternFlip() {
         var round = LanternFlip.fresh { _ in 0 } // scramble presses 0, 1, 2
         precondition(round.mask == 58 && round.moves == 0 && !round.solved)
@@ -365,6 +392,7 @@ import Foundation
 
     static func main() {
         testLanternFlip()
+        testLargeCoinCredits(defaultsPrefix: "game.tests." + UUID().uuidString)
         testCourierTrail()
         precondition(Board2048.merge([2, 2, 4, 0]) == ([4, 4, 0, 0], 4))
         precondition(Board2048.merge([2, 2, 2, 2]) == ([4, 4, 0, 0], 8))

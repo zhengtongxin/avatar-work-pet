@@ -1485,7 +1485,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             // Coins are paid as each find comes up, so closing the games mid-dig loses nothing.
             // A full pet adds its bonus to the round total.
             let gain = round.half ? 0 : store.arcadePay(round.earned) - store.arcadePay(earned)
-            if gain > 0 { store.coins += gain }
+            if gain > 0 { store.creditCoins(gain) }
         }
         if round.finished {
             mineTimer?.invalidate(); mineTimer = nil
@@ -1517,8 +1517,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private func pay(_ coins: Int, tired: Bool, eventGame: EventGame? = nil) -> Int {
         guard !tired else { return 0 }
         if let eventGame = eventGame { store.recordEventGame(eventGame, score: coins) }
-        let paid = store.arcadePay(coins)
-        if paid > 0 { store.coins += paid }
+        let paid = store.creditCoins(store.arcadePay(coins))
         store.recordGameFinish(baseCoins: coins)
         return paid
     }
@@ -2296,8 +2295,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
 
     private func showDealResult(_ game: DealRound, base: Int, headline: String) {
         dealRound = game
-        let paid = store.arcadePay(max(0, base))
-        if paid > 0 { store.coins += paid }
+        let paid = store.creditCoins(store.arcadePay(max(0, base)))
         store.recordGameFinish(baseCoins: base)
         store.recordEventGame(.deal, score: base)
         dealPayout.stringValue = String(format: L("+%d coins"), paid)

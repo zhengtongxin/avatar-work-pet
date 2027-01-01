@@ -609,9 +609,12 @@ enum PetCare {
     /// Each level up to 6 gives 1 more energy every morning and better luck at the pond.
     static func perk(level: Int) -> Int { min(5, max(0, level - 1)) }
     /// A full pet earns a fifth more coins, rounded down.
-    static func boost(_ coins: Int) -> Int { coins * 6 / 5 }
+    static func boost(_ coins: Int) -> Int {
+        let base = max(0, coins)
+        return base + min(base / 5, Int.max - base)
+    }
     /// Active games get a larger reward for caring for the pet.
-    static func gameBoost(_ coins: Int) -> Int { coins * 6 / 5 }
+    static func gameBoost(_ coins: Int) -> Int { boost(coins) }
     /// Half pay for a game played without energy. A real reward never drops to nothing.
     static func halved(_ coins: Int) -> Int { coins > 0 ? max(1, coins / 2) : 0 }
     /// XP at which a level starts.
@@ -1820,7 +1823,7 @@ final class GameStore {
                     ordersSince = time - min(orderGap - 1, (time - ordersSince) % orderGap)
                 }
             }
-            if old > 0 { coins += old }
+            if old > 0 { creditCoins(old) }
             d.set(true, forKey: "game.economy.v2")
         }
         if !d.bool(forKey: "game.economy.v7") {
@@ -1925,7 +1928,7 @@ final class GameStore {
     }
     func raiseCasino(id: String, bet: Int) -> Bool {
         let paid = d.integer(forKey: "game.casino.stake")
-        guard d.string(forKey: "game.casino.id") == id, bet > 0,
+        guard d.string(forKey: "game.casino.id") == id, bet > 0, paid > 0,
               paid <= Int.max - bet, coins >= bet else { return false }
         d.set(paid + bet, forKey: "game.casino.stake")
         var values = daily
@@ -1936,7 +1939,7 @@ final class GameStore {
     }
     @discardableResult func settleCasino(id: String, returned: Int, eventGame: EventGame? = nil) -> Int {
         guard d.string(forKey: "game.casino.id") == id else { return 0 }
-        let stake = d.integer(forKey: "game.casino.stake")
+        let stake = max(0, d.integer(forKey: "game.casino.stake"))
         let perRoundCap = stake > Int.max / 5 ? Int.max : stake * 5
         var values = daily
         // No daily profit cap. Retain legitimate per-hand payout limits and integer safety.
@@ -1961,24 +1964,31 @@ final class GameStore {
         d.removeObject(forKey: "game.casino.id"); d.removeObject(forKey: "game.casino.stake")
         guard stake > 0 else { return 0 }
         var values = daily
-        let (net, overflow) = casinoNetToday.addingReportingOverflow(stake)
+        let balance = coins, paid = min(stake, Int.max - balance)
+        let (net, overflow) = casinoNetToday.addingReportingOverflow(paid)
         values["casinoNet"] = overflow ? Int.max : net
         daily = values
-        let balance = coins
-        d.set(balance > Int.max - stake ? Int.max : balance + stake, forKey: "game.coins")
-        return stake
+        d.set(balance + paid, forKey: "game.coins")
+        onChange?()
+        return paid
     }
 
     var coins: Int {
-        get { d.integer(forKey: "game.coins") }
+        get { max(0, d.integer(forKey: "game.coins")) }
         set {
-            let before = d.integer(forKey: "game.coins")
+            let before = coins
             d.set(max(0, newValue), forKey: "game.coins")
             if newValue < before { recordSpending(before - max(0, newValue)) }
             // Coins that come in today count towards the "earn" task.
             if newValue > before { var values = daily; let gain = newValue - before; let (sum, overflow) = (values["won"] ?? 0).addingReportingOverflow(gain); values["won"] = overflow ? Int.max : sum; daily = values }
             onChange?()
         }
+    }
+    /// Credits only representable coins; returns the actual deposited amount, not a nominal reward.
+    @discardableResult func creditCoins(_ amount: Int) -> Int {
+        let paid = min(max(0, amount), Int.max - coins)
+        if paid > 0 { coins += paid } else { onChange?() }
+        return paid
     }
     var xp: Int {
         get { d.integer(forKey: "game.xp") }
@@ -2439,8 +2449,7 @@ final class GameStore {
         let day = nextStreak, paid = Self.checkInCoins(day: day)
         d.set(day, forKey: "game.streak"); d.set(today(), forKey: "game.checkIn")
         var values = daily; values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.checkInEnergy(day: day)); daily = values
-        coins += paid
-        return paid
+        return creditCoins(paid)
     }
 
     // MARK: Badges
@@ -2495,22 +2504,19 @@ final class GameStore {
     @discardableResult func claimBadge(_ id: String) -> Int {
         guard badgeReady(id), let badge = Self.badges.first(where: { $0.id == id }) else { return 0 }
         d.set(claimedBadges + [id], forKey: "game.badges")
-        coins += badge.coins
-        return badge.coins
+        return creditCoins(badge.coins)
     }
     /// Collects a finished task. Returns the coins paid.
     @discardableResult func claimTask(_ index: Int, logs: [Int]) -> Int {
         guard taskReady(index, logs: logs) else { return 0 }
         var values = daily; values["task\(index)"] = 1; values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.taskEnergy); daily = values
-        coins += Self.tasks[index].coins
-        return Self.tasks[index].coins
+        return creditCoins(Self.tasks[index].coins)
     }
     /// All four done: 6 coins and 1 energy.
     @discardableResult func claimAllTasks() -> Int {
         guard allTasksReady else { return 0 }
         var values = daily; values["taskAll"] = 1; values["energy"] = min(Self.energyCap, (values["energy"] ?? startEnergy) + Self.allTasksEnergy); daily = values
-        coins += Self.allTasksCoins
-        return Self.allTasksCoins
+        return creditCoins(Self.allTasksCoins)
     }
 
     /// Personal records, such as the longest snake.
@@ -2543,7 +2549,7 @@ final class GameStore {
         let due = Self.tilePay.filter { $0.0 <= tile && $0.0 > boardPaid }.reduce(0) { $0 + $1.1 }
         guard due > 0 else { return 0 }
         boardPaid = tile
-        let paid = min(remaining2048Coins, arcadePay(due, now: now))
+        let paid = min(remaining2048Coins, arcadePay(due, now: now), Int.max - coins)
         guard paid > 0 else { return 0 }
         var values = daily
         values["2048Coins"] = (values["2048Coins"] ?? 0) + paid
@@ -2557,9 +2563,7 @@ final class GameStore {
     func tileReached(_ tile: Int) -> Int {
         guard tile > bestTile else { return 0 }
         bestTile = tile
-        let paid = Self.reward(forTile: tile)
-        if paid > 0 { coins += paid }
-        return paid
+        return creditCoins(Self.reward(forTile: tile))
     }
     var tab: String? {
         get { d.string(forKey: "game.tab") }
@@ -2785,7 +2789,15 @@ final class GameStore {
         get { d.integer(forKey: "game.basketDiscount") }
         set { d.set(newValue, forKey: "game.basketDiscount") }
     }
-    var basketValue: Int { max(0, Fishing.all.reduce(0) { $0 + $1.coins * (basket[$1.icon] ?? 0) } - basketDiscount) }
+    var basketValue: Int {
+        var total = 0
+        for fish in Fishing.all {
+            let count = max(0, basket[fish.icon] ?? 0)
+            let (value, overflow) = fish.coins.multipliedReportingOverflow(by: count)
+            total += min(overflow ? Int.max : value, Int.max - total)
+        }
+        return total - min(total, max(0, basketDiscount))
+    }
     var earnedToday: Int { daily["earned"] ?? 0 }
     var fortune: Int? { daily["fortune"] }
 
@@ -2878,8 +2890,7 @@ final class GameStore {
     @discardableResult func sellFish(now: Date = Date()) -> Int {
         let paid = sellValue(now: now)
         basket = [:]; basketDiscount = 0
-        if paid > 0 { coins += paid }
-        return paid
+        return creditCoins(paid)
     }
 
     /// Keep the last thirty draws across days; old saved indices stay valid.
