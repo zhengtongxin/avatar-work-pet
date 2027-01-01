@@ -353,7 +353,7 @@ enum DesktopSmoke {
             for (section, manage, filename) in [
                 ("Shop", false, "cafe"), ("Shop", true, "management"), ("Sudoku", false, "mewdoku"),
                 ("Pet", false, "pet"), ("Games", false, "games"), ("Mini Games", false, "mini-games"),
-                ("Lantern Flip", false, "lantern-flip"), ("Casino", false, "casino"), ("Casino Table", false, "casino-blackjack"),
+                ("Lantern Flip", false, "lantern-flip"), ("Courier Trail", false, "courier-trail"), ("Casino", false, "casino"), ("Casino Table", false, "casino-blackjack"),
                 ("Casino Table", true, "casino-texas"), ("Tasks", false, "tasks"), ("Guide", false, "guide")
             ] {
                 let panel = games.previewForTests(section: section, management: manage)
@@ -378,9 +378,26 @@ enum DesktopSmoke {
                     precondition(labels.contains { $0.hasPrefix(L("Mine") + ".") && $0.contains(L("Practice · no coins")) })
                     precondition(labels.contains { $0.hasPrefix("2048.") && $0.contains(L("No energy cost")) })
                     precondition(labels.contains { $0.hasPrefix(L("Lantern Flip") + ".") && $0.contains(L("Free · no coins")) })
+                    precondition(labels.contains { $0.hasPrefix(L("Courier Trail") + ".") && $0.contains(L("Free · no coins")) })
                     gameStore.energy = max(1, beforeEnergy); games.refresh()
                     precondition(children(panel).compactMap { $0.accessibilityLabel() }.contains { $0.hasPrefix(L("Fishing") + ".") && $0.contains(L("1 energy · Rewarded")) })
                     gameStore.energy = beforeEnergy; games.refresh()
+                }
+                if section == "Courier Trail" {
+                    let buttons = children(panel).compactMap { $0 as? NSButton }
+                    let squares = buttons.filter { ["🐾", "■", "·", "📦", "🏠", "○"].contains($0.title) }
+                    precondition(squares.count == 16 && squares.filter { $0.title == "📦" }.count == 3)
+                    let initial = squares.map { $0.title }, energy = gameStore.energy, coins = gameStore.coins
+                    let move = squares.first { $0.isEnabled }!
+                    let undo = buttons.first { $0.title == L("Undo") }!, retry = buttons.first { $0.title == L("Retry puzzle") }!
+                    precondition(!undo.isEnabled && !retry.isEnabled)
+                    move.performClick(nil)
+                    precondition(move.title == "🐾" && undo.isEnabled && retry.isEnabled)
+                    undo.performClick(nil)
+                    precondition(squares.map { $0.title } == initial)
+                    precondition(gameStore.energy == energy && gameStore.coins == coins)
+                    move.performClick(nil); retry.performClick(nil)
+                    precondition(squares.map { $0.title } == initial && !retry.isEnabled)
                 }
                 if section == "Lantern Flip" {
                     let buttons = children(panel).compactMap { $0 as? NSButton }

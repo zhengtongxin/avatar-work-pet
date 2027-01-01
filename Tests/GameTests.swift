@@ -1,6 +1,31 @@
 import Foundation
 
 @main enum GameTests {
+    static func testCourierTrail() {
+        func solve(_ round: CourierTrail) -> [Int]? {
+            if round.solved { return round.path }
+            for index in 0..<16 where round.canMove(index) {
+                var next = round; precondition(next.move(index))
+                if let result = solve(next) { return result }
+            }
+            return nil
+        }
+        for id in 0..<CourierTrail.layoutCount {
+            var round = CourierTrail(layoutID: id)
+            precondition(round.parcels.count == 3 && round.walls.count == 2 && round.moves == 0 && !round.solved)
+            precondition(!round.move(-1) && !round.move(16) && !round.move(round.home) && !round.move(round.start))
+            let solution = solve(round)!
+            precondition(solution.first == round.start && solution.last == round.home && Set(solution).count == solution.count)
+            for index in solution.dropFirst() { precondition(round.move(index)) }
+            precondition(round.solved && round.collected == 3 && round.moves == solution.count - 1)
+            precondition(!round.move(round.start))
+            round.undo(); precondition(!round.solved && round.canMove(round.home))
+            precondition(round.move(round.home) && round.solved)
+            round.retry(); precondition(round.moves == 0 && round.collected == 0 && !round.canUndo)
+            precondition(CourierTrail.fresh(excluding: id) { _ in 0 }.layoutID != id)
+        }
+    }
+
     static func testLanternFlip() {
         var round = LanternFlip.fresh { _ in 0 } // scramble presses 0, 1, 2
         precondition(round.mask == 58 && round.moves == 0 && !round.solved)
@@ -330,6 +355,7 @@ import Foundation
 
     static func main() {
         testLanternFlip()
+        testCourierTrail()
         precondition(Board2048.merge([2, 2, 4, 0]) == ([4, 4, 0, 0], 4))
         precondition(Board2048.merge([2, 2, 2, 2]) == ([4, 4, 0, 0], 8))
         precondition(Board2048.merge([4, 0, 4, 8]) == ([8, 8, 0, 0], 8))

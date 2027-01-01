@@ -929,7 +929,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     static let quickDestinations: [(label: String, page: String)] = [("Games", "Games"), ("Mini Games", "Mini Games"), ("Casino", "Casino"), ("Shop", "Shop"), ("Pet", "Pet"), ("Events", "Tasks"), ("Week", "Week")]
     /// Contextual return path (e.g. a game launched from an event mission). It is UI-only.
     private var returnRoute: (page: String, parent: String)?
-    private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048", "Lantern Flip"]
+    private static let miniGames = ["Mine", "Fishing", "Snake", "Match", "Sudoku", "Gomoku", "Grab", "Moles", "2048", "Lantern Flip", "Courier Trail"]
     private static let casinoGames = ["Blackjack", "Texas Hold’em", "Player / Banker", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let casinoPages = ["Casino Table", "Deal or No Deal", "Higher or Lower", "Lucky Dice"]
     private static let names = sections + ["Mini Games", "Casino"] + miniGames + casinoPages + ["Guide"]
@@ -1031,6 +1031,10 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private var lanternButtons: [NSButton] = []
     private var lanternUndo: NSButton?, lanternRetry: NSButton?
     private let lanternStatus = text("", 13, .medium, wrap: 400)
+    private var courier = CourierTrail.fresh { Int.random(in: 0..<$0) }
+    private var courierButtons: [NSButton] = []
+    private var courierUndo: NSButton?, courierRetry: NSButton?
+    private let courierStatus = text("", 13, .medium, wrap: 400), courierBest = text("", 12, wrap: 400)
     private let gomokuView = GomokuView(), gomokuHud = text("", 13, .medium), gomokuNote = text("", 13)
     private var gomokuButton: NSButton?, gomokuTired = false, gomokuEasy = false, rivalPicker: NSSegmentedControl?
     private let hubEnergy = text("", 12, wrap: 400), taskReset = text("", 11, wrap: 400)
@@ -1132,7 +1136,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         tabs = NSTabView()
         let pages = [shopPage(), petPage(), hubPage(), tasksPage(), weekPage(),
                      miniGamesPage(), casinoHubPage(),
-                     minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(), lanternPage(),
+                     minePage(), fishingPage(), snakePage(), memoryPage(), sudokuPage(), gomokuPage(), grabPage(), molesPage(), puzzlePage(), lanternPage(), courierPage(),
                      casinoPage(), dealPage(), higherPage(), dicePage(), guidePage()]
         for (title, view) in zip(Self.names, pages) {
             let item = NSTabViewItem(identifier: title); item.label = title; item.view = view
@@ -1991,7 +1995,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
     private func hubPage() -> NSView {
         let categories = [
             ("♠", "Casino", "Six games", "Casino"),
-            ("🎮", "Mini Games", "Ten quick games", "Mini Games")
+            ("🎮", "Mini Games", "Eleven quick games", "Mini Games")
         ]
         hubTiles = categories.map { category in
             let (icon, name, note, destination) = category
@@ -2071,6 +2075,63 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         lanternRetry?.isEnabled = lantern.canUndo
     }
 
+    private func courierPage() -> NSView {
+        courierButtons = (0..<16).map { index in
+            let button = ActionButton("") { [weak self] in
+                guard let self = self, self.courier.move(index) else { return }
+                if self.courier.solved {
+                    let best = self.store.record(self.courier.recordKey)
+                    if best == 0 || self.courier.moves < best { self.store.setRecord(self.courier.recordKey, self.courier.moves) }
+                    self.onCheer?(nil)
+                    self.refreshMiniGames()
+                }
+                self.refreshCourier()
+            }
+            button.font = .systemFont(ofSize: 20, weight: .medium)
+            button.widthAnchor.constraint(equalToConstant: 70).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 40).isActive = true
+            return button
+        }
+        let undo = ActionButton(L("Undo")) { [weak self] in self?.courier.undo(); self?.refreshCourier() }
+        let retry = ActionButton(L("Retry puzzle")) { [weak self] in self?.courier.retry(); self?.refreshCourier() }
+        let restart = ActionButton(L("New game")) { [weak self] in
+            guard let self = self else { return }
+            self.courier = CourierTrail.fresh(excluding: self.courier.layoutID, self.roll)
+            self.refreshCourier()
+        }
+        courierUndo = undo; courierRetry = retry
+        let boardRows = (0..<4).map { i in row(Array(courierButtons[(i * 4)..<(i * 4 + 4)]), gap: 8) }
+        courierBest.textColor = .secondaryLabelColor
+        refreshCourier()
+        return page(column([text(L("Courier Trail"), 20, .bold),
+                            text(L("Collect three parcels, then reach home. Move to an adjacent square; never revisit a square or cross a wall."), 12, wrap: 365),
+                            text(L("No coins or energy used."), 11, wrap: 360)] + boardRows + [courierStatus, courierBest, row([undo, retry, restart], gap: 8)], gap: 8))
+    }
+
+    private func refreshCourier() {
+        for (index, button) in courierButtons.enumerated() {
+            let icon: String, label: String
+            if index == courier.position { icon = "🐾"; label = "Courier" }
+            else if courier.walls.contains(index) { icon = "■"; label = "Wall" }
+            else if courier.path.contains(index) { icon = "·"; label = "Visited square" }
+            else if courier.parcels.contains(index) { icon = "📦"; label = "Parcel" }
+            else if index == courier.home { icon = "🏠"; label = "Delivery home" }
+            else { icon = "○"; label = "Empty square" }
+            button.title = icon
+            button.setAccessibilityLabel(String(format: L("Row %d, column %d: %@"), index / 4 + 1, index % 4 + 1, L(label)))
+            button.isEnabled = courier.canMove(index)
+            button.contentTintColor = courier.path.contains(index) ? .systemBlue : .labelColor
+        }
+        courierStatus.stringValue = courier.solved ? String(format: L("Delivered! %d moves"), courier.moves) :
+            courier.stuck ? L("No path left. Undo a move or retry.") :
+            String(format: L("Parcels %d/3 · Moves %d"), courier.collected, courier.moves)
+        let best = store.record(courier.recordKey)
+        courierBest.stringValue = String(format: L("Route %d/%d"), courier.layoutID + 1, CourierTrail.layoutCount) +
+            (best == 0 ? "" : " · " + String(format: L("Best %d moves"), best))
+        courierUndo?.isEnabled = courier.canUndo
+        courierRetry?.isEnabled = courier.canUndo
+    }
+
     private func miniGamesPage() -> NSView {
         tiles = Self.miniGames.map { name in
             let tile = Tile()
@@ -2079,7 +2140,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             tile.onClick = { [weak self] in self?.open(name) }
             return tile
         }
-        let help = text(L("Rewarded games cost 1 energy. Practice is free but pays no coins; fishing requires energy. 2048 and Lantern Flip never consume energy."), 11, wrap: 420)
+        let help = text(L("Rewarded games cost 1 energy. Practice is free but pays no coins; fishing requires energy. 2048, Lantern Flip and Courier Trail never consume energy."), 11, wrap: 420)
         help.textColor = .secondaryLabelColor
         return page(column([text(L("Mini Games"), 20, .bold), miniGamesEnergy, help,
                             row(Array(tiles[0..<3]), gap: 10),
@@ -2120,8 +2181,10 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
         guard tiles.count == Self.miniGames.count else { return }
         let energy = store.energy
         miniGamesEnergy.stringValue = String(format: L("Available energy: %d"), energy)
-        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "🏮"]
-        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("Turn them all off")]
+        let icons = ["⛏️", "🎣", "🐍", "🃏", "🧩", "⚫", symbols.first ?? "🍪", "🌱", "🔢", "🏮", "📦"]
+        var notes = [L("dig for gold"), L("sell your catch"), L("Golden treats"), L("Match streaks"), L("Territory puzzle"), L("Five in a row"), L("Combo challenge"), L("Clear the field"), L("free to play"), L("Turn them all off"), L("Deliver every parcel")]
+        let solvedRoutes = (0..<CourierTrail.layoutCount).filter { store.record(CourierTrail(layoutID: $0).recordKey) > 0 }.count
+        if solvedRoutes > 0 { notes[10] = String(format: L("%d/%d routes solved"), solvedRoutes, CourierTrail.layoutCount) }
         let bests: [(Int, String, String)] = [(0, "mine", "best dig %d"), (2, "snake", "best %d bites"), (3, "match", "best %d tries"), (4, "sudoku", "%d solved"), (5, "gomokuWon", "%d wins"), (6, "grab", "best %d treats"), (7, "moles", "%d fields cleared")]
         for (index, key, format) in bests where store.record(key) > 0 { notes[index] = String(format: L(format), store.record(key)) }
         if store.bestTile >= 128 { notes[8] = String(format: L("best tile %d"), store.bestTile) }
@@ -2129,7 +2192,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             let name = Self.miniGames[index]
             tile.icon = icons[index]; tile.note = notes[index]
             tile.name = L(name == "Sudoku" ? PetTheme.sudoku(avatarName?() ?? "") : name == "Grab" ? "Snack Grab" : name == "Moles" ? "Sleepy Moles" : name)
-            if name == "Lantern Flip" { tile.availability = L("Free · no coins") }
+            if name == "Lantern Flip" || name == "Courier Trail" { tile.availability = L("Free · no coins") }
             else if name == "2048" { tile.availability = L("No energy cost") }
             else if energy > 0 { tile.availability = L("1 energy · Rewarded") }
             else { tile.availability = L(name == "Fishing" ? "Need 1 energy" : "Practice · no coins") }
@@ -2715,6 +2778,7 @@ final class GameWindow: NSObject, NSTabViewDelegate, NSTextFieldDelegate {
             ("Player / Banker", "Choose Player or Banker. Closest to 9 wins; Player pays 1:1, Banker 0.95:1. A tie returns your wager."),
             ("Other casino games", "Lucky Dice and Higher or Lower cost 1 energy. Deal or No Deal: choose a case, open other cases, then accept or reject the offer. The first round each day is free; additional rounds cost 10 energy."),
             ("Mini-games", "Mine: finish a digging session. Fishing: requires energy; reel when a fish bites and sell catches. Snake: collect food. Match: reveal matching pairs. Sudoku: one pet per row, column and region; pets cannot touch. Gomoku: make five in a row. Grab: collect treats before time runs out. Moles: reveal safe squares. 2048: merge equal tiles. Lantern Flip: turn all nine lights off by flipping a lantern and its neighbors; undo or retry for free."),
+            ("Courier Trail", "Collect three parcels, then reach home. Move to an adjacent square; never revisit a square or cross a wall."),
             ("Shop & pet", "Collect the till, upgrade stations and serve customers for coins. Shop capital adds passive income; the till has no time limit. Buy food to restore energy and fill your pet. The Pet page shows XP, level, food and owned accessories."),
             ("Event rewards", "Finish the exact game and target shown; you can claim once per mission and once per chest. Event coins use your game multiplier, not wager amounts. Collect all ten event trophy types over time. Existing balances are never removed by events.")
         ]

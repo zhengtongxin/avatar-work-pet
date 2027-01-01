@@ -6,7 +6,7 @@ A floating desktop pet for macOS that tracks your workday, helps you build healt
 
 ## Current source update
 
-The current release is **7.4.0 (build 108)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
+The current release is **7.5.0 (build 109)**. Existing players choose once: **keep all game progress and add 88T virtual coins**, or **reset game progress and start with 188T coins**. A reset requires confirmation and preserves app settings and work records. New players start with 188T coins.
 
 Daily World Events replace fortune draws and generic missions: ten campaigns track completed casino and mini-game challenges, award collectible chests, and offer direct Play shortcuts. The Events and Games screens include a bilingual How to play guide.
 
@@ -122,6 +122,7 @@ The Games page has exactly two destinations: **Casino** and **Mini Games**. The 
 | **Sleepy Moles** | Reveal the field without waking the ten hidden moles. Each number tells you how many moles are in neighbouring squares. |
 | **2048** | Slide matching tiles together. Rewards are paid at the 512, 1024 and 2048 milestones, subject to the daily reward limit. |
 | **Lantern Flip** | Turn all nine lanterns off. Each click flips that lantern and its orthogonal neighbors. Undo a move or retry the same puzzle at no cost; no energy or coins are used or awarded. |
+| **Courier Trail** | Plan a non-repeating route on a 4×4 board, collect three parcels and reach home without crossing walls. Play 24 layouts, undo or retry freely, and save the shortest delivery route for each layout. No energy or coins are used or awarded. |
 
 #### Casino
 

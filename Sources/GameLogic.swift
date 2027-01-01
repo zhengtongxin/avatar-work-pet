@@ -47,6 +47,56 @@ struct LanternFlip {
     }
 }
 
+/// A delivery puzzle: collect every parcel on a non-repeating path, then reach home.
+struct CourierTrail {
+    static let layouts: [(start: Int, home: Int, parcels: [Int], walls: [Int])] = [
+        (0, 15, [2, 6, 11], [5, 10]),
+        (1, 12, [3, 7, 14], [6, 8]),
+        (0, 11, [4, 9, 15], [2, 10])
+    ]
+    static let layoutCount = layouts.count * 8
+    let layoutID: Int
+    let start: Int, home: Int, parcels: Set<Int>, walls: Set<Int>
+    private(set) var path: [Int]
+    init(layoutID: Int) {
+        let id = min(Self.layoutCount - 1, max(0, layoutID))
+        self.layoutID = id
+        let base = Self.layouts[id / 8], transform = id % 8
+        func cell(_ index: Int) -> Int {
+            var x = index % 4, y = index / 4
+            if transform >= 4 { x = 3 - x }
+            for _ in 0..<(transform % 4) { (x, y) = (3 - y, x) }
+            return y * 4 + x
+        }
+        let origin = cell(base.start)
+        start = origin; home = cell(base.home)
+        parcels = Set(base.parcels.map(cell)); walls = Set(base.walls.map(cell))
+        path = [origin]
+    }
+    static func fresh(excluding previous: Int? = nil, _ roll: (Int) -> Int) -> CourierTrail {
+        let choices = (0..<layoutCount).filter { $0 != previous }
+        return CourierTrail(layoutID: choices[min(choices.count - 1, max(0, roll(choices.count)))])
+    }
+    var position: Int { path.last ?? start }
+    var collected: Int { parcels.intersection(path).count }
+    var moves: Int { max(0, path.count - 1) }
+    var solved: Bool { position == home && collected == parcels.count }
+    var canUndo: Bool { path.count > 1 }
+    var stuck: Bool { !solved && !(0..<16).contains(where: canMove) }
+    func canMove(_ index: Int) -> Bool {
+        guard !solved, (0..<16).contains(index), !walls.contains(index), !path.contains(index) else { return false }
+        guard index != home || collected == parcels.count else { return false }
+        return abs(index / 4 - position / 4) + abs(index % 4 - position % 4) == 1
+    }
+    @discardableResult mutating func move(_ index: Int) -> Bool {
+        guard canMove(index) else { return false }
+        path.append(index); return true
+    }
+    mutating func undo() { if canUndo { path.removeLast() } }
+    mutating func retry() { path = [start] }
+    var recordKey: String { "courier.\(layoutID).moves" }
+}
+
 /// Exact positive integer wager parsing without floating-point or an arbitrary 1T ceiling.
 enum CasinoWager {
     static func parse(_ text: String) -> Int? {
