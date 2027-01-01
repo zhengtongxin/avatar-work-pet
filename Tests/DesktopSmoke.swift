@@ -99,6 +99,22 @@ enum DesktopSmoke {
         let name = "DashboardSmoke.\(UUID().uuidString)"
         let prefs = UserDefaults(suiteName: name)!
         defer { prefs.removePersistentDomain(forName: name) }
+        // First-launch detection must not mistake a restored window or returning player for a newcomer.
+        precondition(WelcomeGuide.shouldShow(defaults: prefs))
+        prefs.set("0 0 100 100", forKey: "NSWindow Frame WorkPetPositionV3")
+        precondition(!WelcomeGuide.shouldShow(defaults: prefs))
+        prefs.removeObject(forKey: "NSWindow Frame WorkPetPositionV3")
+        prefs.set("0 0 100 100", forKey: "NSWindow Frame WorkPetPositionV2")
+        precondition(!WelcomeGuide.shouldShow(defaults: prefs))
+        prefs.removeObject(forKey: "NSWindow Frame WorkPetPositionV2")
+        prefs.set(true, forKey: "welcomed")
+        precondition(!WelcomeGuide.shouldShow(defaults: prefs))
+        prefs.removeObject(forKey: "welcomed")
+        precondition(WelcomeGuide.shouldShow(defaults: prefs))
+        precondition(WelcomeGuide.destination(for: .alertFirstButtonReturn) == .games)
+        precondition(WelcomeGuide.destination(for: .alertSecondButtonReturn) == .salary)
+        precondition(WelcomeGuide.destination(for: .alertThirdButtonReturn) == .later)
+        precondition(WelcomeGuide.destination(for: .cancel) == .later)
         let dashboard = MoyuWindow(defaults: prefs)
         dashboard.show(); dashboard.refresh()
         guard let window = app.windows.first(where: { $0.title == "Salary Dashboard" }) else { preconditionFailure("Missing dashboard") }
@@ -140,6 +156,12 @@ enum DesktopSmoke {
         prefs.set(50_000, forKey: "game.coins")
         for language in ["en", "zh"] {
             Lang.choice = language
+            let welcome = WelcomeGuide.makeAlert()
+            let expectedButtons = language == "zh" ? ["开始游戏", "设置工资…", "以后再说"] : ["Play now", "Set Salary…", "Later"]
+            precondition(welcome.buttons.map { $0.title } == expectedButtons)
+            precondition(welcome.informativeText.contains(language == "zh" ? "翻灯笼" : "Lantern Flip"))
+            precondition(welcome.informativeText.contains(language == "zh" ? "工资记录为可选功能" : "Salary tracking is optional"))
+            precondition(welcome.informativeText.contains(language == "zh" ? "今日活动" : "today’s event"))
             let gameStore = GameStore(defaults: prefs)
             _ = gameStore.drawWorldEvent { _ in 0 }
             let games = GameWindow(store: gameStore)

@@ -416,6 +416,8 @@ enum Lang {
         "Enjoy your day off": "好好休息",
         "Done for today": "今天收工啦",
         "Meet your work pet": "认识一下你的上班宠物",
+        "Play now": "开始游戏",
+        "Choose your own adventure!\n\nGames: try free Lantern Flip or earn virtual coins in mini-games.\nTasks: discover today’s event and missions.\nShop & Pet: collect the till, upgrade your shop and care for your pet.\n\nClick the pet to expand or collapse it. Open Play from the coins or the menu-bar paw. Salary tracking is optional and stays on this Mac.": "选择你的冒险！\n\n游戏：免费玩翻灯笼，或通过小游戏赚取虚拟金币。\n任务：查看今日活动与挑战。\n小店与宠物：领取收银台收益、升级小店、照顾宠物。\n\n点击宠物展开或收起面板。点击金币或菜单栏爪子图标进入游戏。工资记录为可选功能，数据仅保存在本机。",
         "Set Salary…": "设置工资…",
         "Later": "以后再说",
         "Update Now": "立即更新",
